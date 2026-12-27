@@ -2,5 +2,18 @@ schema: area
 id: mira_rooms
 name: Mira's Rooms
 mesh: placeholder.glb
+grid:
+  size: [5, 4]
+exits:
+  - id: stairs
+    name: stairs
+    tile: [2, 0]
+    to_area: docks_shop
+    to_tile: [2, 0]
+    if:
+      - has_item:
+          subject: self
+          id: brass_key
+    locked_text: The stair door is locked.
 description: |
   A lamp burns in the room, past the shop's back stair.

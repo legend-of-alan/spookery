@@ -1,5 +1,5 @@
 //! `world/world.yaml`: what the world itself starts with, how its game time runs against real
-//! time, and its cycles.
+//! time, its cycles, and how high an actor steps.
 
 use std::collections::BTreeMap;
 
@@ -48,6 +48,7 @@ pub(super) fn load(
         notes,
         time,
         cycles,
+        max_climb: yaml.movement.max_climb,
     };
     diagnostics.into_result((def, note_indexes_by_id))
 }
@@ -160,6 +161,21 @@ struct Yaml {
     time: TimeYaml,
     #[serde(default)]
     cycles: BTreeMap<String, i64>,
+    #[serde(default)]
+    movement: MovementYaml,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct MovementYaml {
+    max_climb: u16,
+}
+
+impl Default for MovementYaml {
+    fn default() -> Self {
+        let max_climb = pack_defs::world::Def::default().max_climb;
+        Self { max_climb }
+    }
 }
 
 #[derive(Default, Deserialize)]

@@ -8,8 +8,8 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 use serde_saphyr::Error as YamlError;
 
-use crate::game::pack_defs::entity;
 use crate::game::pack_defs::expr::FileLocation;
+use crate::game::pack_defs::{entity, grid};
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -298,7 +298,12 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
         YamlError::Message { msg, .. } if msg.ends_with(entity::NOT_AN_ID_MESSAGE) => (
             None,
             msg.clone(),
-            "write an actor id, area:<id>, path:<id>, story:<id> or world".to_string(),
+            "write an actor id, area:<id>, story:<id> or world".to_string(),
+        ),
+        YamlError::Message { msg, .. } if msg.contains(grid::LISTED_TWICE_TEXT) => (
+            None,
+            msg.clone(),
+            "keep one entry and set its count".to_string(),
         ),
         _ => (
             None,

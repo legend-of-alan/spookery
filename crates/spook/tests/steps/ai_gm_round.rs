@@ -13,7 +13,7 @@ use crate::World;
 use super::ai_gm_loop::{assert_one_round_plays, list_turn_observations, read_newest_commit};
 use super::host::{self, wait};
 use super::scripted_gm::start_ai_gm;
-use super::travel::start_walk;
+use super::travel::begin_timed_exit;
 
 #[given(expr = "a docks session with Harbormouse and Rowan claimed")]
 async fn a_docks_session_with_harbormouse_and_rowan(world: &mut World) {
@@ -24,32 +24,30 @@ async fn a_docks_session_with_harbormouse_and_rowan(world: &mut World) {
     world.pack = Some(pack);
 }
 
-/// Rowan walks the stairs for 15 ticks, three rounds, and each commit plays one round.
+/// Rowan's travel up the stairs takes 15 ticks, three rounds, and each commit plays one round.
 #[given(
-    expr = "a docks session with Rowan claimed on a three-round walk to Mira's rooms, one round per fast-forward"
+    expr = "a docks session with Rowan claimed on a three-round travel to Mira's rooms, one round per fast-forward"
 )]
-async fn a_docks_session_with_rowan_walking(world: &mut World) {
-    let pack = copy_pack("docks", "ai-gm-walk");
+async fn a_docks_session_with_rowan_travelling(world: &mut World) {
+    let pack = copy_pack("docks", "ai-gm-travel");
     limit_fast_forward_to_one_round(&pack);
-    let defs = support::load_defs(&pack);
     support::edit_save(&pack, |writer| {
         let until_ticks = writer.world_time + 15;
-        start_walk(&defs, writer, "rowan", until_ticks, "docks_shop", "stairs");
+        begin_timed_exit(writer, "rowan", until_ticks, "docks_shop", "stairs");
     });
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
-/// The way from the shop to the street costs 10 ticks, two rounds, and each commit plays one
+/// A travel costs 10 ticks, two rounds, and each commit plays one
 /// round.
 #[given(
-    expr = "a docks session with Rowan claimed beside a two-round walk to the street, one round per fast-forward"
+    expr = "a docks session with Rowan claimed where a travel takes two rounds, one round per fast-forward"
 )]
-async fn a_docks_session_with_rowan_beside_a_walk(world: &mut World) {
+async fn a_docks_session_with_rowan_claimed_and_slow_travel(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-end-turn");
-    let cost_text = "    cost:\n      ticks: 10\n";
-    support::split_path(&pack, ["docks_shop", "docks_street"], [cost_text, ""]);
+    support::set_travel_cost(&pack, "{ ticks: 10 }");
     limit_fast_forward_to_one_round(&pack);
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;

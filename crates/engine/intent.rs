@@ -1,8 +1,11 @@
 //! Who is asking, and the action they asked the round to take.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
-use crate::game::pack_defs::entity::{ActorId, AreaId, PathId};
+use crate::game::pack_defs::entity::{ActorId, AreaId};
+use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::rule::TargetKind;
 use crate::Reason;
 
@@ -20,37 +23,48 @@ pub enum Target {
     #[default]
     Empty,
     Area(AreaId),
-    Path(PathId),
+    /// An exit of the actor's area, by its id.
+    Exit(String),
+    /// A tile of the actor's area.
+    Tile(Position),
     Actor(ActorId),
     Item(String),
 }
 
 impl Target {
-    pub fn new(kind: TargetKind, token: &str) -> Self {
-        let token = token.to_string();
-        match kind {
+    /// The target of `kind` that `token` names. A tile token that is not `x,y` is `SCHEMA`.
+    pub fn new(kind: TargetKind, token: &str) -> Result<Self, Reason> {
+        Ok(match kind {
             TargetKind::None => Target::Empty,
             TargetKind::Area => Target::Area(token.into()),
-            TargetKind::Path => Target::Path(token.into()),
+            TargetKind::Exit => Target::Exit(token.to_string()),
+            TargetKind::Tile => Target::Tile(parse_tile(token).ok_or(Reason::Schema)?),
             TargetKind::Actor => Target::Actor(token.into()),
-            TargetKind::Item => Target::Item(token),
-        }
+            TargetKind::Item => Target::Item(token.to_string()),
+        })
     }
 
     pub fn is_empty(&self) -> bool {
         matches!(self, Target::Empty)
     }
 
-    /// The id a verb names.
-    pub(crate) fn token(&self) -> Option<&str> {
+    /// The id a verb names, or the tile as `x,y`.
+    pub(crate) fn target_text(&self) -> Option<Cow<'_, str>> {
         match self {
-            Target::Area(id) => Some(id.as_str()),
-            Target::Actor(id) => Some(id.as_str()),
-            Target::Path(id) => Some(id.as_str()),
-            Target::Item(id) => Some(id),
+            Target::Area(id) => Some(id.as_str().into()),
+            Target::Actor(id) => Some(id.as_str().into()),
+            Target::Exit(id) | Target::Item(id) => Some(id.into()),
+            Target::Tile([x, y]) => Some(format!("{x},{y}").into()),
             Target::Empty => None,
         }
     }
+}
+
+/// The tile `text` spells as `Target::target_text` writes it: two decimal numbers and a comma.
+fn parse_tile(text: &str) -> Option<Position> {
+    let (x, y) = text.split_once(',')?;
+    let position = [x.parse().ok()?, y.parse().ok()?];
+    (Target::Tile(position).target_text()? == text).then_some(position)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -184,8 +198,10 @@ struct TargetWire {
     #[serde(rename = "area")]
     area_id: Option<AreaId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "path")]
-    path_id: Option<PathId>,
+    #[serde(rename = "exit")]
+    exit_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "actor")]
     actor_id: Option<ActorId>,
@@ -200,7 +216,8 @@ impl From<Target> for TargetWire {
         match target {
             Target::Empty => {}
             Target::Area(id) => wire.area_id = Some(id),
-            Target::Path(id) => wire.path_id = Some(id),
+            Target::Exit(id) => wire.exit_id = Some(id),
+            Target::Tile(_) => wire.tile = target.target_text().map(Cow::into_owned),
             Target::Actor(id) => wire.actor_id = Some(id),
             Target::Item(id) => wire.item_id = Some(id),
         }
@@ -211,11 +228,15 @@ impl From<Target> for TargetWire {
 impl TryFrom<TargetWire> for Target {
     type Error = &'static str;
 
-    /// At most one key is set.
+    /// At most one key is set, and a tile reads `x,y`.
     fn try_from(wire: TargetWire) -> Result<Self, Self::Error> {
+        let position = (wire.tile.as_deref())
+            .map(|text| parse_tile(text).ok_or("tile"))
+            .transpose()?;
         let mut set = [
             wire.area_id.map(Target::Area),
-            wire.path_id.map(Target::Path),
+            wire.exit_id.map(Target::Exit),
+            position.map(Target::Tile),
             wire.actor_id.map(Target::Actor),
             wire.item_id.map(Target::Item),
         ]

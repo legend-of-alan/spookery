@@ -6,6 +6,25 @@ Feature: Triggers
     When wren teleports into docks_shop by an author rule
     Then wren has flag heard_bell
 
+  Scenario Outline: A travel fires the leave rule, and an arrival rule that reads the tile the actor lands on
+    Given the shop's exit to the street leads to <to_tile> with to_rotation unset
+    And a story flags who leaves the shop, and tells an arrival on 0,3 of the street from one on its other tiles
+    And rowan stands at 2,0 in docks_shop
+    When Rowan types "travel docks_street"
+    Then rowan's flags are "<flags>"
+
+    Examples:
+      | to_tile | flags             |
+      | 0,3     | departed, ferried |
+      | 1,3     | cobbled, departed |
+
+  Scenario: A step inside an area is no arrival and no leaving
+    Given a story flags who leaves the shop, and tells an arrival on 0,3 of the street from one on its other tiles
+    And rowan stands at 1,3 in docks_street
+    When Rowan types "move 0,3"
+    Then rowan stands at 0,3 in docks_street, facing w
+    And rowan's flags are "none"
+
   Scenario: Downed at 0 hp
     Given briar has 3 hp and a story rule on hp crosses <=0 sets flag downed
     When an attack removes 4 hp

@@ -14,7 +14,7 @@ pub(crate) enum Shape {
     Simple,
     /// `strike` intents between actors in one area, each rolling dice.
     Rolls,
-    /// Bram walks on or off the street, whose change rules set or clear flags `a`, `b` and `c`.
+    /// Bram travels to or from the street, whose change rules set or clear flags `a`, `b` and `c`.
     Cascade,
     /// `overreach` intents whose second effect is refused, so each action rolls back.
     Refused,

@@ -20,7 +20,7 @@ pub(crate) const FILE: &str = "state/save.yaml";
 /// Rules version every save carries and every journal bundle starts with.
 /// A different version is refused.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub const RULES_REV: u64 = 42;
+pub const RULES_REV: u64 = 43;
 
 pub(crate) fn check_rules_rev(rules_rev: u64) -> Result<(), Reason> {
     if rules_rev == RULES_REV {
@@ -183,8 +183,6 @@ mod tests {
     - wary
   \"area:docks_shop\":
     - lit
-  \"path:docks_shop.stairs\":
-    - open
   \"story:tale\":
     - told
   world:

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use cucumber::{given, then};
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::{read_area_id, replay_world};
 
 use super::host;
 use crate::support;
@@ -48,7 +48,7 @@ fn is_in(world: &mut World, actor: String, area: String) {
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let [actor_id, area_id] =
         [&actor, &area].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
-    assert_eq!(read_position_text(&now, &actor_id), area_id);
+    assert_eq!(read_area_id(&now, &actor_id), area_id);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]

@@ -2,6 +2,8 @@ schema: cast
 id: goblin
 control_type: npc
 area: loft
+position: [3, 1]
+rotation: w
 items:
   nail: 1
 name: Goblin
@@ -99,6 +101,10 @@ rules:
           of: here
           id: nail
           add: 1
+      - move:
+          to: here
+          position: [4, 0]
+          teleport: true
       - show:
           to: here
-          text: The goblin shrieks and burrows deep into the straw. The nail drops at your feet.
+          text: The goblin shrieks and burrows deep into the straw. The nail drops where it stood.

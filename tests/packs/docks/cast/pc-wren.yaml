@@ -2,6 +2,7 @@ schema: cast
 id: wren
 control_type: pc
 area: docks_street
+position: [2, 0]
 name: Wren
 examine_text: |
   Wren mends nets on the street and keeps the tide chart in their head.

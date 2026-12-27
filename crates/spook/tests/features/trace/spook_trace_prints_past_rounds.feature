@@ -16,13 +16,12 @@ Feature: spook trace prints past rounds as text, one event on each line
     And the trace has these lines, each after its round's prefix
       | round | start                                                        |
       | 1     | effect  cast:mira/leave_door_note {"kind":"note","as":"mira" |
-      | 1     | effect  - {"kind":"flag","intent":"open:stairs"              |
       | 2     | intent  {"id":"                                              |
       | 2     | effect  verb:strike {"kind":"meter","as":"harbormouse"       |
       | 2     | dice    1d20 → 8 = 8 + 30                                    |
       | 2     | entry   meters.briar hp {"base":8,"offset":-3}               |
       | 3     | effect  verb:take {"kind":"item","as":"rowan"                |
-      | 3     | entry   items.area:docks_shop lamp_oil 3                     |
+      | 3     | row     floor_items.area:docks_shop                          |
       | 4     | effect  verb:travel {"kind":"move","as":"rowan"              |
     And the pack bytes are unchanged
     When the operator traces round 3

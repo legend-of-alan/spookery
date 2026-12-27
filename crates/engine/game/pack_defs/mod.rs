@@ -5,12 +5,13 @@ pub(crate) mod cast;
 pub(crate) mod cond;
 pub(crate) mod cost;
 pub(crate) mod entity;
+pub(crate) mod exit;
 pub(crate) mod expr;
 pub(crate) mod grammar;
+pub(crate) mod grid;
 pub(crate) mod item;
 pub(crate) mod meter;
 pub(crate) mod modifier;
-pub(crate) mod path;
 pub(crate) mod rule;
 pub(crate) mod start;
 pub(crate) mod story;
@@ -24,9 +25,6 @@ use entity::{ActorId, AreaId, StoryId};
 pub struct PackDefs {
     pub world: world::Def,
     pub areas: BTreeMap<AreaId, area::Def>,
-    /// Every entry under `paths:` in `world/map.yaml`, in file order, and the index of each
-    /// area's exits.
-    pub paths: path::Paths,
     pub cast: BTreeMap<ActorId, cast::Def>,
     pub(crate) stories: BTreeMap<StoryId, story::Def>,
     pub rules: rule::Rules,

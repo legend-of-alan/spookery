@@ -1,5 +1,4 @@
-//! Any entity's id, as the journal spells it, and the id of an actor, of an area, of a story and
-//! of a path.
+//! Any entity's id, as the journal spells it, and the id of an actor, of an area and of a story.
 
 use std::borrow::Borrow;
 use std::fmt;
@@ -7,13 +6,12 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 /// The entity a component is on, as the journal writes it: `world`,
-/// `{actor: id}`, `{area: id}`, `{path: id}` or `{story: id}`.
+/// `{actor: id}`, `{area: id}` or `{story: id}`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Id {
     Actor(ActorId),
     Area(AreaId),
-    Path(PathId),
     Story(StoryId),
     World,
 }
@@ -25,7 +23,6 @@ pub(crate) const NOT_AN_ID_MESSAGE: &str = "is not an entity id";
 pub enum Kind {
     Actor,
     Area,
-    Path,
     Story,
     World,
 }
@@ -35,7 +32,6 @@ impl Id {
         match self {
             Self::Actor(_) => Kind::Actor,
             Self::Area(_) => Kind::Area,
-            Self::Path(_) => Kind::Path,
             Self::Story(_) => Kind::Story,
             Self::World => Kind::World,
         }
@@ -47,7 +43,6 @@ impl Id {
         match (prefix, id) {
             (_, "") => None,
             ("area", id) => Some(Self::Area(id.into())),
-            ("path", id) => Some(Self::Path(id.into())),
             ("story", id) => Some(Self::Story(id.into())),
             ("", "world") => Some(Self::World),
             _ => Some(Self::Actor(text.into())),
@@ -55,14 +50,13 @@ impl Id {
     }
 }
 
-/// The entity as a rule's `of` names it: an actor id, `area:<id>`, `path:<id>`, `story:<id>`
-/// or `world`.
+/// The entity as a rule's `of` names it: an actor id, `area:<id>`, `story:<id>` or
+/// `world`.
 impl fmt::Display for Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Actor(id) => write!(f, "{id}"),
             Self::Area(id) => write!(f, "area:{id}"),
-            Self::Path(id) => write!(f, "path:{id}"),
             Self::Story(id) => write!(f, "story:{id}"),
             Self::World => write!(f, "world"),
         }
@@ -135,10 +129,4 @@ string_id! {
 string_id! {
     /// A story's id, as the pack's stories key them.
     StoryId
-}
-
-string_id! {
-    /// A path's id: the first area its `world/map.yaml` line names, a dot, and the word a player
-    /// types there, such as `docks_shop.stairs`.
-    PathId
 }

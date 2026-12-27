@@ -34,6 +34,13 @@ fn the_copy_is_broken_by(world: &mut World, breakage: String) {
     world.pack_files_before = support::read_files(&pack);
 }
 
+/// `from` and `to` write a line break as `\\n`.
+#[when(expr = "{string} in {string} becomes {string}")]
+fn text_in_a_file_becomes(world: &mut World, from: String, file: String, to: String) {
+    let [from, to] = [from, to].map(|text| text.replace("\\n", "\n"));
+    replace_in_file(&host::find_pack(world).join(file), &from, &to);
+}
+
 #[when(expr = "the operator runs spook check --json again")]
 async fn the_operator_runs_it_with_json_again(world: &mut World) {
     world.first_stdout = world.stdout.clone();
@@ -44,18 +51,18 @@ async fn the_operator_runs_it_with_json_again(world: &mut World) {
 fn the_wheel_sheds_exit_is_removed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     replace_in_file(
-        &pack.join("world/map.yaml"),
-        "  - path: gate_yard <-> wheel_shed\n",
-        "  - path: wheel_shed -> gate_yard\n",
+        &pack.join("world/areas/gate_yard.yaml"),
+        "  - tile: [2, 0]\n    to_area: wheel_shed\n    to_tile: [2, 0]\n",
+        "",
     );
 }
 
 #[when(regex = r"^travel in verbs.yaml teleports (at once|inside a nested attempt)$")]
-fn travel_in_verbs_yaml_teleports(world: &mut World, walk: String) {
+fn travel_in_verbs_yaml_teleports(world: &mut World, timing: String) {
     let pack = host::find_pack(world).to_path_buf();
-    let teleport = match walk.as_str() {
-        "at once" => "      - move:\n          via: target\n          teleport: true\n",
-        _ => "      - attempt: { total: 1, success_at: 1, success: [{ move: { via: target, teleport: true } }] }\n",
+    let teleport = match timing.as_str() {
+        "at once" => "      - move: { to: loft, teleport: true }\n",
+        _ => "      - attempt: { total: 1, success_at: 1, success: [{ move: { to: loft, teleport: true } }] }\n",
     };
     let move_effect = "      - move:\n          via: target\n";
     replace_in_file(&pack.join("rules/verbs.yaml"), move_effect, teleport);
@@ -100,8 +107,8 @@ fn a_story_file_holds_the_rule(world: &mut World, rule_yaml: String) {
 
 #[when(expr = "an exit's revealed_by names flag {string}, which no rule sets")]
 fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
-    let path_line = format!("  - path: loft -> mill_lane\n    revealed_by: {flag}\n");
-    support::append(&host::find_pack(world).join("world/map.yaml"), &path_line);
+    let fields = format!("    revealed_by: {flag}\n");
+    support::add_exit(host::find_pack(world), "loft", "mill_lane", &fields);
 }
 
 #[when(expr = "rowan's cast file gives rowan the flag {string}")]
@@ -429,31 +436,11 @@ fn break_pack(pack: &Path, breakage: &str) {
             "  aldric: { npc: null, pc: null }\n",
         ),
         "exit to an unknown area" => replace_in_file(
-            &pack.join("world/map.yaml"),
-            "  - path: docks_shop <-> docks_street\n",
-            "  - path: docks_shop <-> nowhere\n",
-        ),
-        "two paths with one id" => support::append(
-            &pack.join("world/map.yaml"),
-            "  - path: docks_shop -> docks_street\n",
-        ),
-        "a dotted path id" => replace_in_file(
-            &pack.join("world/map.yaml"),
-            "    id: stairs\n",
-            "    id: shop.stairs\n",
-        ),
-        "exits in an area file" => support::append(
             &pack.join("world/areas/docks_shop.yaml"),
-            "exits:\n  - to: docks_street\n    id: docks_street\n",
+            "to_area: docks_street\n",
+            "to_area: nowhere\n",
         ),
-        "a path with no arrow" => replace_in_file(
-            &pack.join("world/map.yaml"),
-            "  - path: gate_yard <-> loft\n",
-            "  - path: gate_yard loft\n",
-        ),
-        "missing map" => {
-            fs::remove_file(pack.join("world/map.yaml")).unwrap();
-        }
+        "a leftover map" => write_file(pack, "world/map.yaml", "schema: map\npaths: []\n"),
         "a target alias" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "      target: item\n",
@@ -536,14 +523,6 @@ fn break_pack(pack: &Path, breakage: &str) {
       - meter: { of: target, id: hp, add: -1 }
 ",
         ),
-        "a travel verb's target flag besides open" => replace_in_file(
-            &pack.join("rules/verbs.yaml"),
-            "          via: target
-",
-            "          via: target
-      - flag: { of: target, id: worn, value: true }
-",
-        ),
         "id: target with no target" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "      verb: wait\n    do: []\n",
@@ -555,7 +534,7 @@ fn break_pack(pack: &Path, breakage: &str) {
             "      verb: wait\n    do:\n      - attempt: { by: target, total: 1d20, success_at: 12 }\n",
         ),
         "target on an exit" => replace_in_file(
-            &pack.join("world/map.yaml"),
+            &pack.join("world/areas/gate_yard.yaml"),
             "          of: world\n          id: passage\n",
             "          of: target\n          id: passage\n",
         ),
@@ -737,11 +716,6 @@ fn break_pack(pack: &Path, breakage: &str) {
         "an empty story id" => {
             replace_in_file(&pack.join("story/ending.yaml"), "id: ending\n", "id: \"\"\n");
         }
-        "a walker on a missing exit" => replace_in_file(
-            &pack.join("state/save.yaml"),
-            "  rowan: docks_shop\n",
-            "  rowan: { path: docks_shop.ladder, to: mira_rooms }\n",
-        ),
         "a rule with id say" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "  - id: wait\n",
@@ -757,9 +731,10 @@ fn break_pack(pack: &Path, breakage: &str) {
             "    tonic: 1\n",
             "    tonic: 1\n    ghost: 1\n",
         ),
-        "an unknown area in a path's if" => add_after(
-            &pack.join("world/map.yaml"),
-            "  - path: docks_shop <-> docks_street\n",
+        "an unknown area in an exit's if" => support::add_exit_fields(
+            pack,
+            "docks_shop",
+            "docks_street",
             "    if:\n      - at: { subject: self, area: ghost }\n",
         ),
         "an unknown rule item" => add_verb_rule(
@@ -771,11 +746,6 @@ fn break_pack(pack: &Path, breakage: &str) {
             pack,
             "press",
             "    do:\n      - item: { of: \"story:ending\", id: tonic, add: 1 }\n",
-        ),
-        "an item effect on a path" => add_verb_rule(
-            pack,
-            "press",
-            "    do:\n      - item: { of: \"path:stairs\", id: tonic, add: 1 }\n",
         ),
         "partial_at without partial" => add_verb_rule(
             pack,
@@ -815,17 +785,17 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a cast id world" => write_file(
             pack,
             "cast/world.yaml",
-            "schema: cast\nid: world\ncontrol_type: npc\narea: docks_shop\nname: World\nidle:\n  eligible: false\nexamine_text: Reserved.\n",
+            "schema: cast\nid: world\ncontrol_type: npc\narea: docks_shop\nposition: [0, 0]\nname: World\nidle:\n  eligible: false\nexamine_text: Reserved.\n",
         ),
         "a cast id area:x" => write_file(
             pack,
             "cast/x.yaml",
-            "schema: cast\nid: area:x\ncontrol_type: npc\narea: docks_shop\nname: X\nexamine_text: An area's id.\n",
+            "schema: cast\nid: area:x\ncontrol_type: npc\narea: docks_shop\nposition: [0, 0]\nname: X\nexamine_text: An area's id.\n",
         ),
         "a cast id bob:" => write_file(
             pack,
             "cast/bob.yaml",
-            "schema: cast\nid: \"bob:\"\ncontrol_type: npc\narea: docks_shop\nname: Bob\nexamine_text: A colon.\n",
+            "schema: cast\nid: \"bob:\"\ncontrol_type: npc\narea: docks_shop\nposition: [0, 0]\nname: Bob\nexamine_text: A colon.\n",
         ),
         "a save with no entity_ids" => {
             let save_path = pack.join("state/save.yaml");
@@ -839,12 +809,11 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a story file added before round 1" => {
             fs::write(pack.join("story/later.yaml"), "schema: story\nid: later\nrules: []\n").unwrap();
         }
-        "a spawned actor with no position" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: docks_shop\n", ""),
+        "a spawned actor with no area" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: docks_shop\n", ""),
         "a spawned actor with no control type" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: pc\n", ""),
         "a saved actor x:" => add_saved_actor(pack, "\"x:\""),
         "a saved actor world" => add_saved_actor(pack, "world"),
         "an unknown start item" => add_after(&pack.join("cast/pc-rowan.yaml"), "area: docks_shop\n", "items:\n  ghost: 1\n"),
-        "an items list on a path" => add_after(&pack.join("world/map.yaml"), "    id: stairs\n", "    items:\n      tonic: 1\n"),
         "an items list on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "items:\n  tonic: 1\n"),
         "an items list on the world" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "items:\n  tonic: 1\n"),
         "a cast area that is no area" => replace_in_file(&pack.join("cast/pc-rowan.yaml"), "area: docks_shop\n", "area: nowhere\n"),
@@ -853,19 +822,15 @@ fn break_pack(pack: &Path, breakage: &str) {
             "  - id: note_two\n    to: [mira]\n    area: nowhere\n    text: Again.\n",
         ),
         "a cast file with no area" => replace_in_file(&pack.join("cast/pc-rowan.yaml"), "area: docks_shop\n", ""),
-        "a start item count of 0" => replace_in_file(&pack.join("world/areas/wheel_shed.yaml"), "  chock: 1\n", "  chock: 0\n"),
         "a start flag busy" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "flags:\n  - busy\n"),
-        "a path start flag besides open" => add_after(&pack.join("world/map.yaml"), "    id: stairs\n", "    flags:\n      - sealed\n"),
-        "a start flag on a path with no if" => add_after(&pack.join("world/map.yaml"), "  - path: docks_shop <-> docks_street\n", "    flags:\n      - open\n"),
         "a start flag listed twice" => replace_in_file(&pack.join("world/areas/loft.yaml"), "name: Loft\n", "flags:\n  - dusty\n  - dusty\nname: Loft\n"),
         "a start base of an unknown meter" => add_after(&pack.join("cast/pc-rowan.yaml"), "area: docks_shop\n", "meter_bases:\n  ghost: 1\n"),
         "a start base of the actor's own meter" => add_after(&pack.join("cast/pc-rowan.yaml"), "area: docks_shop\n", "meter_bases:\n  assassination_debt: 1\n"),
-        "a start base of an area's own meter" => add_after(&pack.join("world/areas/docks_shop.yaml"), "  lamp_oil: 4\n", "meter_bases:\n  comfort: 1\n"),
+        "a start base of an area's own meter" => add_after(&pack.join("world/areas/docks_shop.yaml"), "name: Docks Shop\n", "meter_bases:\n  comfort: 1\n"),
         "a start base of a world meter" => {
             write_world_dawn(pack);
             add_after(&pack.join("world/world.yaml"), "schema: world\n", "meter_bases:\n  dawn: 1\n");
         }
-        "a start base on a path" => add_after(&pack.join("world/map.yaml"), "  - path: docks_shop <-> docks_street\n", "    meter_bases:\n      vigor: 1\n"),
         "a start base on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "meter_bases:\n  vigor: 1\n"),
         "a start base above base_cap" => add_after(&pack.join("cast/pc-rowan.yaml"), "area: docks_shop\n", "meter_bases:\n  might: 41\n"),
         "a start note to nobody" => replace_in_file(&pack.join("world/world.yaml"), "    to:\n      - mira\n", "    to: []\n"),

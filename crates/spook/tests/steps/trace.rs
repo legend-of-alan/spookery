@@ -5,12 +5,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cucumber::gherkin::Step;
-use cucumber::{given, then, when};
+use cucumber::{then, when};
 use serde_json::Value;
 use spookery_engine::testing::journal;
-use spookery_engine::{component, entity};
 
-use crate::support::edit_save;
 use crate::World;
 
 use super::host;
@@ -20,16 +18,6 @@ use super::retention::{build_version_dir, damage_stored_file};
 const EVENT_WORDS: [&str; 9] = [
     "round", "intent", "refusal", "effect", "dice", "step", "row", "entry", "note",
 ];
-
-#[given(expr = "Rowan holds the brass key")]
-fn rowan_holds_the_brass_key(world: &mut World) {
-    edit_save(host::find_pack(world), |writer| {
-        writer
-            .get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
-            .shift("brass_key", 1, None)
-            .unwrap();
-    });
-}
 
 #[when(expr = "the operator traces rounds {int} to {int}")]
 async fn the_operator_traces_rounds(world: &mut World, from: u64, to: u64) {

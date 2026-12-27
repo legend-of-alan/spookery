@@ -2,7 +2,7 @@ use spookery_engine::testing::replay_world;
 
 use cucumber::{given, then, when};
 use spookery::protocol::ItemStack;
-use spookery_engine::{component, entity, Presence};
+use spookery_engine::{entity, Presence};
 
 use crate::support::{self, run_spook};
 use crate::World;
@@ -55,11 +55,8 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(now.world_time, 1860);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
     assert_eq!(
-        now.reader()
-            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
-            .get("lamp_oil")
-            .copied(),
-        Some(4u32)
+        support::count_floor_items(&now, "docks_shop", "lamp_oil"),
+        4
     );
     let rowan = entity::Id::Actor("rowan".into());
     let debt = support::read_meter(&defs, &now, &rowan, "assassination_debt").unwrap();
@@ -342,6 +339,7 @@ fn the_shop_lists_the_oil(world: &mut World) {
         shop.items,
         vec![ItemStack {
             id: "lamp_oil".to_string(),
+            tile: Some([2, 0]),
             count: 4,
             name: "Lamp oil".to_string(),
         }]

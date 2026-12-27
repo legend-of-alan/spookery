@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
-use crate::game::pack_defs::entity::{ActorId, AreaId, PathId};
+use crate::game::pack_defs::entity::{ActorId, AreaId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{
-    ChangeWatch, EffectTemplate, MoveDestination, Rule, ShowAudience, TargetKind,
+    ChangeWatch, EffectTemplate, MoveTemplate, Rule, ShowAudience, TargetKind, TeleportDestination,
 };
 
 /// What a rule's or exit's lines name, borrowed from those lines (`'l`) and sorted into entities,
@@ -28,9 +28,9 @@ pub(crate) struct Mentions<'l> {
 }
 
 impl<'l> Mentions<'l> {
-    /// What `conds` and `costs` name (`subject:`, `area:`, `id:` and `of:` on a cond, then a
-    /// cost's `items:`), and in `expr_entities` what `exprs` read. A `target` in a number has the
-    /// key `a number`.
+    /// What `conds` and `costs` name (`subject:`, `area:`, `id:`, `of:`, `from:` and `to:` on a
+    /// cond, then a cost's `items:`), and in `expr_entities` what `exprs` read. A `target` in a
+    /// number has the key `a number`.
     pub(crate) fn of(
         conds: &'l [Cond],
         costs: impl IntoIterator<Item = &'l Cost>,
@@ -45,10 +45,14 @@ impl<'l> Mentions<'l> {
                 }
                 Cond::At { subject, area_id } => {
                     mentions.add_actor("subject:", subject);
-                    mentions.add_position(area_id);
+                    mentions.add_area_id(area_id.as_str().into());
                 }
-                Cond::Meter { of, .. } => mentions.add_entity("of:", of),
-                Cond::Flag { of, .. } => mentions.add_flag_entity("of:", of),
+                Cond::Meter { of, .. } | Cond::Flag { of, .. } => mentions.add_entity("of:", of),
+                Cond::TileTag { of, .. } => mentions.add_tile_actor("of:", of),
+                Cond::Within { from, to, .. } | Cond::LineClear { from, to, .. } => {
+                    mentions.add_tile_actor("from:", from);
+                    mentions.add_tile_actor("to:", to);
+                }
                 _ => {}
             });
         }
@@ -75,13 +79,13 @@ impl<'l> Mentions<'l> {
         }
     }
 
-    /// As `add_entity`, but `target` may also be an exit: a flag on its path.
-    fn add_flag_entity(&mut self, key: &'static str, of: &pack_defs::grammar::Object) {
-        match of {
-            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target) => {
-                self.add_target(key, &[TargetKind::Actor, TargetKind::Path]);
+    /// As `add_actor`, but `target` may also be a tile.
+    fn add_tile_actor(&mut self, key: &'static str, actor: &pack_defs::grammar::Actor) {
+        match actor {
+            pack_defs::grammar::Actor::Target => {
+                self.add_target(key, &[TargetKind::Actor, TargetKind::Tile]);
             }
-            of => self.add_entity(key, of),
+            actor => self.add_actor(key, actor),
         }
     }
 
@@ -101,18 +105,6 @@ impl<'l> Mentions<'l> {
 
     fn add_area_id(&mut self, id: AreaId) {
         self.entities.push(pack_defs::grammar::Object::Area(id));
-    }
-
-    fn add_path_id(&mut self, id: PathId) {
-        self.entities.push(pack_defs::grammar::Object::Path(id));
-    }
-
-    /// Where an `at` cond or a change watch says an actor is: an area id, or `path:<id>`.
-    fn add_position(&mut self, position_text: &str) {
-        match position_text.strip_prefix("path:") {
-            Some(path_id) => self.add_path_id(path_id.into()),
-            None => self.add_area_id(position_text.into()),
-        }
     }
 
     fn add_item_id(&mut self, key: &'static str, id: &'l str) {
@@ -150,17 +142,16 @@ impl Rule {
             ChangeWatch::Arrive { area_id, subject } | ChangeWatch::Leave { area_id, subject },
         ) = &self.kind
         {
-            mentions.add_position(area_id);
+            mentions.add_area_id(area_id.as_str().into());
             if let pack_defs::grammar::Subject::Id(id) = subject {
                 mentions.add_actor_id(id.as_str().into());
             }
         }
         self.visit_templates(|effect| {
             match effect {
-                EffectTemplate::Meter { of, .. } | EffectTemplate::Item { of, .. } => {
-                    mentions.add_entity("of:", of);
-                }
-                EffectTemplate::Flag { of, .. } => mentions.add_flag_entity("of:", of),
+                EffectTemplate::Meter { of, .. }
+                | EffectTemplate::Item { of, .. }
+                | EffectTemplate::Flag { of, .. } => mentions.add_entity("of:", of),
                 EffectTemplate::Modifier { to, .. } | EffectTemplate::Memory { to, .. } => {
                     mentions.add_actor("to:", to);
                 }
@@ -168,18 +159,21 @@ impl Rule {
                     mentions.add_actor("subject:", subject);
                 }
                 EffectTemplate::Attempt { by, .. } => mentions.add_actor("by:", by),
-                EffectTemplate::Move { to, .. } => match to {
-                    MoveDestination::Target => mentions.add_target("move to:", &[TargetKind::Area]),
-                    MoveDestination::Via(via) if via == "target" => {
-                        mentions.add_target("move via:", &[TargetKind::Path]);
+                EffectTemplate::Move(MoveTemplate::Exit) => {
+                    mentions.add_target("move via:", &[TargetKind::Exit]);
+                }
+                EffectTemplate::Move(
+                    MoveTemplate::Step
+                    | MoveTemplate::Teleport {
+                        to: TeleportDestination::Target,
+                        ..
+                    },
+                ) => mentions.add_target("move to:", &[TargetKind::Tile]),
+                EffectTemplate::Move(MoveTemplate::Teleport { to, .. }) => {
+                    if let TeleportDestination::Area(area_id, _) = to {
+                        mentions.add_area_id(area_id.clone());
                     }
-                    MoveDestination::Via(path_id) => {
-                        mentions.add_path_id(path_id.as_str().into());
-                    }
-                    MoveDestination::Area(area_id) => {
-                        mentions.add_area_id(area_id.as_str().into());
-                    }
-                },
+                }
                 EffectTemplate::Note {
                     to_ids, area_id, ..
                 } => {

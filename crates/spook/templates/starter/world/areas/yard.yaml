@@ -2,5 +2,12 @@ schema: area
 id: yard
 name: Yard
 mesh: yard.glb
+grid:
+  size: [5, 5]
+exits:
+  - tile: [4, 2]
+    to_area: lane
+    to_tile: [0, 2]
+    to_rotation: e
 description: |
   The yard sits between the road and the lane. The yard is quiet.

@@ -5,7 +5,7 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's area, equipment, visited areas and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
+//!     When random effects on every store, the actor's area and transform, floor items, equipment, visited areas and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
 //!     Then each rollback leaves the save, its world time included, as it was when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
@@ -17,9 +17,10 @@ use std::collections::BTreeMap;
 
 use crate::game::change::{self, Change};
 use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{self, Meter, Position, WindowCount};
+use crate::game::entity::component::{self, Meter, Transform, WindowCount};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
+use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
@@ -31,7 +32,7 @@ use crate::rules::meter;
 use crate::startup;
 use crate::storage::save;
 use crate::testing::copy_pack;
-use spookery_protocol::ChangeValue;
+use spookery_protocol::{ChangeValue, Rotation};
 
 use super::support::{build_runner_config, parse_world, TempPack};
 use proptest::prelude::*;
@@ -43,12 +44,14 @@ enum Step {
     Savepoint,
     Rollback,
     Take,
-    Item(entity::Id, &'static str, i64),
+    Item(&'static str, &'static str, i64),
+    FloorItem(Position, &'static str, i64),
     Meter(entity::Id, &'static str, i64),
     Fatigue(i64),
     Expire,
     Flag(entity::Id, &'static str, bool),
-    Walk(&'static str),
+    Area(&'static str),
+    Transform(Transform),
     Equip(&'static str),
     Unequip(&'static str),
     Note,
@@ -163,7 +166,7 @@ fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), Te
             }
             Step::Rollback => {}
             Step::Take if open_savepoints.len() == 1 => {
-                let changes = triggers::take_changes(defs, &mut world);
+                let (changes, _) = triggers::take::run(defs, &mut world);
                 check_changed_meters_reported(defs, &taken, &world, &changes)?;
                 taken = parse_world(&save::emit(&world).expect("the save writes"));
             }
@@ -206,7 +209,8 @@ fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), Te
     while let Some(open_savepoint) = open_savepoints.pop() {
         roll_back(&mut world, open_savepoint)?;
     }
-    if !triggers::take_changes(defs, &mut world).is_empty() {
+    let (changes, spatial_changes) = triggers::take::run(defs, &mut world);
+    if !changes.is_empty() || !spatial_changes.is_empty() {
         return Err(TestCaseError::fail("a rolled-back write is still reported"));
     }
     Ok(())
@@ -264,9 +268,29 @@ fn check_changed_meters_reported(
 
 fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
     let mira = ActorId::from("mira");
+    let entity_id = entity::Id::Actor(mira.clone());
+    let reader = world.reader();
+    let from_area_id = (reader.get::<component::Area>(&entity_id).get()).expect("Mira's area");
+    let from_transform = (reader.get::<Transform>(&entity_id).get()).expect("Mira's transform");
+    let build_move = |to_area_id: AreaId, to_transform: Transform| effect::Kind::Move {
+        actor_id: mira.clone(),
+        from_area_id: from_area_id.clone(),
+        from_transform,
+        to_area_id,
+        to_transform,
+        arrived_at: None,
+    };
     let kind = match step {
-        Step::Item(entity_id, id, delta) => effect::Kind::Item {
-            entity_id: entity_id.clone(),
+        Step::Item(actor_id, id, delta) => effect::Kind::Item {
+            entity_id: entity::Id::Actor((*actor_id).into()),
+            position: None,
+            id: id.to_string(),
+            delta: *delta,
+            max: None,
+        },
+        Step::FloorItem(position, id, delta) => effect::Kind::Item {
+            entity_id: entity::Id::Area("docks_shop".into()),
+            position: Some(*position),
             id: id.to_string(),
             delta: *delta,
             max: None,
@@ -277,7 +301,7 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
             write: component::meter::Write::Offset(*delta),
         },
         Step::Fatigue(add) => effect::Kind::Modifier {
-            actor_id: mira,
+            actor_id: mira.clone(),
             id: "fatigue".to_string(),
             add: *add,
             ticks: 3,
@@ -287,23 +311,14 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
             flag_id: flag_id.to_string(),
             value: *value,
         },
-        Step::Walk(to) => effect::Kind::Move {
-            from: (world
-                .reader()
-                .get::<Position>(&entity::Id::Actor(mira.clone())))
-            .get()
-            .cloned()
-            .unwrap_or_else(|| Position::Area("".into())),
-            actor_id: mira,
-            to: Position::Area((*to).into()),
-            arrived_at: None,
-        },
+        Step::Area(to_area_id) => build_move((*to_area_id).into(), from_transform),
+        Step::Transform(to) => build_move(from_area_id.clone(), *to),
         Step::Equip(id) => effect::Kind::Equip {
-            actor_id: mira,
+            actor_id: mira.clone(),
             id: id.to_string(),
         },
         Step::Unequip(id) => effect::Kind::Unequip {
-            actor_id: mira,
+            actor_id: mira.clone(),
             id: id.to_string(),
         },
         Step::Note => effect::Kind::Note {
@@ -328,6 +343,10 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
     Effect::new(Some(&"mira".into()), "rollback", kind)
 }
 
+fn pick_position() -> impl Strategy<Value = Position> {
+    (0i32..3, 0i32..2).prop_map(|(x, y)| [x, y])
+}
+
 fn build_mira_intent() -> Intent {
     Intent {
         id: "rollback".to_string(),
@@ -342,11 +361,6 @@ fn build_mira_intent() -> Intent {
 }
 
 fn pick_step() -> impl Strategy<Value = Step> {
-    let entity_id = select(vec![
-        entity::Id::Actor("mira".into()),
-        entity::Id::Actor("bram".into()),
-        entity::Id::Area("docks_shop".into()),
-    ]);
     let meters = vec![
         (entity::Id::Actor("mira".into()), "vigor"),
         (entity::Id::Actor("bram".into()), "vigor"),
@@ -360,21 +374,24 @@ fn pick_step() -> impl Strategy<Value = Step> {
         (entity::Id::Area("docks_street".into()), "busy"),
         (entity::Id::Story("tale".into()), "told"),
         (entity::Id::World, "rung"),
-        (entity::Id::Path("docks_shop.stairs".into()), "open"),
     ];
     prop_oneof![
         3 => Just(Step::Savepoint),
         3 => Just(Step::Rollback),
         2 => Just(Step::Take),
-        1 => (entity_id, select(vec!["lamp_oil", "brass_key"]), -3i64..=3)
-            .prop_map(|(entity_id, id, delta)| Step::Item(entity_id, id, delta)),
+        1 => (select(vec!["mira", "bram"]), select(vec!["lamp_oil", "brass_key"]), -3i64..=3)
+            .prop_map(|(actor_id, id, delta)| Step::Item(actor_id, id, delta)),
+        2 => (pick_position(), select(vec!["lamp_oil", "brass_key"]), -3i64..=3)
+            .prop_map(|(position, id, delta)| Step::FloorItem(position, id, delta)),
         2 => (select(meters), -2i64..=2)
             .prop_map(|((entity_id, meter_id), delta)| Step::Meter(entity_id, meter_id, delta)),
         1 => (-2i64..=2).prop_map(Step::Fatigue),
         1 => Just(Step::Expire),
         2 => (select(flags), any::<bool>())
             .prop_map(|((entity_id, flag_id), value)| Step::Flag(entity_id, flag_id, value)),
-        1 => select(vec!["docks_shop", "docks_street", "mira_rooms"]).prop_map(Step::Walk),
+        1 => select(vec!["docks_shop", "docks_street", "mira_rooms"]).prop_map(Step::Area),
+        1 => (pick_position(), select(vec![Rotation::N, Rotation::Se]))
+            .prop_map(|(position, rotation)| Step::Transform(Transform { position, rotation })),
         1 => select(vec!["brass_key", "lamp_oil"]).prop_map(Step::Equip),
         1 => select(vec!["brass_key", "lamp_oil"]).prop_map(Step::Unequip),
         1 => Just(Step::Note),

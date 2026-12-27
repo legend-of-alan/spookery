@@ -58,7 +58,6 @@ Feature: Migrate fits the save after an edit
     Examples:
       | file              |
       | pack.yaml         |
-      | world/map.yaml    |
       | cast/mira.yaml    |
       | rules/verbs.yaml  |
       | story/ending.yaml |
@@ -196,14 +195,14 @@ Feature: Migrate fits the save after an edit
     Then the command exits 0
     And the save changes only its seed and state_rev
 
-  Scenario: Migrate drops a stale meter on a path
+  Scenario: Migrate drops a stale meter on an area
     Given a docks session
     And checkpoints are taken every 1 rounds
     And one round has committed
-    When the save gives meters to path:stairs
+    When the save gives meters to area:loft
     And the operator runs migrate
     Then the command exits 0
-    And the save lists no meters on path:stairs
+    And the save lists no meters on area:loft
     And spook verify passes
 
   Scenario: A carried meter with no row is refused until migrate adds it
@@ -228,23 +227,13 @@ Feature: Migrate fits the save after an edit
     And rowan's vigor is at base 1 and offset 0
     And spook verify passes
 
-  Scenario: Migrate after a round despawns a path the pack no longer defines
-    Given a docks session
-    When the save gives flag lit to path:mill_lane.gate_yard
-    And one round has committed
-    And the pack drops the path from mill_lane to gate_yard
-    And the operator runs migrate
-    Then the command exits 0
-    And path:mill_lane.gate_yard is gone, with every row
-    And spook verify passes
-
   Scenario: Migrate after a round despawns an area with items and meters, and leaves no row of it
     Given a docks session
     And checkpoints are taken every 1 rounds
-    When the pack adds a store room with no path, a chock and a draught meter
+    When the pack adds a store room with no exit, a chock and a draught meter
     And the operator runs migrate
     And one round has committed
-    And the pack drops the area store_room and its paths
+    And the pack drops the area store_room and the exits to it
     And the operator runs migrate
     Then the command exits 0
     And area:store_room is gone, with every row
@@ -264,9 +253,9 @@ Feature: Migrate fits the save after an edit
   Scenario: Migrate after a round despawns a visited area, the map leaves it out and help still answers
     Given a docks session
     And checkpoints are taken every 1 rounds
-    When harbormouse walks to wheel_shed
-    And harbormouse walks to gate_yard
-    And the pack drops the area wheel_shed and its paths
+    When harbormouse travels to wheel_shed
+    And harbormouse travels to gate_yard
+    And the pack drops the area wheel_shed and the exits to it
     And the operator runs migrate
     Then the command exits 0
     And harbormouse's map and help answer, and the map leaves out wheel_shed
@@ -274,8 +263,8 @@ Feature: Migrate fits the save after an edit
   Scenario: Migrate after a round is refused while an actor stands in an area the pack dropped
     Given a docks session
     And checkpoints are taken every 1 rounds
-    When harbormouse walks to wheel_shed
-    And the pack drops the area wheel_shed and its paths
+    When harbormouse travels to wheel_shed
+    And the pack drops the area wheel_shed and the exits to it
     And the operator runs migrate
     Then the command exits 1
     And stderr is SCHEMA

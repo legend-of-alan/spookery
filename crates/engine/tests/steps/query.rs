@@ -51,7 +51,7 @@ fn read_docks_meters(world: &World, filter: &str, entity_ids: &[entity::Id]) -> 
 }
 
 #[given(
-    expr = "the docks pack, where the seven actors hold a control type, harbormouse and the Docks Shop hold items, and all eight hold meters"
+    expr = "the docks pack, where the seven actors hold a control type, harbormouse holds an item, and all seven and the Docks Shop hold meters"
 )]
 fn the_docks_pack_with_mixed_components(world: &mut World) {
     world.pack = Some(support::copy_pack("docks", "query-filters"));

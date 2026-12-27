@@ -29,8 +29,8 @@ Feature: Triggers show the area what happened
 
   Scenario: Change summaries stay with the viewers who can see the change
     When nell travels into the shop and the bell rings
-    Then the GM summary lists "actor_position nell"
-    And "nell"'s summary lists "actor_position nell"
+    Then the GM summary lists "actor_area nell"
+    And "nell"'s summary lists "actor_area nell"
     And "nell"'s summary does not list "actor_flag nell heard_bell"
     And "wren"'s summary does not list "actor_flag nell heard_bell"
 
@@ -39,19 +39,18 @@ Feature: Triggers show the area what happened
     Then the GM summary lists a round counter change
     And "nell"'s summary lists no round counter change
 
-  Scenario: An item change is seen in that area only
+  Scenario: A floor change is listed for the GM alone
     When an item is taken from docks_shop
-    Then the GM summary lists "area_item docks_shop lamp_oil"
-    And "rowan"'s summary lists "area_item docks_shop lamp_oil"
-    And "wren"'s summary does not list "area_item docks_shop lamp_oil"
+    Then the GM summary lists "area_floor_item docks_shop lamp_oil 2,0"
+    And "rowan"'s summary does not list "area_floor_item docks_shop lamp_oil 2,0"
 
   Scenario: Entering and leaving are seen from both areas
     When nell travels from docks_street into docks_shop
-    Then the GM summary lists "actor_position nell"
-    And "nell"'s summary lists "actor_position nell"
-    And "wren"'s summary lists "actor_position nell"
-    And "rowan"'s summary lists "actor_position nell"
-    And "harbormouse"'s summary does not list "actor_position nell"
+    Then the GM summary lists "actor_area nell"
+    And "nell"'s summary lists "actor_area nell"
+    And "wren"'s summary lists "actor_area nell"
+    And "rowan"'s summary lists "actor_area nell"
+    And "harbormouse"'s summary does not list "actor_area nell"
 
   Scenario: Another actor's item change is seen only in the same area
     When rowan takes an item while nell is in the same area

@@ -34,8 +34,8 @@ pub struct World {
     pub roll_success_at: i64,
     /// The round index before a scenario's player acts.
     pub round_index_before: u64,
-    /// Rowan's position before a scenario's player acts.
-    pub position_before: String,
+    /// The area Rowan is in before a scenario's player acts.
+    pub area_id_before: String,
     /// Rowan's vigor before and after a round's change, as rowan reads it.
     pub vigor_change: Option<(Option<i64>, Option<i64>)>,
     /// The text a later step expects stderr to contain.

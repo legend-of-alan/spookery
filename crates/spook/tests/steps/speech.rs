@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::{read_area_id, replay_world};
 use std::fs;
 use std::path::PathBuf;
 
@@ -19,7 +19,7 @@ async fn the_player_says(world: &mut World, text: String) {
 
 #[when(expr = "the player says {string} to the area")]
 async fn the_player_says_to_the_area(world: &mut World, text: String) {
-    let area_id = read_position_text(&replay_world(host::find_pack(world)), "rowan");
+    let area_id = read_area_id(&replay_world(host::find_pack(world)), "rowan");
     let args = serde_json::json!({ "to": { "area": area_id }, "text": text });
     say_as_rowan(world, args).await;
 }

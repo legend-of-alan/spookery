@@ -109,7 +109,7 @@ mod tests {
         assert!(summary
             .menu
             .iter()
-            .any(|row| row.id == "travel" && row.kind == "verb" && row.target == "path"));
+            .any(|row| row.id == "travel" && row.kind == "verb" && row.target == "exit"));
         assert!(summary
             .menu
             .iter()

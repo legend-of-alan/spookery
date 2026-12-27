@@ -2,8 +2,8 @@
 mod changes;
 #[path = "steps/commit.rs"]
 mod commit;
-#[path = "steps/doors.rs"]
-mod doors;
+#[path = "steps/exit_locks.rs"]
+mod exit_locks;
 #[path = "steps/habits.rs"]
 mod habits;
 #[path = "steps/map.rs"]

@@ -17,13 +17,13 @@ impl ecs::Component for Visit {
 }
 
 impl ecs::Mut<'_, Visit> {
-    /// The actor saw the exits of paths `path_ids` at `area_id`, for `text::build_map`. No key
+    /// The actor saw the exits `exit_ids` at `area_id`, for `text::build_map`. No key
     /// answers for it, so nothing is reported.
-    pub fn set(&mut self, area_id: &str, path_ids: Vec<String>) -> Result<(), Reason> {
+    pub fn set(&mut self, area_id: &str, exit_ids: Vec<String>) -> Result<(), Reason> {
         self.check_write()?;
         let entry = (self.id.clone(), area_id.to_string());
         let (store, transaction) = self.store_mut();
-        store.set(transaction, entry, Some(path_ids), []);
+        store.set(transaction, entry, Some(exit_ids), []);
         Ok(())
     }
 }

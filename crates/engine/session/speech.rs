@@ -98,8 +98,8 @@ impl Session {
         let text = check_speech_text(text)?.to_string();
         let reader = self.world().reader();
         let speaker_entity_id = speaker_id.cloned().map(entity::Id::Actor);
-        let speaker_area_id = (speaker_entity_id.as_ref())
-            .and_then(|id| reader.get::<component::Position>(id).area_id());
+        let speaker_area_id =
+            (speaker_entity_id.as_ref()).and_then(|id| reader.get::<component::Area>(id).get());
         let to = match audience {
             Some(Audience::Actor(actor_id))
                 if !reader.contains(&entity::Id::Actor(actor_id.as_str().into())) =>
@@ -108,7 +108,7 @@ impl Session {
             }
             Some(Audience::Area(area_id))
                 if speaker_id.is_some()
-                    && speaker_area_id.is_none_or(|id| id != area_id.as_str()) =>
+                    && speaker_area_id.is_none_or(|id| id.as_str() != area_id) =>
             {
                 return Err(Reason::Schema);
             }
@@ -153,7 +153,7 @@ fn list_recipient_ids(
             ids.extend(claimed.iter().map(ActorId::to_string));
         }
         Audience::Area(area_id) => {
-            let here = world.list_actor_ids_at(area_id);
+            let here = world.list_actor_ids_in(&area_id.as_str().into());
             ids.extend(
                 claimed
                     .iter()

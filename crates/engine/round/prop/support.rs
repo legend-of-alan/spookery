@@ -11,6 +11,7 @@ use crate::game::entity::component;
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::{Presence, Save};
 use crate::intent::Target;
+use crate::rules::spatial::get_area_position;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::storage::bundle;
@@ -154,7 +155,12 @@ fn queue_verb(session: &mut session::Session, plan: &VerbPlan) {
     let Some(target) = choose_target(session, actor, verb, plan.token) else {
         return;
     };
-    let _ = session.queue_player_verb(&Presence::default(), actor, verb, target.token());
+    let _ = session.queue_player_verb(
+        &Presence::default(),
+        actor,
+        verb,
+        target.target_text().as_deref(),
+    );
 }
 
 fn choose_target(
@@ -166,13 +172,14 @@ fn choose_target(
     match verb {
         "wait" | "exert" => Some(Target::Empty),
         "travel" => {
-            let exits = list_visible_exits(session.defs(), session.world(), actor);
+            let world = session.world();
+            let (area_id, _) = get_area_position(world, actor)?;
+            let nobody = Presence::default();
+            let exits = list_visible_exits(session.defs(), world, &nobody, actor, area_id);
             if exits.is_empty() {
                 return None;
             }
-            Some(Target::Path(
-                exits[token % exits.len()].path_id.as_str().into(),
-            ))
+            Some(Target::Exit(exits[token % exits.len()].id.clone()))
         }
         "take" | "drop" | "use" | "equip" | "unequip" => {
             let items = list_item_tokens(session, actor);
@@ -189,12 +196,12 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
     let mut ids: Vec<String> = session.defs().items.keys().cloned().collect();
     let reader = session.world().reader();
     let entity_id = entity::Id::Actor(actor.clone());
-    if let Some(area_id) = reader.get::<component::Position>(&entity_id).area_id() {
-        let items = reader.get::<component::Item>(&entity_id);
-        ids.extend(items.iter().map(|(id, _)| id.to_string()));
+    let items = reader.get::<component::Item>(&entity_id);
+    ids.extend(items.iter().map(|(id, _)| id.to_string()));
+    if let Some((area_id, _)) = get_area_position(session.world(), actor) {
         let area_entity_id = entity::Id::Area(area_id.clone());
-        let lying = reader.get::<component::Item>(&area_entity_id);
-        ids.extend(lying.iter().map(|(id, _)| id.to_string()));
+        let floor_items = reader.get::<component::FloorItem>(&area_entity_id);
+        ids.extend(floor_items.iter().map(|(_, id, _)| id.to_string()));
     }
     ids.sort();
     ids.dedup();

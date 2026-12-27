@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use spookery_engine::{self as engine, component, entity, round};
 
 use crate::{build_rowan_presence, World};
-use spookery_engine::testing::{self as support, add_actor, read_act, read_position_text};
+use spookery_engine::testing::{self as support, add_actor, read_act, read_area_id};
 
 #[given(
     expr = "a docks rule overreach that costs {int} rest, adds {int} lamp oil and then removes {int}"
@@ -23,10 +23,12 @@ fn a_docks_rule_overreach(world: &mut World, rest: i64, add: i64, remove: i64) {
     do:
       - item:
           of: area:docks_shop
+          tile: [2, 0]
           id: lamp_oil
           add: {add}
       - item:
           of: area:docks_shop
+          tile: [2, 0]
           id: lamp_oil
           add: -{remove}
 "
@@ -53,6 +55,7 @@ fn a_docks_rule_spilled(world: &mut World, remove: i64) {
     do:
       - item:
           of: area:docks_shop
+          tile: [2, 0]
           id: lamp_oil
           add: -{remove}
 "
@@ -205,10 +208,10 @@ fn a_docks_pack_with_a_broken_pick(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan walks to the street and Wren plays pick in the same round")]
-fn rowan_walks_and_wren_picks(world: &mut World) {
+#[when(expr = "Rowan travels to the street and Wren plays pick in the same round")]
+fn rowan_travels_and_wren_picks(world: &mut World) {
     let pick = build_intent("pick-1", "wren", "pick", None);
-    let (_state, output) = walk_rowan(world.pack(), vec![pick]);
+    let (_state, output) = play_rowans_travel(world.pack(), vec![pick]);
     world.refusals = support::list_refusals(&output.reports);
 }
 
@@ -216,7 +219,7 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 fn wrens_pick_is_refused(world: &mut World, reason: String) {
     assert_eq!(world.refusals, format!("wren {reason}"));
     let session = spookery_engine::peek(world.pack()).unwrap();
-    assert_eq!(read_position_text(session.world(), "rowan"), "docks_street");
+    assert_eq!(read_area_id(session.world(), "rowan"), "docks_street");
 }
 
 #[then(expr = "the next round plays and spook verify passes")]
@@ -265,25 +268,16 @@ fn a_docks_pack_with_two_rummage_rules(world: &mut World, shop: i64, shared: i64
     world.pack = Some(pack);
 }
 
-#[given(expr = "the walk to the street costs {int} rest")]
-fn the_walk_to_the_street_costs_rest(world: &mut World, rest: i64) {
-    let path = world.pack().join("world/map.yaml");
-    let text = fs::read_to_string(&path).unwrap();
-    let line = "  - path: docks_shop <-> docks_street\n";
-    let cost = format!("    cost: {{ meters: {{ rest: {rest} }} }}\n");
-    let split = format!(
-        "  - path: docks_shop -> docks_street\n{cost}  - path: docks_street -> docks_shop\n"
-    );
-    let next = text.replacen(line, &split, 1);
-    assert_ne!(next, text, "the shop has no two-way street path");
-    fs::write(&path, next).unwrap();
+#[given(expr = "travel costs {int} rest")]
+fn travel_costs_rest(world: &mut World, rest: i64) {
+    support::set_travel_cost(world.pack(), &format!("{{ meters: {{ rest: {rest} }} }}"));
     support::match_save_to_pack(world.pack());
 }
 
-#[when(expr = "Rowan walks to the street and rummages in the same round")]
-fn rowan_walks_and_rummages(world: &mut World) {
+#[when(expr = "Rowan travels to the street and rummages in the same round")]
+fn rowan_travels_and_rummages(world: &mut World) {
     let rummage = build_intent("rummage", "rowan", "rummage", None);
-    let (_state, output) = walk_rowan(world.pack(), vec![rummage]);
+    let (_state, output) = play_rowans_travel(world.pack(), vec![rummage]);
     world.rowan_success_ats = (output.reports.iter())
         .filter_map(|report| match report {
             engine::roll::Report::Rolled { actor_id, roll } if actor_id == "rowan" => {
@@ -314,9 +308,9 @@ fn a_refused_street_rule(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan walks to the street")]
-fn rowan_walks_to_the_street(world: &mut World) {
-    let (ecs_world, _output) = walk_rowan(world.pack(), Vec::new());
+#[when(expr = "Rowan travels to the street")]
+fn rowan_travels_to_the_street(world: &mut World) {
+    let (ecs_world, _output) = play_rowans_travel(world.pack(), Vec::new());
     let rowan = entity::Id::Actor("rowan".into());
     let flags = ecs_world.reader().get::<component::Flag>(&rowan);
     world.rowan_flag_count = flags.iter().count();
@@ -327,12 +321,10 @@ fn neither_flag_is_set(world: &mut World) {
     assert_eq!(world.rowan_flag_count, 0, "flags were set");
 }
 
-#[given(expr = "the stair door stands open")]
-fn the_stair_door_stands_open(world: &mut World) {
+#[given(expr = "Mira holds brass_key")]
+fn mira_holds_the_key(world: &mut World) {
     support::edit_save(world.pack(), |now| {
-        (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
-            .set("open", true)
-            .unwrap();
+        support::give_item(now, "mira", "brass_key");
     });
 }
 
@@ -349,7 +341,7 @@ fn build_twelve_waits(actor_ids: &[&str]) -> Vec<spookery_protocol::QueueArgs> {
 #[when(expr = "Aldric queues 12 waits and then Mira travels through the {string} exit")]
 fn twelve_waits_and_mira_travels(world: &mut World, exit: String) {
     let mut intents = build_twelve_waits(&["aldric"]);
-    intents.push(build_intent("walk-mira", "mira", "travel", Some(&exit)));
+    intents.push(build_intent("travel-mira", "mira", "travel", Some(&exit)));
     run_queued(world.pack(), &["rowan"], intents);
 }
 
@@ -373,7 +365,7 @@ fn wrens_wait_lands(world: &mut World) {
 fn mira_has_visited_the_shop(world: &mut World) {
     let session = spookery_engine::peek(world.pack()).unwrap();
     let (ecs_world, mira) = (session.world(), entity::Id::Actor("mira".into()));
-    assert_eq!(read_position_text(ecs_world, "mira"), "docks_shop");
+    assert_eq!(read_area_id(ecs_world, "mira"), "docks_shop");
     let visits = ecs_world.reader().get::<component::Visit>(&mira);
     let visited: Vec<&str> = visits.iter().map(|(area_id, _)| area_id).collect();
     assert!(visits.contains("docks_shop"), "{visited:?}");
@@ -397,19 +389,19 @@ fn wrens_wait_is_refused_budget(world: &mut World) {
 }
 
 /// Rowan, present, takes the street exit, then `next_intents` play in the same round.
-fn walk_rowan(
+fn play_rowans_travel(
     pack: &Path,
     next_intents: Vec<spookery_protocol::QueueArgs>,
 ) -> (engine::ecs::World<engine::Save>, round::Output) {
     let mut intents = vec![build_intent(
-        "walk",
+        "travel",
         "rowan",
         "travel",
         Some("docks_shop.docks_street"),
     )];
     intents.extend(next_intents);
     let (ecs_world, output) = run_queued(pack, &["rowan"], intents);
-    assert_eq!(read_position_text(&ecs_world, "rowan"), "docks_street");
+    assert_eq!(read_area_id(&ecs_world, "rowan"), "docks_street");
     (ecs_world, output)
 }
 
@@ -429,9 +421,7 @@ pub(crate) fn count_roll_reports(reports: &[engine::roll::Report], actor_id: &st
 
 /// The lamp oil on the Docks Shop's shelf.
 pub(crate) fn count_lamp_oil(ecs_world: &engine::ecs::World<engine::Save>) -> u32 {
-    let shop = entity::Id::Area("docks_shop".into());
-    let items = ecs_world.reader().get::<component::Item>(&shop);
-    *items.get("lamp_oil").expect("lamp_oil missing")
+    support::count_floor_items(ecs_world, "docks_shop", "lamp_oil")
 }
 
 /// The GM queues `intents`, then one round commits with a player present as each of
@@ -499,7 +489,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     add_actor(
         &pack,
         "nell",
-        "schema: cast\nid: nell\ncontrol_type: pc\narea: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
+        "schema: cast\nid: nell\ncontrol_type: pc\narea: docks_shop\nposition: [0, 0]\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
     );
     let effect_yaml = match effect_phrase.as_str() {
         "marks her" => "flag: { of: nell, id: marked, value: true }",

@@ -133,7 +133,7 @@ fn stock_reads_rest(world: &mut World) {
 }
 
 #[given(
-    regex = r#"^the pack has "(.+)" as (the hit's (?:condition value|cost amount|cost item count|cost ticks)|the street exit's ticks|the strain's modifier ticks|the strain's cycle bound)$"#
+    regex = r#"^the pack has "(.+)" as (the hit's (?:condition value|cost amount|cost item count|cost ticks)|the travel rule's ticks|the strain's modifier ticks|the strain's cycle bound)$"#
 )]
 fn the_pack_has(world: &mut World, number: String, field: String) {
     let pack = world.pack.clone().unwrap();
@@ -143,9 +143,8 @@ fn the_pack_has(world: &mut World, number: String, field: String) {
         return append_hit_line(world, "", &number, hit_field);
     }
     match field.as_str() {
-        "the street exit's ticks" => {
-            let cost = format!("    cost: {{ ticks: \"{number}\" }}\n");
-            crate::support::split_path(&pack, ["docks_shop", "docks_street"], [&cost, ""]);
+        "the travel rule's ticks" => {
+            crate::support::set_travel_cost(&pack, &format!("{{ ticks: \"{number}\" }}"));
         }
         "the strain's modifier ticks" => {
             super::modifiers::add_modifier(&pack, "fatigue", "vigor", "");

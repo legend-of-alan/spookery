@@ -7,8 +7,9 @@ use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use crate::game::ecs;
-use crate::game::entity::component::{self, Note, Position};
+use crate::game::entity::component::{self, Note, Transform};
 use crate::game::pack_defs::entity::{self, ActorId, AreaId};
+use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{change, Presence, Save};
@@ -48,6 +49,9 @@ pub enum Kind {
     Item {
         #[serde(rename = "entity")]
         entity_id: entity::Id,
+        /// The tile the item lies on, when `entity_id` is an area.
+        #[serde(rename = "tile", skip_serializing_if = "Option::is_none")]
+        position: Option<Position>,
         id: String,
         delta: i64,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,8 +78,14 @@ pub enum Kind {
     Move {
         #[serde(rename = "actor")]
         actor_id: ActorId,
-        from: Position,
-        to: Position,
+        #[serde(rename = "from_area")]
+        from_area_id: AreaId,
+        #[serde(rename = "from")]
+        from_transform: Transform,
+        #[serde(rename = "to_area")]
+        to_area_id: AreaId,
+        #[serde(rename = "to")]
+        to_transform: Transform,
         /// Exact tick of a timed arrival. Instant moves leave this empty.
         #[serde(skip_serializing_if = "Option::is_none")]
         arrived_at: Option<u64>,
@@ -158,10 +168,15 @@ impl Effect {
             }
             Kind::Item {
                 entity_id,
+                position,
                 id,
                 delta,
                 max,
-            } => (world.get_mut::<component::Item>(&entity_id)).shift(&id, delta, max),
+            } => match position {
+                Some(position) => (world.get_mut::<component::FloorItem>(&entity_id))
+                    .shift(position, &id, delta, max),
+                None => (world.get_mut::<component::Item>(&entity_id)).shift(&id, delta, max),
+            },
             Kind::Modifier {
                 actor_id,
                 id,
@@ -183,8 +198,16 @@ impl Effect {
                 (world.get_mut::<component::Equipment>(&entity_id)).set(slot, None)
             }
             Kind::Move {
-                actor_id, from, to, ..
-            } => move_to(defs, world, presence, intent, &actor_id, &from, &to),
+                actor_id,
+                from_area_id,
+                from_transform,
+                to_area_id,
+                to_transform,
+                ..
+            } => {
+                let (from, to) = ((from_area_id, from_transform), (to_area_id, to_transform));
+                move_to(world, presence, intent, &actor_id, from, to)
+            }
             Kind::Memory {
                 actor_id,
                 tags,
@@ -195,12 +218,7 @@ impl Effect {
                 flag_id,
                 value,
             } => {
-                let can_have_flag = match &entity_id {
-                    entity::Id::Path(id) => (defs.paths.get(id))
-                        .is_some_and(|path_def| path_def.can_have_flag(&flag_id)),
-                    _ => true,
-                };
-                if flag_id.is_empty() || !can_have_flag {
+                if flag_id.is_empty() {
                     return Err(Reason::UnknownId);
                 }
                 (world.get_mut::<component::Flag>(&entity_id)).set(&flag_id, value)
@@ -263,16 +281,15 @@ fn get_equipment_slot(defs: &PackDefs, item_id: &str) -> Result<EquipmentSlot, R
     item.equipment_slot.ok_or(Reason::NotEquipment)
 }
 
-/// Move the intent's own actor from `from` to `to`, an area or the exit they walk. A PC moves
+/// Move the intent's own actor from `from` to `to`, each an area and a transform in it. A PC moves
 /// only while a player is in the session.
 fn move_to(
-    defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
     intent: &Intent,
     actor_id: &ActorId,
-    from: &Position,
-    to: &Position,
+    from: (AreaId, Transform),
+    (to_area_id, to): (AreaId, Transform),
 ) -> Result<(), Reason> {
     if intent.actor_id.as_ref() != Some(actor_id) {
         return Err(Reason::ActorMismatch);
@@ -282,14 +299,16 @@ fn move_to(
     if presence.players == 0 && reader.get::<component::ControlType>(&entity_id).is_pc() {
         return Err(Reason::SessionEmpty);
     }
-    let position = reader.get::<component::Position>(&entity_id).get();
-    if position.ok_or(Reason::UnknownId)? != from {
+    let area_id = reader.get::<component::Area>(&entity_id).get();
+    let transform = reader.get::<Transform>(&entity_id).get();
+    if area_id.cloned().zip(transform).ok_or(Reason::UnknownId)? != from {
         return Err(Reason::OutOfRange);
     }
-    if !to.exists(defs, reader) {
+    if !reader.contains(&entity::Id::Area(to_area_id.clone())) {
         return Err(Reason::NoExit);
     }
-    (world.get_mut::<component::Position>(&entity_id)).set(to.clone())
+    (world.get_mut::<component::Area>(&entity_id)).set(to_area_id)?;
+    (world.get_mut::<Transform>(&entity_id)).set(to)
 }
 
 fn remember(
@@ -326,7 +345,7 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_flag_goes_only_on_an_area_path_or_story_that_exists() {
+    fn a_flag_goes_only_on_an_area_or_story_that_exists() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
         let world = &mut world.writer();
@@ -335,7 +354,6 @@ mod tests {
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [
             (entity::Id::Area("nowhere".into()), "lit"),
-            (entity::Id::Path("nowhere".into()), "open"),
             (entity::Id::Story("nowhere".into()), "lit"),
         ] {
             let flag = Kind::Flag {

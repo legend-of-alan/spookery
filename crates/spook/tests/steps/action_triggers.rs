@@ -74,9 +74,7 @@ fn three_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "action-triggers");
     edit_save(&pack, |now| {
         for id in PCS {
-            now.get_mut::<component::Position>(&entity::Id::Actor(id.into()))
-                .set("docks_shop")
-                .unwrap();
+            support::set_area(now, id, "docks_shop");
         }
     });
     world.pack = Some(pack);
@@ -128,10 +126,7 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 fn wren_is_refused(world: &mut World) {
     assert_eq!(world.refusals, "wren INELIGIBLE");
     let now = replay_world(world.pack.as_ref().unwrap());
-    assert_eq!(
-        crate::support::read_position_text(&now, "rowan"),
-        "docks_street"
-    );
+    assert_eq!(crate::support::read_area_id(&now, "rowan"), "docks_street");
     assert!(now
         .reader()
         .get::<component::Flag>(&entity::Id::World)

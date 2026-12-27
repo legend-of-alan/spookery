@@ -257,8 +257,8 @@ impl Screen {
     /// The area's name and prose, shown on reaching a new area and in reply to this player's `look`.
     fn push_area(&mut self, view: &protocol::ActorView) {
         let palette = self.palette;
-        if !view.position.name.is_empty() {
-            let name = palette.span(view.position.name.clone(), GOLD);
+        if !view.area.name.is_empty() {
+            let name = palette.span(view.area.name.clone(), GOLD);
             let marker = palette.span("▌ ", FLAME);
             let line = Line::from(vec![marker, name.add_modifier(Modifier::BOLD)]);
             self.transcript.push(line);
@@ -394,10 +394,8 @@ impl Screen {
                 .add_modifier(Modifier::BOLD)
         }));
         let mut pc_label = view
-            .and_then(|view| {
-                text::list_actor_ids_and_names(view).find(|(id, _)| **id == view.viewer_id)
-            })
-            .map(|(_, name)| name.clone())
+            .and_then(|view| (view.actors.iter()).find(|actor| actor.id == view.viewer_id))
+            .map(|actor| actor.name.clone())
             .unwrap_or_default();
         if let Some(round_index) = self.last_round_index {
             let world_time_ticks = self.world_time_ticks;
@@ -505,7 +503,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v20.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v21.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -640,12 +638,12 @@ mod tests {
         assert_snapshot(name, &render_region_text(screen, Some(view), pick_rect));
     }
 
-    /// Docks Street from Rowan's `map` reply in that session, after a walk there and back.
-    const MAP_REPLY: &str = r#"{"seq":26,"payload":{"kind":"map","areas":[{"area":"docks_street","name":"Docks Street","exits":[{"path":"docks_shop.docks_street","name":"Docks Shop","area":"docks_shop","area_name":"Docks Shop","ticks":0,"locked":false},{"path":"docks_street.gate_yard","name":"Gate Yard","area":"gate_yard","area_name":"Gate Yard","ticks":0,"locked":false}]}]}}"#;
+    /// Docks Street from Rowan's `map` reply in that session, after travel there and back.
+    const MAP_REPLY: &str = r#"{"seq":26,"payload":{"kind":"map","areas":[{"area":"docks_street","name":"Docks Street","exits":[{"id":"docks_street.docks_shop","name":"Docks Shop","tile":[2,0],"area":"docks_shop","area_name":"Docks Shop","locked":false},{"id":"docks_street.gate_yard","name":"Gate Yard","tile":[2,0],"area":"gate_yard","area_name":"Gate Yard","locked":false}]}]}}"#;
 
     /// Three commands from Rowan's `help` reply in the Docks Shop, from a docks session against
     /// this build.
-    const HELP_REPLY: &str = r#"{"seq":9,"reply_to":"c3","payload":{"kind":"help","commands":[{"id":"look","target":"none"},{"id":"strike","target":"actor","names":["Aldric"]},{"id":"travel","target":"path","names":["Docks Street","stairs"]}]}}"#;
+    const HELP_REPLY: &str = r#"{"seq":9,"reply_to":"c3","payload":{"kind":"help","commands":[{"id":"look","target":"none"},{"id":"strike","target":"actor","names":["Aldric"]},{"id":"travel","target":"exit","names":["Docks Street","stairs"]}]}}"#;
 
     /// Sets `view.nearby` to the areas of `MAP_REPLY`, as the host sends them once Rowan has
     /// seen them.
@@ -666,6 +664,7 @@ mod tests {
         let lamp_oil = protocol::ItemStack {
             id: "lamp_oil".into(),
             count: 1,
+            tile: None,
             name: "Lamp oil".into(),
         };
         view.items_carried = vec![lamp_oil];
@@ -757,7 +756,7 @@ mod tests {
         screen.show(&serde_json::from_str(MAP_REPLY).unwrap());
         let transcript_rect = |screen_areas: &ScreenAreas| Some(screen_areas.transcript_rect);
         let transcript = render_region_text(&mut screen, Some(&view), transcript_rect);
-        assert!(transcript.contains("Gate Yard — 0 ticks"));
+        assert!(transcript.contains("Gate Yard at 2,0"));
     }
 
     #[test]

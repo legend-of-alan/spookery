@@ -1,7 +1,7 @@
 schema: save
 world: demo-d20
-pack_rev: blake2s:a54c6877f0ae5aef299b26474af5997c61ef4dcbd5ad45f5dc0dbfe992d93761
-rules_rev: 42
+pack_rev: blake2s:ef1e32b0fe1320384587a27417ec4a6a396a57fc46a27567442e3546bf89ec2e
+rules_rev: 43
 state_rev: 0
 round_index: 0
 world_time: 1080
@@ -16,11 +16,6 @@ entity_ids:
   - area:loft
   - area:shed
   - area:yard
-  - path:cart
-  - path:gate
-  - path:lane.yard
-  - path:yard.loft
-  - path:yard.shed
   - story:ending
   - world
 control_types:
@@ -29,12 +24,38 @@ control_types:
   goblin: npc
   nell: npc
   oden: npc
-positions:
+areas:
   briar: yard
   corin: yard
   goblin: loft
   nell: lane
   oden: shed
+transforms:
+  briar:
+    position:
+      - 5
+      - 1
+    rotation: w
+  corin:
+    position:
+      - 3
+      - 2
+    rotation: s
+  goblin:
+    position:
+      - 3
+      - 1
+    rotation: w
+  nell:
+    position:
+      - 4
+      - 2
+    rotation: w
+  oden:
+    position:
+      - 2
+      - 1
+    rotation: s
 equipment: {}
 visits:
   corin:
@@ -49,8 +70,13 @@ items:
     tonic: 1
   goblin:
     nail: 1
+floor_items:
   "area:shed":
-    cudgel: 1
+    - id: cudgel
+      tile:
+        - 2
+        - 2
+      count: 1
 meters:
   briar:
     defense:

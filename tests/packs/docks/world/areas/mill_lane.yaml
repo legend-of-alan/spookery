@@ -2,5 +2,11 @@ schema: area
 id: mill_lane
 name: Mill Lane
 mesh: placeholder.glb
+grid:
+  size: [5, 4]
+exits:
+  - tile: [2, 0]
+    to_area: gate_yard
+    to_tile: [2, 0]
 description: |
   The lane runs past a small mill. Flour dusts the step.

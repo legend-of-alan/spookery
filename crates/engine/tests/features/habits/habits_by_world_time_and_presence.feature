@@ -45,9 +45,9 @@ Feature: Habits by world time and presence
     When the GM queues the door note after 12 waits
     Then the door note is addressed to rowan
 
-  Scenario: An NPC walking toward a claimed PC plays before twelve NPC waits
+  Scenario: An NPC travelling toward a claimed PC plays before twelve NPC waits
     Given a docks session
-    And the stair door stands open
+    And Mira holds brass_key
     When Aldric queues 12 waits and then Mira travels through the "stairs" exit
     Then Mira has visited the Docks Shop
 

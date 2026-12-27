@@ -5,7 +5,7 @@ Feature: The map shows exits as the actor last saw them
     And Mira has visited the shop and left for the street
     When Mira finds the trapdoor on the street
     Then Mira's map shows the shop without the trapdoor
-    When Mira walks back to the shop
+    When Mira travels back to the shop
     Then Mira's map shows the shop with the trapdoor
 
   Scenario: Finding the trapdoor while present shows it right away

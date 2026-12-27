@@ -29,6 +29,8 @@ Feature: spook new makes a pack
     When the operator runs spook new in a fresh directory
     And play joins that pack on a free loopback address
     Then play shows "You are in Yard."
+    When play types "move 4,2"
+    Then play shows "You at 4,2"
     When play types "travel lane"
     Then play shows "You are in Lane."
     And the travel committed a round

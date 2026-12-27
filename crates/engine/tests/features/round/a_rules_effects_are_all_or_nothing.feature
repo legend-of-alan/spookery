@@ -20,7 +20,7 @@ Feature: A rule's effects are all or nothing
 
   Scenario: A refused change rule sets neither of its flags
     Given a street rule that sets 2 flags and then takes 1 lamp oil when Rowan arrives
-    When Rowan walks to the street
+    When Rowan travels to the street
     Then neither flag is set
 
   Scenario: A refused roll is not reported as a success

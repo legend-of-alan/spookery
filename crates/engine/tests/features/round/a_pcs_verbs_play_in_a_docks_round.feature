@@ -1,6 +1,6 @@
 Feature: A PC's verbs play in a docks round
 
-  Scenario: Harbormouse walks into the Loft and back
+  Scenario: Harbormouse travels into the Loft and back
     Given a docks session
     When Harbormouse plays "travel loft"
     And Harbormouse plays "travel gate_yard"

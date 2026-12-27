@@ -537,7 +537,13 @@
         "NO_EXIT",
         "BUSY",
         "TRIGGER_LEAK",
-        "AMBIGUOUS_NAME"
+        "AMBIGUOUS_NAME",
+        "NOT_AT_EXIT",
+        "NOT_ADJACENT",
+        "OUT_OF_BOUNDS",
+        "BLOCKED",
+        "OCCUPIED",
+        "TOO_STEEP"
       ]
     },
     "Refusal": {
@@ -735,7 +741,7 @@
           "type": "string"
         },
         "area": {
-          "description": "The id of the area the actor is in, or `path:<id>` while it walks that path.",
+          "description": "The id of the area the actor is in.",
           "type": "string"
         }
       },
@@ -918,6 +924,19 @@
           "format": "uint32",
           "minimum": 0
         },
+        "tile": {
+          "description": "Where it lies, for an item on the floor.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
         "name": {
           "description": "The item's name.",
           "type": "string"
@@ -954,14 +973,23 @@
       ]
     },
     "ExitView": {
-      "description": "Part of an `ActorView`, sent from the host to a player client. `path` is the path it walks, as\na verb's `path` target, a `path_flag` change and a walker's `path:<id>` name it. `name` is\nwhat a player reads for the exit, such as `stairs` or `Docks Street`. `area` and\n`area_name` are where it goes.",
+      "description": "A way out of an area, in an `AreaSummary`, an `AreaView` or a `WorldAreaSummary`, sent from the\nhost to a client. `id` is what a verb's `exit` target names. `name` is what a player reads for\nthe exit, such as `stairs` or `Docks Street`. `tile` is where an actor stands to take it.\n`area` and `area_name` are where it goes.",
       "type": "object",
       "properties": {
-        "path": {
+        "id": {
           "type": "string"
         },
         "name": {
           "type": "string"
+        },
+        "tile": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minItems": 2,
+          "maxItems": 2
         },
         "area": {
           "type": "string"
@@ -969,22 +997,62 @@
         "area_name": {
           "type": "string"
         },
-        "ticks": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
         "locked": {
           "type": "boolean"
         }
       },
       "required": [
-        "path",
+        "id",
         "name",
+        "tile",
         "area",
         "area_name",
-        "ticks",
         "locked"
+      ]
+    },
+    "Rotation": {
+      "description": "The way an actor faces on its area's grid, sent from the host to a client. `n` is toward\nsmaller `y` and `e` toward larger `x`.",
+      "type": "string",
+      "enum": [
+        "n",
+        "ne",
+        "e",
+        "se",
+        "s",
+        "sw",
+        "w",
+        "nw"
+      ]
+    },
+    "AreaActor": {
+      "description": "An actor standing in an area, in an `ActorView` or an `AreaView`, sent from the host to a\nclient.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "description": "Its tile's `x`, `y` and elevation.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "$ref": "#/$defs/Rotation"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "position",
+        "rotation"
       ]
     },
     "ActorView": {
@@ -994,28 +1062,36 @@
         "viewer": {
           "type": "string"
         },
-        "position": {
-          "description": "Where the viewer is, with the exits they see there. A walker's `position` is\n`path:<id>` and its name the path's.",
+        "area": {
+          "description": "The area the viewer is in, with the exits they see there.",
           "$ref": "#/$defs/AreaSummary"
+        },
+        "position": {
+          "description": "The viewer's tile: its `x`, `y` and elevation.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "$ref": "#/$defs/Rotation"
         },
         "description": {
           "description": "The prose of the viewer's area, from its area file.",
           "type": "string"
         },
-        "actor_names": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "busy": {
-          "description": "What keeps the viewer busy and until when, such as `on the stairs until tick 1300`.\nEmpty when they are free.",
+          "description": "What keeps the viewer busy and until when, such as `chanting until tick 1300`.\nEmpty when they are free.",
           "type": "string"
         },
-        "visible_actors": {
+        "actors": {
+          "description": "The actors in the viewer's area, the viewer included.",
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/AreaActor"
           }
         },
         "notes": {
@@ -1057,7 +1133,7 @@
           }
         },
         "nearby": {
-          "description": "The areas `position.exits` go to that the viewer's `map` knows, each with the exits the\nviewer saw there.",
+          "description": "The areas `area.exits` go to that the viewer's `map` knows, each with the exits the\nviewer saw there.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/AreaSummary"
@@ -1073,8 +1149,10 @@
       },
       "required": [
         "viewer",
+        "area",
         "position",
-        "visible_actors",
+        "rotation",
+        "actors",
         "notes",
         "items",
         "habits"
@@ -1147,7 +1225,7 @@
       ]
     },
     "CommandView": {
-      "description": "One command of a `help` reply. `id` is the command, as a player types it. `target` is what\nit takes: `none`, `actor`, `area`, `path` or `item`. `names` lists what the player can name\nfor it now, by the names they read. `scope` is the id of the cast member or item whose verb\nthis is, reached by naming them, and then `names` holds its name alone.",
+      "description": "One command of a `help` reply. `id` is the command, as a player types it. `target` is what\nit takes: `none`, `actor`, `area`, `exit`, `tile` or `item`. `names` lists what the player can\nname for it now, by the names they read, and is empty for a `tile`. `scope` is the id of the\ncast member or item whose verb this is, reached by naming them, and then `names` holds its\nname alone.",
       "type": "object",
       "properties": {
         "id": {
@@ -1175,7 +1253,7 @@
       ]
     },
     "AreaSummary": {
-      "description": "Part of an `ActorView`, as its `position` and each of `nearby`, and of a `map` reply, sent from the\nhost to a client: its id, its name and the exits the viewer may see there.",
+      "description": "Part of an `ActorView`, as its `area` and each of `nearby`, and of a `map` reply, sent from the\nhost to a client: its id, its name and the exits the viewer may see there.",
       "type": "object",
       "properties": {
         "area": {
@@ -1196,34 +1274,6 @@
         "name"
       ]
     },
-    "ExitSummary": {
-      "description": "An exit without its ticks, which are read for the actor who walks it, in `AreaView` and\n`WorldAreaSummary`, sent from the host to a GM client. Its fields mean what they do in an\n`ExitView`.",
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "area": {
-          "type": "string"
-        },
-        "area_name": {
-          "type": "string"
-        },
-        "locked": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "path",
-        "name",
-        "area",
-        "area_name",
-        "locked"
-      ]
-    },
     "AreaView": {
       "description": "The payload of the reply to a `perceive` of one area, sent from the host to a GM client: the\narea as it is, whatever the actors there can see.",
       "type": "object",
@@ -1239,17 +1289,17 @@
           "type": "string"
         },
         "exits": {
-          "description": "Every exit that exists, even one not yet revealed to any actor.",
+          "description": "Every exit that exists, even one not yet revealed to any actor. An exit whose `if` asks about\nthe actor who takes it reads as locked.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ExitSummary"
+            "$ref": "#/$defs/ExitView"
           }
         },
         "actors": {
           "description": "The actors in the area, in id order.",
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/AreaActor"
           }
         },
         "items": {
@@ -1266,13 +1316,6 @@
             "$ref": "#/$defs/MeterView"
           }
         },
-        "actor_names": {
-          "description": "The name of each of `actors`, in the same order.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "gm_notes": {
           "description": "The staging only the GM reads, `gm_notes` in the area's file, cut at 800 characters.\nLeft out when the area has none.",
           "type": [
@@ -1286,7 +1329,6 @@
         "name",
         "exits",
         "actors",
-        "actor_names",
         "items"
       ]
     },
@@ -1303,7 +1345,7 @@
         "exits": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ExitSummary"
+            "$ref": "#/$defs/ExitView"
           }
         }
       },

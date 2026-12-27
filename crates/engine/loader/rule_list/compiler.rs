@@ -1,24 +1,25 @@
 //! The compile step that turns a rule list's typed YAML into rules.
 
+pub(in crate::loader) mod cond;
+
 use serde_saphyr::Spanned;
 use spookery_protocol::{is_built_in, Role};
 
 use crate::diagnostic::Diagnostic;
 use crate::game::entity::component;
 use crate::game::pack_defs;
-use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
 use crate::game::pack_defs::expr::{Expr, FileLocation};
 use crate::game::pack_defs::rule::{
-    ChangeWatch, EffectTemplate, MoveDestination, Rule, Scope, ShowAudience, TargetKind,
+    ChangeWatch, EffectTemplate, MoveTemplate, Rule, Scope, ShowAudience, TargetKind,
+    TeleportDestination,
 };
 use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::rules::expr;
 
 use super::schema::{
-    ChangeYaml, CondYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, IfYaml, NoteYaml, RuleYaml,
-    WhenYaml,
+    ChangeYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, MoveYaml, NoteYaml, RuleYaml, WhenYaml,
 };
 
 pub(in crate::loader) fn compile_rules(
@@ -82,7 +83,7 @@ fn compile_rule(
             None
         }
     };
-    let if_ = match entry.if_.as_ref().map(compile_conds).transpose() {
+    let if_ = match entry.if_.as_ref().map(cond::compile_list).transpose() {
         Ok(list) => list.unwrap_or_default(),
         Err(error) => {
             diagnostics.push(file_text.refuse_error("", error));
@@ -238,7 +239,8 @@ fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind,
                     None | Some("none") => TargetKind::None,
                     Some("actor") => TargetKind::Actor,
                     Some("area") => TargetKind::Area,
-                    Some("path") => TargetKind::Path,
+                    Some("exit") => TargetKind::Exit,
+                    Some("tile") => TargetKind::Tile,
                     Some("item") => TargetKind::Item,
                     Some(other) => return Err(format!("target '{other}' is not a target kind")),
                 };
@@ -324,62 +326,6 @@ fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch,
         });
     }
     Err("a change needs arrive, leave, meter, flag, or item".to_string())
-}
-
-fn compile_conds(yaml: &IfYaml) -> Result<Vec<Cond>, CompileError> {
-    match yaml {
-        IfYaml::List(list) => list.iter().map(compile_cond).collect(),
-        IfYaml::One(one) => Ok(vec![compile_cond(one)?]),
-    }
-}
-
-pub(in crate::loader) fn compile_cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
-    Ok(match yaml {
-        CondYaml::HasItem(item) => Cond::HasItem {
-            subject: parse_actor(&item.subject)?,
-            id: item.id.clone(),
-            count: (item.count.as_ref()).map_or(Ok(Expr::Num(1)), compile_expr_without_dice)?,
-        },
-        CondYaml::Meter(meter) => Cond::Meter {
-            of: parse_object(&meter.of)?,
-            id: meter.id.clone(),
-            op: parse_op(&meter.op)?,
-            value: compile_expr_without_dice(&meter.value)?,
-        },
-        CondYaml::Flag(flag) => Cond::Flag {
-            of: parse_object(&flag.of)?,
-            id: flag.id.clone(),
-            is: flag.is_,
-        },
-        CondYaml::At(at) => Cond::At {
-            subject: parse_actor(&at.subject)?,
-            area_id: at.area_id.clone(),
-        },
-        CondYaml::Cycle(cycle) => {
-            let from = compile_expr_without_dice(&cycle.from)?;
-            let to = compile_expr_without_dice(&cycle.to)?;
-            if from.eval_constant().is_some() && from.eval_constant() == to.eval_constant() {
-                return Err("cycle needs from and to that differ".into());
-            }
-            Cond::Cycle {
-                id: cycle.id.clone(),
-                from,
-                to,
-            }
-        }
-        CondYaml::Players(players) => Cond::Players {
-            op: parse_op(&players.op)?,
-            value: compile_expr_without_dice(&players.value)?,
-        },
-        CondYaml::NoteExists(id) => Cond::NoteExists(id.clone()),
-        CondYaml::Equipped(equipment) => Cond::Equipped {
-            subject: parse_actor(&equipment.subject)?,
-            id: equipment.id.clone(),
-        },
-        CondYaml::All(all) => Cond::All(all.iter().map(compile_cond).collect::<Result<_, _>>()?),
-        CondYaml::Any(any) => Cond::Any(any.iter().map(compile_cond).collect::<Result<_, _>>()?),
-        CondYaml::Not(not) => Cond::Not(Box::new(compile_cond(not)?)),
-    })
 }
 
 pub(in crate::loader) fn compile_cost(yaml: &CostYaml) -> Result<Cost, CompileError> {
@@ -502,15 +448,7 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
                 ticks,
             }
         }
-        EffectYaml::Move(move_effect) => EffectTemplate::Move {
-            to: match (&move_effect.to, &move_effect.via) {
-                (Some(word), None) if word == "target" => MoveDestination::Target,
-                (Some(area_id), None) => MoveDestination::Area(area_id.clone()),
-                (None, Some(via)) => MoveDestination::Via(via.clone()),
-                _ => return Err("move needs to or via".into()),
-            },
-            teleport: move_effect.teleport,
-        },
+        EffectYaml::Move(yaml) => EffectTemplate::Move(compile_move(yaml)?),
         EffectYaml::Note(note) => {
             check_note(note)?;
             EffectTemplate::Note {
@@ -533,12 +471,26 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
             to: parse_actor(&memory.to)?,
             text: memory.text.clone(),
         },
-        EffectYaml::Item(item) => EffectTemplate::Item {
-            of: parse_object(&item.of)?,
-            id: item.id.clone(),
-            add: compile_expr(&item.add)?,
-            max: item.max.as_ref().map(compile_expr).transpose()?,
-        },
+        EffectYaml::Item(item) => {
+            let of = parse_object(&item.of)?;
+            let is_named_area = matches!(of, pack_defs::grammar::Object::Area(_));
+            if is_named_area != item.position.is_some() {
+                return Err(CompileError {
+                    message: match is_named_area {
+                        true => "an item effect of an area needs tile: [x, y]".into(),
+                        false => "an item effect takes tile only with of: area:<id>".into(),
+                    },
+                    file_location: build_file_location(&item.of),
+                });
+            }
+            EffectTemplate::Item {
+                of,
+                position: item.position,
+                id: item.id.clone(),
+                add: compile_expr(&item.add)?,
+                max: item.max.as_ref().map(compile_expr).transpose()?,
+            }
+        }
         EffectYaml::Equip(equipment) => EffectTemplate::Equip {
             subject: parse_actor(&equipment.subject)?,
             id: equipment.id.clone(),
@@ -571,6 +523,44 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
     })
 }
 
+/// The one way `yaml` moves its actor. `via` takes an exit, a plain `to` steps onto a tile, and
+/// only a teleport names an area, a position or a rotation.
+fn compile_move(yaml: &MoveYaml) -> Result<MoveTemplate, CompileError> {
+    let has_position_or_rotation = yaml.position.is_some() || yaml.rotation.is_some();
+    let to = match (yaml.to.as_deref(), yaml.via.as_deref()) {
+        (None, Some("target")) if yaml.teleport || has_position_or_rotation => {
+            return Err("a move via an exit takes no teleport, position or rotation".into());
+        }
+        (None, Some("target")) => return Ok(MoveTemplate::Exit),
+        (None, Some(_)) => return Err("move via takes only target, the exit the verb names".into()),
+        (Some(to), None) => to,
+        _ => return Err("move needs one of to or via".into()),
+    };
+    match (to, yaml.position) {
+        ("target", _) if !yaml.teleport && !has_position_or_rotation => {
+            return Ok(MoveTemplate::Step)
+        }
+        _ if !yaml.teleport => {
+            return Err(
+                "a move with no teleport takes only to: target, the tile to step on".into(),
+            );
+        }
+        ("target", Some(_)) => {
+            return Err("a teleport to target takes no position; target is the tile".into());
+        }
+        ("here", None) => return Err("a teleport to here needs position".into()),
+        _ => {}
+    }
+    Ok(MoveTemplate::Teleport {
+        to: match (to, yaml.position) {
+            ("target", _) => TeleportDestination::Target,
+            ("here", Some(position)) => TeleportDestination::Here(position),
+            (area_id, position) => TeleportDestination::Area(area_id.into(), position),
+        },
+        rotation: yaml.rotation,
+    })
+}
+
 /// Refuses `busy`, which names an actor's action state in change keys, as a flag id.
 pub(in crate::loader) fn check_flag_id(flag_id: &str) -> Result<(), CompileError> {
     if flag_id == component::Act::BUSY {
@@ -600,11 +590,6 @@ fn parse_actor(yaml: &Spanned<String>) -> Result<pack_defs::grammar::Actor, Comp
         message,
         file_location: build_file_location(yaml),
     })
-}
-
-fn parse_op(word: &str) -> Result<pack_defs::cond::Op, String> {
-    pack_defs::cond::Op::parse(word)
-        .ok_or_else(|| format!("op '{word}' is not <, <=, ==, >=, or >"))
 }
 
 fn parse_crosses(text: &str) -> Result<(pack_defs::cond::Op, i64), String> {

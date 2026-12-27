@@ -2,6 +2,7 @@ schema: cast
 id: oden
 control_type: npc
 area: shed
+position: [2, 1]
 name: Oden
 examine_text: |
   Oden works in the shed and stays out of the yard. He wants the cart's wheel set before dark, and he will put his shoulder to it with anyone who comes to the shed with the nail.

@@ -3,16 +3,14 @@ use std::fs;
 
 use cucumber::{given, then, when};
 
-use super::host;
+use crate::support;
 use crate::World;
 
 #[given(expr = "rowan starts in docks_street")]
 fn rowan_starts_in_docks_street(world: &mut World) {
-    let pack = crate::support::copy_pack("docks", "arrive");
-    crate::support::edit_save(&pack, |now| {
-        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
-            .set("docks_street")
-            .unwrap();
+    let pack = support::copy_pack("docks", "arrive");
+    support::edit_save(&pack, |now| {
+        support::set_area(now, "rowan", "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -22,13 +20,14 @@ fn rowan_starts_in_docks_street(world: &mut World) {
     expr = "a docks copy where rowan carries two tonics and has the latch equipped, the world shows dawn and the street's exits are hidden"
 )]
 fn rowan_has_the_latch_equipped_and_the_world_shows_dawn(world: &mut World) {
-    let pack = crate::support::copy_pack("docks", "view-sections");
+    let pack = support::copy_pack("docks", "view-sections");
     let dawn = "schema: meters\nmeters:\n  - id: dawn\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 6\n    hidden: false\n";
     fs::write(pack.join("world/meters.yaml"), dawn).unwrap();
     let hidden = "    revealed_by: street_mapped\n";
-    crate::support::split_path(&pack, ["docks_shop", "docks_street"], ["", hidden]);
-    crate::support::split_path(&pack, ["docks_street", "gate_yard"], [hidden, ""]);
-    crate::support::edit_save(&pack, |now| {
+    for to_area_id in ["docks_shop", "gate_yard"] {
+        support::add_exit_fields(&pack, "docks_street", to_area_id, hidden);
+    }
+    support::edit_save(&pack, |now| {
         let rowan = entity::Id::Actor("rowan".into());
         let mut items = now.get_mut::<component::Item>(&rowan);
         items.shift("tonic", 2, None).unwrap();
@@ -60,25 +59,9 @@ async fn the_docks_street_view_shows_no_exits(world: &mut World) {
     assert!(!view.contains("Items here:"), "{view}");
 }
 
-#[given(expr = "wren is claimed and not travelling")]
-async fn wren_is_claimed(world: &mut World) {
-    let pack = world.pack.clone().unwrap();
-    host::claim_actor(world, &pack, "wren").await;
-}
-
-#[then(expr = "the player sees {string}")]
-async fn the_player_sees(world: &mut World, text: String) {
-    let added = if world.player_text_since_offset.contains(&text) {
-        world.player_text_since_offset.clone()
-    } else {
-        host::wait_player_from(world, world.player_text_offset, &text).await
-    };
-    assert!(added.contains(&text), "{added}");
-}
-
 #[given(expr = "the CLI is connected as a player holding rowan")]
 async fn the_cli_holds_rowan(world: &mut World) {
-    world.pack = Some(crate::support::copy_pack("docks", "cli"));
+    world.pack = Some(support::copy_pack("docks", "cli"));
     super::process::play_as_pc(world, "rowan", &[]).await;
 }
 
@@ -94,8 +77,8 @@ async fn i_see_the_view(world: &mut World) {
     let shown = [
         "You are in Docks Shop.",
         "The shop faces the water. Tins sit in a row.",
-        "Here: Aldric, You",
-        "Exits:\nDocks Street — 0 ticks\nstairs (locked) — 2 ticks",
+        "Here: Aldric at 4,1, You at 2,0",
+        "Exits:\nDocks Street at 2,0\nstairs at 2,0 (locked)",
     ];
     let offset = world.player_text_offset;
     super::process::wait_play_until(
@@ -124,13 +107,13 @@ async fn i_see_the_lines(world: &mut World, first: String, second: String, third
 
 /// Writes `rules` into the docks file at `file`, in place of `from`, then claims rowan.
 async fn add_rule_and_join(world: &mut World, label: &str, file: &str, from: &str, rules: &str) {
-    let pack = crate::support::copy_pack("docks", label);
+    let pack = support::copy_pack("docks", label);
     let path = pack.join(file);
     let text = fs::read_to_string(&path).unwrap();
     let next = text.replacen(from, rules, 1);
     assert_ne!(text, next);
     fs::write(&path, next).unwrap();
-    crate::support::match_save_to_pack(&pack);
+    support::match_save_to_pack(&pack);
     world.pack = Some(pack);
     super::process::play_as_pc(world, "rowan", &[]).await;
 }

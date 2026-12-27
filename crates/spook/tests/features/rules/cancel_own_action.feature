@@ -21,14 +21,6 @@ Feature: Cancelling your own action
     And "chant" never ended and Rowan paid 1 rest
     And spook verify passes on this pack
 
-  Scenario: A walk cannot be cancelled
-    Given the rule "travel" is cancellable
-    And the stairs take 10 ticks and Rowan holds the brass key
-    When Rowan plays "travel stairs"
-    Then Rowan's "cancel" is refused INELIGIBLE at once
-    When rounds pass until tick 1090
-    Then Rowan is at mira_rooms
-
   Scenario: A free player's cancel is refused
     Then Rowan's "cancel" is refused INELIGIBLE at once
 

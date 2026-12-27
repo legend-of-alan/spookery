@@ -1,8 +1,20 @@
 schema: area
 id: shed
-items:
-  cudgel: 1
 name: Shed
 mesh: shed.glb
+grid:
+  size: [5, 4]
+  tiles:
+    # The workbench.
+    - rect: [[0, 0], [2, 0]]
+      collision_layers: [movement]
+items:
+  - id: cudgel
+    tile: [2, 2]
+exits:
+  - tile: [4, 2]
+    to_area: yard
+    to_tile: [0, 2]
+    to_rotation: e
 description: |
   The shed smells of grease. Tools hang on the walls. Ward the wheel at the cart with the nail, or bring the nail here and brace the cart with Oden, which keeps the nail but costs daylight.

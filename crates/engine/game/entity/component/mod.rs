@@ -1,26 +1,30 @@
 //! The components, one module each, and what their views share.
 
 pub(in crate::game) mod act;
+pub(in crate::game) mod area;
 pub(in crate::game) mod control_type;
 pub(in crate::game) mod equipment;
 pub(in crate::game) mod flag;
+pub(in crate::game) mod floor_item;
 pub(in crate::game) mod item;
 pub(crate) mod meter;
 pub(crate) mod modifier;
 pub(in crate::game) mod note;
-pub(in crate::game) mod position;
+pub(in crate::game) mod transform;
 pub(in crate::game) mod visit;
 
 pub(crate) use act::WindowCount;
 pub use act::{Act, PendingAction};
+pub use area::Area;
 pub use control_type::ControlType;
 pub use equipment::Equipment;
 pub use flag::Flag;
+pub use floor_item::FloorItem;
 pub use item::Item;
 pub use meter::Meter;
 pub use modifier::Modifier;
 pub use note::Note;
-pub use position::Position;
+pub use transform::Transform;
 pub use visit::Visit;
 
 use crate::game::change;

@@ -4,6 +4,7 @@ Feature: A pack's assets are served by hash
     Given a docks session
     When a player connects to the game port
     Then a GET of the login's asset bundle returns exactly its bytes, which hash to its hash
+    And the asset bundle has a 6 by 5 grid for "gate_yard" with 3 painted rects, and a max_climb of 1
     And a GET of another hash is answered with 404
     And a GET of the login's asset bundle for the host "example.com" is answered with 403
 

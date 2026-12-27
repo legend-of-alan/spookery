@@ -4,13 +4,15 @@ use crate::game::ecs;
 use crate::game::entity::component::{self, Note};
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
-use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
+use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::meter;
+use crate::rules::spatial;
 use crate::Reason;
 
 /// Every condition holds. A failed `has_item` is [`Reason::MissingItem`].
@@ -23,14 +25,14 @@ pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> 
     Ok(())
 }
 
-/// Whether `conds` hold for `actor_id` doing `verb_id` to `target`. `help`, exit locks and an
-/// NPC's habit list read an `if` this way: they have no intent, so they read it against a
-/// probe with no id.
+/// Whether `conds` hold for `actor_id` doing `verb_id` to `target`. With no actor, conds that
+/// need one do not hold. `help`, exit locks and an NPC's habit list read an `if` this way: they
+/// have no intent, so they read it against a probe with no id.
 pub(crate) fn eval_if(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
-    actor_id: &ActorId,
+    actor_id: Option<&ActorId>,
     verb_id: &str,
     target: Target,
     conds: &[Cond],
@@ -38,7 +40,7 @@ pub(crate) fn eval_if(
     let probe = Intent::new(
         String::new(),
         world.round_index,
-        Some(actor_id.clone()),
+        actor_id.cloned(),
         Source::Player,
         verb_id,
         target,
@@ -88,8 +90,8 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
         }
         Cond::At { subject, area_id } => {
             let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
-            let position = world.reader().get::<component::Position>(&entity_id).get();
-            Ok(position.is_some_and(|position| position.is_at(area_id)))
+            let actor_area_id = world.reader().get::<component::Area>(&entity_id).get();
+            Ok(actor_area_id.is_some_and(|actor_area_id| actor_area_id == area_id.as_str()))
         }
         Cond::Cycle { id, from, to } => {
             let cycles = &context.defs.world.cycles;
@@ -105,24 +107,78 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             Ok(op.holds(players, eval::eval(context, value)?))
         }
         Cond::NoteExists(id) => Ok(world.reader().get::<Note>(&entity::Id::World).contains(id)),
+        Cond::TileTag { of, tag } => {
+            let actor_area_id = context.resolve_actor_area_id()?;
+            let area_position = spatial::resolve_area_position(context, of)?;
+            let Some((area_id, position)) =
+                area_position.filter(|(area_id, _)| *area_id == actor_area_id)
+            else {
+                return Ok(false);
+            };
+            let tile = spatial::get_grid(context.defs, area_id)?.get(position);
+            Ok(tile.is_some_and(|tile| tile.tags.contains(tag)))
+        }
+        Cond::Within {
+            from,
+            to,
+            max_tiles,
+        } => {
+            let Some((_, from, to)) = resolve_positions_in_one_area(context, from, to)? else {
+                return Ok(false);
+            };
+            let distance = i64::from(spatial::compute_distance(from, to));
+            Ok(distance <= eval::eval(context, max_tiles)?)
+        }
+        Cond::LineClear { from, to, layer } => {
+            let Some((area_id, from, to)) = resolve_positions_in_one_area(context, from, to)?
+            else {
+                return Ok(false);
+            };
+            let grid = spatial::get_grid(context.defs, area_id)?;
+            Ok(spatial::is_line_clear(grid, from, to, *layer))
+        }
         Cond::All(inner) => {
+            let mut result = Ok(true);
             for cond in inner {
-                if !holds(context, cond)? {
-                    return Ok(false);
+                match holds(context, cond) {
+                    Ok(false) => return Ok(false),
+                    Ok(true) => {}
+                    Err(Reason::Schema) if context.intent.actor_id.is_none() => {
+                        result = Err(Reason::Schema);
+                    }
+                    Err(reason) => return Err(reason),
                 }
             }
-            Ok(true)
+            result
         }
         Cond::Any(inner) => {
+            let mut result = Ok(false);
             for cond in inner {
-                if holds(context, cond)? {
-                    return Ok(true);
+                match holds(context, cond) {
+                    Ok(true) => return Ok(true),
+                    Ok(false) => {}
+                    Err(Reason::Schema) if context.intent.actor_id.is_none() => {
+                        result = Err(Reason::Schema);
+                    }
+                    Err(reason) => return Err(reason),
                 }
             }
-            Ok(false)
+            result
         }
         Cond::Not(inner) => Ok(!holds(context, inner)?),
     }
+}
+
+/// The area `from` and `to` are both in and the tile of each, `None` when they share no area.
+fn resolve_positions_in_one_area<'a>(
+    context: &Context<'_, 'a>,
+    from: &'a pack_defs::grammar::Actor,
+    to: &'a pack_defs::grammar::Actor,
+) -> Result<Option<(&'a AreaId, Position, Position)>, Reason> {
+    let from = spatial::resolve_area_position(context, from)?;
+    let to = spatial::resolve_area_position(context, to)?;
+    let ends = from.zip(to).filter(|(from, to)| from.0 == to.0);
+    Ok(ends.map(|((area_id, from), (_, to))| (area_id, from, to)))
 }
 
 /// `bound` as a tick of a cycle `length` ticks long, when it is not negative and below the

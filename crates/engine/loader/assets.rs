@@ -87,7 +87,7 @@ pub fn load(root: &Path, defs: &PackDefs) -> Result<Assets, Vec<Diagnostic>> {
         return diagnostics.into_result(Assets::default());
     };
     assets.mesh_paths = (defs.areas.iter())
-        .map(|(area_id, area)| (area_id.to_string(), area.mesh.mesh_path.clone()))
+        .map(|(area_id, area)| (area_id.to_string(), area.mesh_path.clone()))
         .collect();
     diagnostics.extend(lint::assets::run(root, defs, &assets));
     diagnostics.into_result(assets)

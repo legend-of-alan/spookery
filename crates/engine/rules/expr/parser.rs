@@ -204,14 +204,8 @@ impl Parser<'_> {
         {
             return Err(self.build_not_a_number_message());
         }
-        let of = match pack_defs::grammar::Object::parse(entity)? {
-            pack_defs::grammar::Object::Path(_) => {
-                return Err(format!("'{entity}' is a path, which has no meters"))
-            }
-            of => of,
-        };
         Ok(Expr::Meter {
-            of,
+            of: pack_defs::grammar::Object::parse(entity)?,
             id: meter_id.to_string(),
             file_location: None,
         })

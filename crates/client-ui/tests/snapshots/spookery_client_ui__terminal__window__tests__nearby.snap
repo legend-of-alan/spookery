@@ -1,12 +1,12 @@
 ---
 source: crates/client-ui/terminal/window.rs
-expression: "region_text(screen, Some(view), pick_rect)"
+expression: shown
 ---
 ╭ Docks Shop ────────────────────╮
-│Here: Aldric, You               │
+│Here: Aldric at 4,1, You at 2,0 │
 │Exits                           │
-│Docks Street — 0 ticks          │
-│stairs (locked) — 2 ticks       │
+│Docks Street at 2,0             │
+│stairs at 2,0 (locked)          │
 │Nearby                          │
 │Docks Street → Gate Yard        │
 │                                │

@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::{read_area_id, replay_world};
 use spookery_engine::{component, entity};
 use std::fs;
 use std::path::Path;
@@ -141,7 +141,7 @@ async fn the_travel_committed_a_round(world: &mut World) {
     wait_play(world, "You are in Lane.").await;
     let pack = host::find_pack(world);
     let now = replay_world(pack);
-    assert_eq!(read_position_text(&now, "ada"), "lane");
+    assert_eq!(read_area_id(&now, "ada"), "lane");
     assert!(now.round_index >= 1, "no round");
 }
 
@@ -184,8 +184,8 @@ async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
     let untouched_pack_dir = world.untouched_pack_dir.clone();
     super::pack_copy::replace_in_file(
         &untouched_pack_dir.join("cast/keeper.yaml"),
-        "area: lane\n",
-        "area: yard\n",
+        "area: lane\nposition: [3, 2]\n",
+        "area: yard\nposition: [0, 0]\n",
     );
     host::run(world, &["migrate", untouched_pack_dir.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
@@ -197,7 +197,7 @@ async fn the_keeper_is_in_the_yard(world: &mut World) {
     host::run(world, &["verify", untouched_pack_dir.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     assert_eq!(
-        read_position_text(&replay_world(&untouched_pack_dir), "keeper"),
+        read_area_id(&replay_world(&untouched_pack_dir), "keeper"),
         "yard"
     );
     let _ = fs::remove_dir_all(untouched_pack_dir);

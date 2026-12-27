@@ -1,16 +1,20 @@
-//! `world/areas/*.yaml`: an area, and the meters it carries.
+//! `world/areas/*.yaml`: an area with its grid, its exits and the items on its floor, and the
+//! meters it carries.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use spookery_protocol::GridView;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, AreaId};
+use crate::game::pack_defs::grid::{FloorItemCounts, Position, LISTED_TWICE_TEXT};
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, schema::RuleYaml};
+use crate::loader::{exit, grid};
 
 const SCHEMA: &str = "area";
 
@@ -18,12 +22,10 @@ const SCHEMA: &str = "area";
 /// every actor carries have loaded.
 pub(super) type MetersByFile = Vec<(String, BTreeMap<String, pack_defs::meter::Def>)>;
 
-/// One area file into `areas`, its file into `files_by_entity_id` and its meters into `meters`,
-/// and its rules.
+/// One area file into `areas`, its meters into `meters`, and its rules.
 pub(super) fn add(
     file_text: &FileText<'_>,
     areas: &mut BTreeMap<AreaId, pack_defs::area::Def>,
-    files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     meters: &mut MetersByFile,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
@@ -38,25 +40,31 @@ pub(super) fn add(
     }
     let id: AreaId = yaml.id.clone().into();
     let entity_id = entity::Id::Area(id.clone());
-    files_by_entity_id.insert(entity_id.clone(), file_text.file.to_string());
     if let Some(own) = diagnostics.keep(meters::compile(file_text, yaml.meters, Some(entity_id))) {
         meters.push((file_text.file.to_string(), own));
     }
     let dir = file_text.file.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let mesh = pack_defs::area::Mesh {
-        area_file: file_text.file.to_string(),
-        mesh_path: format!("{dir}/{}", yaml.mesh_file),
+    let grid = diagnostics.keep(grid::compile(file_text, yaml.grid));
+    let exits = diagnostics.keep(exit::compile_list(file_text, &yaml.id, yaml.exits));
+    let floor_item_counts = diagnostics.keep(compile_floor_items(file_text, yaml.floor_items));
+    let (Some(grid), Some(exits), Some(floor_item_counts)) = (grid, exits, floor_item_counts)
+    else {
+        return None;
     };
     areas.insert(
         id,
         pack_defs::area::Def {
-            item_counts: yaml.item_counts,
+            grid,
+            entry_position: yaml.entry_position,
+            exits,
+            floor_item_counts,
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
             gm_notes: yaml.gm_notes,
             description: yaml.description,
-            mesh,
+            file: file_text.file.to_string(),
+            mesh_path: format!("{dir}/{}", yaml.mesh_file),
         },
     );
     diagnostics.keep(rule_list::compiler::compile_rules(
@@ -64,6 +72,25 @@ pub(super) fn add(
         yaml.rules,
         &Scope::Area(yaml.id),
     ))
+}
+
+/// How many of each item lies on each tile. One item listed twice on a tile is refused.
+fn compile_floor_items(
+    file_text: &FileText,
+    floor_items_yaml: Vec<FloorItemYaml>,
+) -> Result<FloorItemCounts, Vec<Diagnostic>> {
+    let mut diagnostics = Diagnostics::default();
+    let mut floor_item_counts = BTreeMap::new();
+    for (index, item) in floor_items_yaml.into_iter().enumerate() {
+        let [x, y] = item.position;
+        let message = format!("item '{}' {LISTED_TWICE_TEXT} {x},{y}", item.id);
+        if (floor_item_counts.insert((item.position, item.id), item.count)).is_some() {
+            let key_path = format!("items[{index}]");
+            let hint = "keep one entry and set its count";
+            diagnostics.push(file_text.refuse_at(&key_path, Locator::Nowhere, message, hint));
+        }
+    }
+    diagnostics.into_result(floor_item_counts)
 }
 
 fn parse(file_text: &FileText<'_>) -> Result<Yaml, Vec<Diagnostic>> {
@@ -80,8 +107,13 @@ struct Yaml {
     #[serde(rename = "schema")]
     _schema: String,
     id: String,
+    grid: GridView,
+    #[serde(rename = "entry_tile")]
+    entry_position: Option<Position>,
+    #[serde(default)]
+    exits: Vec<exit::Yaml>,
     #[serde(rename = "items", default)]
-    item_counts: BTreeMap<String, u32>,
+    floor_items: Vec<FloorItemYaml>,
     #[serde(rename = "flags", default)]
     flag_ids: Vec<String>,
     #[serde(default)]
@@ -98,4 +130,19 @@ struct Yaml {
     meters: Vec<MeterYaml>,
     #[serde(default)]
     rules: Vec<RuleYaml>,
+}
+
+/// `count` of item `id` lying on a tile.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FloorItemYaml {
+    id: String,
+    #[serde(rename = "tile")]
+    position: Position,
+    #[serde(default = "build_default_count")]
+    count: u32,
+}
+
+fn build_default_count() -> u32 {
+    1
 }

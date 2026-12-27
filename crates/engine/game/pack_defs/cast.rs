@@ -5,11 +5,14 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::entity::AreaId;
+use super::grid::Position;
 
 pub struct Def {
     pub control_type: spookery_protocol::ControlType,
     /// Where the actor starts.
     pub area_id: AreaId,
+    pub position: Position,
+    pub rotation: spookery_protocol::Rotation,
     /// How many of each item it starts with.
     pub item_counts: BTreeMap<String, u32>,
     /// The flags it starts with.

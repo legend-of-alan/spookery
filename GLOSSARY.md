@@ -14,7 +14,7 @@ _Avoid_: owner, carrier, holder, bearer, held
 Plain data on an **entity**, as a Bevy [Component](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/component/trait.Component.html) is, with at most one value of each component on an entity.
 
 **Entity kind**:
-What an **entity** is: **actor**, **area**, path, story or world.
+What an **entity** is: **actor**, **area**, story or world.
 _Avoid_: collection, type
 
 **KINDS**:
@@ -56,9 +56,35 @@ _Avoid_: place, room, location, site
 The `.glb` file a graphics client draws an **area** with, as `mesh` in the area's file.
 _Avoid_: scene
 
+**Grid**:
+Every **tile** of one **area**, as `grid` in the area's file paints it. It belongs to the **def**, so play never changes it.
+_Avoid_: map (what a player's `map` command shows)
+
+**Tile**:
+One square of a **grid**, with an elevation, **collision layers** and tags.
+_Avoid_: cell, square
+
+**Collision layer**:
+What a **tile** blocks: `movement`, `sight` or `projectiles`. The engine fixes the list.
+
 **Position**:
-Where an **actor** is.
-_Avoid_: location
+A **tile**'s `x` and `y`. Packs and the wire say `tile` where a line names a tile and `position` where it says where an **actor** stands. The wire adds the tile's elevation to a `position`.
+_Avoid_: location, coordinates
+
+**Rotation**:
+The way an **actor** faces, one of eight.
+_Avoid_: facing, direction
+
+**Transform**:
+An **actor**'s **position** and **rotation** in their **area**, as Bevy's Transform is. The area is a **component** of its own.
+
+**Exit**:
+A way out of an **area**, one way only, from one of its **tiles** to a tile of another area. It is part of the area's **def**, not an **entity**.
+_Avoid_: path, door, link
+
+**Floor item**:
+A count of one **item** lying on a **tile**. What an **actor** carries is an item.
+_Avoid_: stock, loot
 
 **GM brief**:
 The pack's tone, narrative style and story goal for the GM, as `gm_brief` in `pack.yaml`.
@@ -134,7 +160,7 @@ _Avoid_: operation, order
 
 **Verb**:
 What a player plays.
-_Avoid_: move, act
+_Avoid_: act
 
 **Intent**:
 A queued **verb** or habit.
@@ -247,15 +273,15 @@ One **row** a round changed, with its value before and after, which a change rul
 _Avoid_: mutation, modification, update
 
 **Move**:
-The **effect** that puts an **actor** in an **area**.
-_Avoid_: location (for the effect)
+The **effect** that puts an **actor** on a **tile**, in their **area** or another. A pack's `move` **verb** is the one that takes a single step with it.
+_Avoid_: walk
 
 **Cond**:
 A pack's true-or-false test, as in a rule's `if`.
 _Avoid_: condition
 
 **Mention**:
-An **entity**, **actor**, **item** id or `target` key that a rule's or path's lines name, as written and before it is **resolved**.
+An **entity**, **actor**, **item** id or `target` key that a rule's or exit's lines name, as written and before it is **resolved**.
 _Avoid_: reference, named
 
 **Variable**:

@@ -13,9 +13,10 @@ use crate::Reason;
 mod area;
 pub mod assets;
 mod cast;
+mod exit;
+mod grid;
 mod item;
 pub(crate) mod lint;
-mod map;
 mod meters;
 mod modifiers;
 mod pack;
@@ -29,16 +30,17 @@ mod world;
 use lint::entity_defs::{
     find_missing_components, find_unknown_entities, find_unknown_meters, EntityDefs,
 };
-use lint::{
-    find_unknown_ids_on_paths, find_unknown_modifiers, find_unknown_rule_items, start_fields,
-};
+use lint::{find_unknown_items, find_unknown_modifiers, start_fields};
 use refusal::{Diagnostics, FileText, Locator};
 
+/// A file no pack has. Exits are in the area files, so `run` refuses it.
+const LEFTOVER_MAP_FILE: &str = "world/map.yaml";
+
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and areas under
-/// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
+/// `world/`, a leftover `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
 /// `rules/meters.yaml`, then each cast and area file's own meters; the optional
 /// `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/` and each story's own
-/// meters; rule ids across files; lints across files, start fields among them; and
+/// meters; rule ids across files; lints across files, tiles and start fields among them; and
 /// `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     run_with(&pack_files::Reader::Dir(root))
@@ -77,19 +79,18 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         let rules = area::add(
             &FileText { file, text },
             &mut areas,
-            &mut files_by_entity_id,
             &mut area_meters,
             &mut diagnostics,
         );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    let path_defs = diagnostics.keep(
-        reader
-            .read_text(map::FILE)
-            .and_then(|text| map::load(&text)),
-    );
-    let paths = (path_defs.as_ref())
-        .and_then(|path_defs| diagnostics.keep(pack_defs::path::Paths::new(path_defs.clone())));
+    if reader.is_file(LEFTOVER_MAP_FILE) {
+        diagnostics.push(Diagnostic::schema_error(
+            LEFTOVER_MAP_FILE,
+            "exits are in the area files, so nothing reads this file",
+            "move each exit to exits in the area it leaves, then delete this file",
+        ));
+    }
     let world_meters = if reader.is_file("world/meters.yaml") {
         let file = "world/meters.yaml";
         diagnostics.keep(
@@ -175,18 +176,18 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         );
     }
     let rules = pack_defs::rule::Rules::new(unsorted_rules);
-    if let (Some(meters), Some(world_meters), Some(paths)) = (&meters, &world_meters, &paths) {
+    if let (Some(meters), Some(world_meters)) = (&meters, &world_meters) {
         let entity_defs = EntityDefs {
             meters,
             world_meters,
             cast: &cast,
             areas: &areas,
-            paths,
             stories: &stories,
         };
         diagnostics.extend(find_unknown_meters(&entity_defs, &rules));
         diagnostics.extend(find_unknown_entities(&entity_defs, &rules));
         diagnostics.extend(find_missing_components(&entity_defs, &rules));
+        diagnostics.extend(lint::grid::run(&entity_defs, &rules, &files_by_entity_id));
         if let Some((world, note_indexes_by_id)) = &world_and_note_indexes {
             diagnostics.extend(start_fields::run(
                 &entity_defs,
@@ -200,10 +201,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     if let Some(modifiers) = &modifiers {
         diagnostics.extend(find_unknown_modifiers(&rules, modifiers));
     }
-    diagnostics.extend(find_unknown_rule_items(&rules, &items));
-    if let Some(path_defs) = &path_defs {
-        diagnostics.extend(find_unknown_ids_on_paths(path_defs, &areas, &items));
-    }
+    diagnostics.extend(find_unknown_items(&rules, &areas, &items));
     let checkpoint_every = pack
         .as_ref()
         .and_then(|pack| diagnostics.keep(pack.read_checkpoint_every()));
@@ -214,7 +212,6 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     let (
         Some(pack),
         Some((world, _)),
-        Some(paths),
         Some(meters),
         Some(world_meters),
         Some(modifiers),
@@ -223,7 +220,6 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     ) = (
         pack,
         world_and_note_indexes,
-        paths,
         meters,
         world_meters,
         modifiers,
@@ -236,7 +232,6 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     Ok(PackDefs {
         world,
         areas,
-        paths,
         cast,
         stories,
         rules,

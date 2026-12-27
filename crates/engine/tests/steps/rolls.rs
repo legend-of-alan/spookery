@@ -226,10 +226,7 @@ pub struct MarkRound {
 
 fn put_mira_in_the_shop(pack: &Path) {
     support::edit_save(pack, |writer| {
-        writer
-            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
-            .set("docks_shop")
-            .unwrap();
+        support::set_area(writer, "mira", "docks_shop");
     });
 }
 

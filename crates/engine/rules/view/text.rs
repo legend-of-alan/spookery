@@ -12,7 +12,6 @@ use crate::intent::Target;
 use crate::rules::cond;
 use crate::rules::gate;
 use crate::rules::travel;
-use crate::rules::travel::exit;
 use crate::Reason;
 
 /// `help`: the built-in player commands but `claim`, then each pack verb `find_verb_rule` reaches
@@ -63,13 +62,21 @@ pub(crate) fn build_help(
                 }
                 _ => continue,
             };
-            if !cond::eval_if(defs, world, presence, actor_id, &verb_id, target, &rule.if_) {
+            if !cond::eval_if(
+                defs,
+                world,
+                presence,
+                Some(actor_id),
+                &verb_id,
+                target,
+                &rule.if_,
+            ) {
                 continue;
             }
             let kind = rule.kind.target_kind();
             let target_ids = match scope_id {
                 Some(scope_id) => vec![scope_id.clone()],
-                None => list_target_ids(defs, world, actor_id, kind, &ids),
+                None => list_target_ids(defs, world, presence, actor_id, kind, &ids),
             };
             let command = CommandView {
                 id: verb_id.clone(),
@@ -86,25 +93,26 @@ pub(crate) fn build_help(
 }
 
 /// The ids the actor can name now for a command that takes `kind`: the exits from here, the
-/// actors or items among `ids`, or the areas they visited.
+/// actors or items among `ids`, or the areas they visited. No tile is listed.
 fn list_target_ids(
     defs: &PackDefs,
     world: &ecs::World<Save>,
+    presence: &Presence,
     actor_id: &ActorId,
     kind: TargetKind,
     ids: &[gate::NamedId],
 ) -> Vec<String> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     let picked: Vec<String> = match kind {
-        TargetKind::None => Vec::new(),
-        TargetKind::Path => world
+        TargetKind::None | TargetKind::Tile => Vec::new(),
+        TargetKind::Exit => world
             .reader()
-            .get::<component::Position>(&entity_id)
-            .area_id()
-            .map(|area_id| travel::list_visible_exits_at(defs, world, actor_id, area_id.as_str()))
+            .get::<component::Area>(&entity_id)
+            .get()
+            .map(|area_id| travel::list_visible_exits(defs, world, presence, actor_id, area_id))
             .unwrap_or_default()
             .into_iter()
-            .map(|exit| exit.path_id)
+            .map(|exit| exit.id)
             .collect(),
         TargetKind::Actor => ids
             .iter()
@@ -131,7 +139,7 @@ fn list_target_ids(
     unique
 }
 
-/// Each visit in `visits` whose area still exists: the area's id, with the paths seen there.
+/// Each visit in `visits` whose area still exists: the area's id, with the exits seen there.
 fn list_existing_visits<'w, 'id>(
     visits: ecs::Ref<'w, 'id, component::Visit>,
 ) -> impl Iterator<Item = (&'w str, &'w Vec<String>)> + use<'w, 'id> {
@@ -140,10 +148,11 @@ fn list_existing_visits<'w, 'id>(
 }
 
 /// `map`: each existing area in the actor's `visits` that `is_kept` keeps by id, with the exits
-/// they saw there last. Where an exit goes, its ticks and whether it is locked are read now.
+/// they saw there last. Where an exit goes and whether it is locked are read now.
 pub(crate) fn build_map(
     defs: &PackDefs,
     world: &ecs::World<Save>,
+    presence: &Presence,
     actor_id: &ActorId,
     is_kept: impl Fn(&str) -> bool,
 ) -> Result<Vec<AreaSummary>, Reason> {
@@ -153,46 +162,32 @@ pub(crate) fn build_map(
     }
     let visits = world.reader().get::<component::Visit>(&entity_id);
     let kept_visits = list_existing_visits(visits).filter(|(area_id, _)| is_kept(area_id));
-    let areas = kept_visits.map(|(area_id, seen_path_ids)| {
+    let areas = kept_visits.map(|(area_id, seen_exit_ids)| {
         Ok(AreaSummary {
             area_id: area_id.to_string(),
             name: get_area_name(defs, area_id).ok_or(Reason::UnknownId)?,
-            exits: exit::list_existing(defs, world.reader(), area_id)
-                .filter(|exit| {
-                    seen_path_ids
-                        .iter()
-                        .any(|path_id| exit.path_def.id == **path_id)
-                })
-                .map(|exit| travel::build_exit_view(defs, world, actor_id, exit))
+            exits: travel::list_existing_exits(defs, world, area_id)
+                .filter(|exit| seen_exit_ids.contains(&exit.id))
+                .map(|exit| travel::build_exit_view(defs, world, presence, Some(actor_id), exit))
                 .collect(),
         })
     });
     areas.collect()
 }
 
-/// What keeps this actor busy, and until when: `on the stairs until tick 1300` on a walk,
-/// `chanting until tick 1300` on any other timed action, read from its verb, and
-/// `recovering until tick 1300` in a cooldown.
-pub(crate) fn build_busy(
-    defs: &PackDefs,
-    world: &ecs::World<Save>,
-    actor_id: &ActorId,
-) -> Option<String> {
+/// What keeps this actor busy, and until when: `chanting until tick 1300` on a timed
+/// action, read from its verb, and `recovering until tick 1300` in a cooldown.
+pub(crate) fn build_busy(world: &ecs::World<Save>, actor_id: &ActorId) -> Option<String> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     let act = world.reader().get::<component::Act>(&entity_id);
     let act_state = act.get();
-    let position = world
-        .reader()
-        .get::<component::Position>(&entity_id)
-        .get()?;
     if !act.is_busy(world.world_time) {
         return None;
     }
     let until = act_state.busy_until?;
-    let doing = match (&act_state.pending, position.get_walked_exit(defs)) {
-        (Some(_), Some(exit)) => format!("on the {}", exit.get_name(defs)),
-        (Some(pending), None) => build_gerund(&pending.verb_id),
-        (None, _) => "recovering".to_string(),
+    let doing = match &act_state.pending {
+        Some(pending) => build_gerund(&pending.verb_id),
+        None => "recovering".to_string(),
     };
     Some(format!("{doing} until tick {until}"))
 }

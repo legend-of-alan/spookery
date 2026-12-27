@@ -85,6 +85,32 @@ async fn a_get_returns_the_bundle(world: &mut World) {
     }
 }
 
+#[then(
+    expr = "the asset bundle has a {int} by {int} grid for {string} with {int} painted rects, and a max_climb of {int}"
+)]
+async fn the_bundle_has_the_grid(
+    world: &mut World,
+    width: u16,
+    height: u16,
+    area_id: String,
+    rect_count: usize,
+    max_climb: u16,
+) {
+    let bundle = read_asset_bundle(world);
+    let (_, body) = send_get(world, bundle["url"].as_str().unwrap(), None).await;
+    let (index_length, rest) = body.split_at(8);
+    let index_length = u64::from_be_bytes(index_length.try_into().unwrap()) as usize;
+    let index: Value = serde_json::from_slice(&rest[..index_length]).unwrap();
+    let grid = &index["grids"][&area_id];
+    assert_eq!(grid["size"], serde_json::json!([width, height]), "{index}");
+    assert_eq!(
+        grid["tiles"].as_array().unwrap().len(),
+        rect_count,
+        "{grid}"
+    );
+    assert_eq!(index["max_climb"], max_climb, "{index}");
+}
+
 #[then(expr = "a GET of another hash is answered with {int}")]
 async fn a_get_of_another_hash(world: &mut World, status: u16) {
     let url = format!("/assets/{}", "0".repeat(64));

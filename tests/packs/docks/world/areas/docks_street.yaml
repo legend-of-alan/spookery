@@ -2,5 +2,14 @@ schema: area
 id: docks_street
 name: Docks Street
 mesh: placeholder.glb
+grid:
+  size: [5, 4]
+exits:
+  - tile: [2, 0]
+    to_area: docks_shop
+    to_tile: [2, 0]
+  - tile: [2, 0]
+    to_area: gate_yard
+    to_tile: [2, 0]
 description: |
   The street runs between the shop and the rooms. The street is quiet.

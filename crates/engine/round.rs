@@ -92,8 +92,6 @@ fn run_stages<'r>(
     let candidates = pick::run(&mut round, queue);
     start::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
-    let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
-    travel::open_conditional_paths(defs, &mut round.world, presence, effects, refusals);
     triggers::run(&mut round);
     travel::write_visits(defs, &mut round.world)?;
     Ok((round, time))
