@@ -4,7 +4,7 @@
 mod gm;
 mod message;
 mod player;
-mod spatial;
+mod tiles;
 
 use std::fmt;
 use std::str::FromStr;
@@ -47,7 +47,7 @@ pub use player::{
     is_named, ActorView, AreaSummary, ChangeValue, ChangeView, CommandView, ExitView, ItemStack,
     MeterView, NoteView,
 };
-pub use spatial::{AreaActor, CollisionLayer, GridView, Rotation, TileRectView};
+pub use tiles::{AreaActor, CollisionLayer, GridView, Rotation, TileRectView};
 
 /// Sent from a client to the host.
 pub type ClientMessage = Message<ClientPayload>;

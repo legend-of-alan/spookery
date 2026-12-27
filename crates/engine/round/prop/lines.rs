@@ -13,7 +13,7 @@
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
 use crate::game::pack_defs::grid::{Grid, Position};
-use crate::rules::spatial::{compute_distance, is_line_clear};
+use crate::rules::tiles::{compute_distance, is_line_clear};
 use proptest::prelude::*;
 use proptest::sample::select;
 use spookery_protocol::{CollisionLayer, GridView, TileRectView};

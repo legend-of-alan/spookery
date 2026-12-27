@@ -5,13 +5,15 @@ use crate::game::ecs;
 use crate::game::entity::component::{self, PendingAction};
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::Save;
-use crate::intent::Intent;
+use crate::intent::{Intent, Target};
+use crate::rules::gate;
 use crate::Reason;
 
 use crate::round;
 use crate::round::stages::{start, triggers};
 
-/// End every due action, earliest first.
+/// End every due action, earliest first. A travel whose actor is in another area by then is refused
+/// `NOT_AT_EXIT`, since an exit id names an exit of one area only.
 pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), Reason> {
     let due_actions = take_due_actions(&mut round.world, until_ticks)?;
     for due_action in due_actions {
@@ -19,13 +21,25 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
             verb_id,
             source,
             target,
+            area_id,
             rule_id,
         } = due_action.pending;
         let actor_id = &due_action.actor_id;
-        if !(round.world.reader()).contains(&entity::Id::Actor(actor_id.clone())) {
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        if !(round.world.reader()).contains(&entity_id) {
             return Err(Reason::UnknownId);
         }
+        let area = round.world.reader().get::<component::Area>(&entity_id);
+        let left_exits_area = matches!(target, Target::Exit(_)) && area.get() != Some(&area_id);
         let intent = Intent::end(round.world.round_index, actor_id, source, &verb_id, target);
+        if left_exits_area {
+            start::refuse(
+                round,
+                &intent,
+                gate::Refusal::new(&intent, Reason::NotAtExit),
+            );
+            continue;
+        }
         let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
         start::end(round, &intent, rule, due_action.until_ticks);
         triggers::run(round);

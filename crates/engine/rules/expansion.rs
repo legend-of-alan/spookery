@@ -10,7 +10,7 @@ use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval;
 use crate::rules::meter;
 use crate::rules::roll;
-use crate::rules::{spatial, travel};
+use crate::rules::{tiles, travel};
 use crate::Reason;
 use spookery_protocol::Roll;
 
@@ -160,7 +160,7 @@ fn push_effects(
             let position = match of {
                 pack_defs::grammar::Object::Here => {
                     let actor_id = intent.actor_id.as_ref().ok_or(Reason::Schema)?;
-                    let area_position = spatial::get_area_position(world, actor_id);
+                    let area_position = tiles::get_area_position(world, actor_id);
                     let (_, position) = area_position.ok_or(Reason::UnknownId)?;
                     Some(position)
                 }

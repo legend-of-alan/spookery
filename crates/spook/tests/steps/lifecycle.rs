@@ -67,11 +67,24 @@ fn a_timed_teleport(world: &mut World, verb: String, ticks: u64) {
 }
 
 /// The verb sets the flag `shoved` on its target, and a story rule moves whoever gets that flag.
-#[given(expr = "the rule {string} moves the actor it names to 1,1 of their area")]
-fn a_rule_moves_its_target(world: &mut World, verb: String) {
+/// `destination` is `1,1 of their area`, or the tile of a `stairs` exit this gives the street.
+#[given(regex = r#"^the rule "(\w+)" moves the actor it names to (.+)$"#)]
+fn a_rule_moves_its_target(world: &mut World, verb: String, destination: String) {
+    let pack = world.pack.as_ref().unwrap();
+    let move_yaml = match destination.as_str() {
+        "1,1 of their area" => "{ to: here, position: [1, 1], teleport: true }",
+        "the street's own stairs" => {
+            let street_path = pack.join("world/areas/docks_street.yaml");
+            let gate_exit = "  - tile: [2, 0]\n    to_area: gate_yard\n";
+            let stairs_exit = "  - id: stairs\n    tile: [2, 0]\n    to_area: gate_yard\n";
+            crate::pack_copy::replace_in_file(&street_path, gate_exit, stairs_exit);
+            "{ to: docks_street, position: [2, 0], teleport: true }"
+        }
+        _ => panic!("no such destination: {destination}"),
+    };
     let rule = format!("\n  - id: {verb}\n    when: {{ verb: {verb}, target: actor }}\n    do:\n      - flag: {{ of: target, id: shoved, value: true }}\n");
-    let story = "schema: story\nid: shoves\nrules:\n  - id: move_shoved\n    when: { change: { flag: shoved, becomes: true } }\n    do:\n      - move: { to: here, position: [1, 1], teleport: true }\n";
-    let story_dir = world.pack.as_ref().unwrap().join("story");
+    let story = format!("schema: story\nid: shoves\nrules:\n  - id: move_shoved\n    when: {{ change: {{ flag: shoved, becomes: true }} }}\n    do:\n      - move: {move_yaml}\n");
+    let story_dir = pack.join("story");
     fs::create_dir_all(&story_dir).unwrap();
     fs::write(story_dir.join("shoves.yaml"), story).unwrap();
     add_verb(world, &rule);

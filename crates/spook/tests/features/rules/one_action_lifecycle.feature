@@ -22,14 +22,19 @@ Feature: One action lifecycle
     When rounds pass until tick 1090
     Then Rowan is at mira_rooms
 
-  Scenario: A timed travel is refused when the actor no longer stands at the exit as it ends
+  Scenario Outline: A timed travel is refused when the actor is moved to <destination> before it ends
     Given Rowan holds the brass key
     And a travel takes 10 ticks
-    And the rule "shove" moves the actor it names to 1,1 of their area
+    And the rule "shove" moves the actor it names to <destination>
     When Rowan plays "travel stairs"
     And Wren plays "shove rowan"
     Then the round refused Rowan's action with NOT_AT_EXIT
-    And Rowan is at docks_shop
+    And Rowan is at <area>
+
+    Examples:
+      | destination             | area         |
+      | 1,1 of their area       | docks_shop   |
+      | the street's own stairs | docks_street |
 
   Scenario: A travel by an unnamed exit lands in the round it starts and reads the name of the area it goes to
     When Rowan plays "travel docks_street"

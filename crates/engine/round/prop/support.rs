@@ -11,7 +11,7 @@ use crate::game::entity::component;
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::{Presence, Save};
 use crate::intent::Target;
-use crate::rules::spatial::get_area_position;
+use crate::rules::tiles::get_area_position;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::storage::bundle;

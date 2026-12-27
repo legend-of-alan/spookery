@@ -365,8 +365,9 @@ A traveller arrives in the round the travel ends, on the exit's `to_tile`. When
 someone stands there, they land on the nearest open tile, always the same one for
 the same world. An exit adds no time, and a rule's `cost.ticks` keeps the actor in
 their area until it ends. The lock is read as such a travel starts, and the actor
-must still stand on the exit's tile as it ends. A teleport lands the same way.
-Travel to an area with no open tile is refused `OCCUPIED`.
+must still stand on that same exit's tile as it ends, in the area it started in. A
+teleport lands the same way. Travel to an area with no open tile is refused
+`OCCUPIED`.
 
 A `within`, `line_clear` or `tile_tag` condition reads the grid as it is when the
 rule is checked, and is false across areas. A clear line between two tiles of the same

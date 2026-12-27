@@ -7,7 +7,7 @@ use crate::game::entity::component::{self, Meter, Note, Transform};
 use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
-use crate::rules::{spatial, travel};
+use crate::rules::{tiles, travel};
 use crate::Reason;
 
 /// Make each of `entity_ids` exist, with every start value of its def copied into its components.
@@ -50,7 +50,7 @@ pub(crate) fn run(
                 }
                 let (area_id, near_position) = (&def.area_id, Some(def.position));
                 let position =
-                    spatial::find_open_position(defs, world, actor_id, area_id, near_position)?;
+                    tiles::find_open_position(defs, world, actor_id, area_id, near_position)?;
                 (world.get_mut::<component::Area>(entity_id)).set(area_id.clone())?;
                 (world.get_mut::<Transform>(entity_id)).set(Transform {
                     position,

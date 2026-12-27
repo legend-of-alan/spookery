@@ -185,7 +185,7 @@ fn touches_present_player(
             .clone()
             .map(entity::Id::Actor)
             .and_then(|id| world.reader().get::<component::Area>(&id).get())
-            .and_then(|area_id| defs.areas.get(area_id)?.find_exit(exit_id))
+            .and_then(|area_id| defs.areas.get(area_id)?.get_exit(exit_id))
             .is_some_and(|exit| is_player_in(world, presence, &exit.to_area_id)),
         _ => false,
     };

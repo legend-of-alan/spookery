@@ -31,6 +31,7 @@ pub(crate) fn begin_timed_exit(
         verb_id: "travel".to_string(),
         source: spookery_engine::Source::Player,
         target: spookery_engine::Target::Exit(exit_id.to_string()),
+        area_id: from_area_id.into(),
         rule_id: "verb:travel".to_string(),
     };
     writer

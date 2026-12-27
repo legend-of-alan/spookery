@@ -12,7 +12,7 @@ use crate::intent::{Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::meter;
-use crate::rules::spatial;
+use crate::rules::tiles;
 use crate::Reason;
 
 /// Every condition holds. A failed `has_item` is [`Reason::MissingItem`].
@@ -109,13 +109,13 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
         Cond::NoteExists(id) => Ok(world.reader().get::<Note>(&entity::Id::World).contains(id)),
         Cond::TileTag { of, tag } => {
             let actor_area_id = context.resolve_actor_area_id()?;
-            let area_position = spatial::resolve_area_position(context, of)?;
+            let area_position = tiles::resolve_area_position(context, of)?;
             let Some((area_id, position)) =
                 area_position.filter(|(area_id, _)| *area_id == actor_area_id)
             else {
                 return Ok(false);
             };
-            let tile = spatial::get_grid(context.defs, area_id)?.get(position);
+            let tile = tiles::get_grid(context.defs, area_id)?.get(position);
             Ok(tile.is_some_and(|tile| tile.tags.contains(tag)))
         }
         Cond::Within {
@@ -126,7 +126,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let Some((_, from, to)) = resolve_positions_in_one_area(context, from, to)? else {
                 return Ok(false);
             };
-            let distance = i64::from(spatial::compute_distance(from, to));
+            let distance = i64::from(tiles::compute_distance(from, to));
             Ok(distance <= eval::eval(context, max_tiles)?)
         }
         Cond::LineClear { from, to, layer } => {
@@ -134,8 +134,8 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             else {
                 return Ok(false);
             };
-            let grid = spatial::get_grid(context.defs, area_id)?;
-            Ok(spatial::is_line_clear(grid, from, to, *layer))
+            let grid = tiles::get_grid(context.defs, area_id)?;
+            Ok(tiles::is_line_clear(grid, from, to, *layer))
         }
         Cond::All(inner) => {
             let mut result = Ok(true);
@@ -175,8 +175,8 @@ fn resolve_positions_in_one_area<'a>(
     from: &'a pack_defs::grammar::Actor,
     to: &'a pack_defs::grammar::Actor,
 ) -> Result<Option<(&'a AreaId, Position, Position)>, Reason> {
-    let from = spatial::resolve_area_position(context, from)?;
-    let to = spatial::resolve_area_position(context, to)?;
+    let from = tiles::resolve_area_position(context, from)?;
+    let to = tiles::resolve_area_position(context, to)?;
     let ends = from.zip(to).filter(|(from, to)| from.0 == to.0);
     Ok(ends.map(|((area_id, from), (_, to))| (area_id, from, to)))
 }

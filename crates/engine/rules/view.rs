@@ -13,7 +13,7 @@ use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::rules::habits;
 use crate::rules::meter;
-use crate::rules::spatial;
+use crate::rules::tiles;
 use crate::rules::travel;
 use crate::Reason;
 use spookery_protocol::{
@@ -223,7 +223,7 @@ fn list_actors(
         Some(AreaActor {
             id: actor_id.to_string(),
             name: defs.get_name(actor_id.as_str())?.to_string(),
-            position: spatial::build_position_with_elevation(defs, area_id, transform.position),
+            position: tiles::build_position_with_elevation(defs, area_id, transform.position),
             rotation: transform.rotation,
         })
     });

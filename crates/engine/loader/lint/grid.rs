@@ -10,7 +10,7 @@ use crate::game::pack_defs::rule::{
     EffectTemplate, MoveTemplate, Rules, Scope, TeleportDestination,
 };
 use crate::loader::lint::entity_defs::EntityDefs;
-use crate::rules::spatial::check_walkable;
+use crate::rules::tiles::check_walkable;
 use crate::Reason;
 
 /// Each area no actor can stand in, each start, exit, arrival and entry tile no actor can stand

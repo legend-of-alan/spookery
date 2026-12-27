@@ -24,7 +24,7 @@ use crate::game::pack_defs::entity::{ActorId, AreaId};
 use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Presence;
-use crate::rules::spatial::{compute_distance, get_area_position};
+use crate::rules::tiles::{compute_distance, get_area_position};
 use crate::session::Session;
 use crate::startup;
 use crate::testing::{self, copy_pack};

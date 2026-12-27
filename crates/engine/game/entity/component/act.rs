@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::game::change::{self, Change};
 use crate::game::ecs;
 use crate::game::entity::component;
-use crate::game::pack_defs::entity;
+use crate::game::pack_defs::entity::{self, AreaId};
 use crate::game::Save;
 use crate::intent::Target;
 use crate::Reason;
@@ -186,7 +186,7 @@ impl WindowCount {
 }
 
 /// A timed action that ends when `busy_until` is reached: its verb, who queued it, the
-/// target it was queued against, and the rule it started with.
+/// target it was queued against, the area it started in, and the rule it started with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PendingAction {
@@ -195,6 +195,9 @@ pub struct PendingAction {
     pub source: crate::intent::Source,
     #[serde(default, skip_serializing_if = "Target::is_empty")]
     pub target: Target,
+    /// The area whose exits and tiles `target` names.
+    #[serde(rename = "area")]
+    pub area_id: AreaId,
     #[serde(rename = "rule")]
     pub rule_id: String,
 }

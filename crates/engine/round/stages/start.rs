@@ -116,10 +116,13 @@ fn pend(
 ) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
     let entity_id = entity::Id::Actor(actor_id.clone());
+    let area = round.world.reader().get::<component::Area>(&entity_id);
+    let area_id = area.get().ok_or(Reason::UnknownId)?.clone();
     let pending_action = PendingAction {
         verb_id: intent.verb_id.clone(),
         source: intent.source,
         target: intent.target.clone(),
+        area_id,
         rule_id: rule.id.clone(),
     };
     (round.world.get_mut::<component::Act>(&entity_id)).set_busy(until_ticks, Some(pending_action))

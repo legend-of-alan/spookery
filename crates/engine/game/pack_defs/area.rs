@@ -32,7 +32,7 @@ pub struct Def {
 
 impl Def {
     /// The exit with `id`, if the area has one.
-    pub(crate) fn find_exit(&self, id: &str) -> Option<&exit::Def> {
+    pub(crate) fn get_exit(&self, id: &str) -> Option<&exit::Def> {
         self.exits.iter().find(|exit| exit.id == id)
     }
 }

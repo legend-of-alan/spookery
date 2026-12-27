@@ -13,7 +13,7 @@ use crate::intent::Target;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::gate;
-use crate::rules::spatial;
+use crate::rules::tiles;
 use crate::Reason;
 use spookery_protocol::ExitView;
 
@@ -36,7 +36,7 @@ pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal>
         (Some(MoveTemplate::Step), Target::Tile(position)) => {
             let actor_id = intent.actor_id.as_ref();
             let actor_id = actor_id.ok_or_else(|| refuse(Reason::UnknownId))?;
-            let step = spatial::check_step(context, actor_id, *position);
+            let step = tiles::check_step(context, actor_id, *position);
             step.map(|_| ()).map_err(refuse)
         }
         (
@@ -82,7 +82,7 @@ fn admit_exit(context: &Context) -> Result<(), gate::Refusal> {
 
 /// Whether `actor_id` stands on the exit's tile.
 fn is_at_exit(world: &ecs::World<Save>, actor_id: &ActorId, exit: &exit::Def) -> bool {
-    let area_position = spatial::get_area_position(world, actor_id);
+    let area_position = tiles::get_area_position(world, actor_id);
     area_position.is_some_and(|(_, position)| position == exit.position)
 }
 
@@ -92,7 +92,7 @@ fn find_target_exit<'d>(context: &Context<'d, '_>) -> Result<&'d exit::Def, Reas
         return Err(Reason::Schema);
     };
     let area = (context.defs.areas).get(context.resolve_actor_area_id()?);
-    let exit = area.and_then(|area| area.find_exit(exit_id));
+    let exit = area.and_then(|area| area.get_exit(exit_id));
     exit.filter(|exit| leads_to_existing_area(context.world, exit))
         .ok_or(Reason::NoExit)
 }
@@ -100,7 +100,7 @@ fn find_target_exit<'d>(context: &Context<'d, '_>) -> Result<&'d exit::Def, Reas
 /// Whether a teleport within the actor's area may land at `position`: a tile an actor can stand on.
 fn check_teleport_position(context: &Context, position: Position) -> Result<(), Reason> {
     let area_id = context.resolve_actor_area_id()?;
-    spatial::check_walkable(spatial::get_grid(context.defs, area_id)?, position)
+    tiles::check_walkable(tiles::get_grid(context.defs, area_id)?, position)
 }
 
 /// The area `template` takes `actor_id` to, and where they stand and face there. When someone
@@ -127,7 +127,7 @@ pub(crate) fn find_destination(
             let Target::Tile(position) = context.intent.target else {
                 return Err(Reason::Schema);
             };
-            let rotation = spatial::check_step(context, actor_id, position)?;
+            let rotation = tiles::check_step(context, actor_id, position)?;
             let area_id = context.resolve_actor_area_id()?.clone();
             return Ok((area_id, Transform { position, rotation }));
         }
@@ -154,7 +154,7 @@ pub(crate) fn find_destination(
             )
         }
     };
-    let position = spatial::find_open_position(defs, world, actor_id, area_id, near_position)?;
+    let position = tiles::find_open_position(defs, world, actor_id, area_id, near_position)?;
     Ok((area_id.clone(), Transform { position, rotation }))
 }
 

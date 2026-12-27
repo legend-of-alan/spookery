@@ -15,7 +15,7 @@ pub(crate) mod meter;
 pub(crate) mod modifier;
 pub(crate) mod roll;
 pub(crate) mod rule;
-pub(crate) mod spatial;
 pub(crate) mod spawn;
+pub(crate) mod tiles;
 pub(crate) mod travel;
 pub(crate) mod view;
