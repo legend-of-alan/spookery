@@ -1,8 +1,8 @@
-//! `crates/protocol/sessions/v21.jsonl`, a session recorded against wire version 21, replayed
-//! against this build. Each line is one message a connection sent or got. A connection's id is
-//! its endpoint, `gm` or `player:<actor>`, and it connects at its first line. The connections
-//! send theirs in order, each after the reply to the one before, and every message a
-//! connection got must still reach it.
+//! `crates/protocol/sessions/recorded.jsonl`, a session recorded against this wire version,
+//! replayed against this build. Each line is one message a connection sent or got. A
+//! connection's id is its endpoint, `gm` or `player:<actor>`, and it connects at its first
+//! line. The connections send theirs in order, each after the reply to the one before, and
+//! every message a connection got must still reach it.
 
 use std::path::PathBuf;
 
@@ -17,7 +17,8 @@ use super::host::{self, wait};
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v21.jsonl");
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/recorded.jsonl");
     let text =
         std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
     world.recorded = parse_lines(&text);
@@ -31,7 +32,7 @@ async fn ci_replays_it(world: &mut World) {
     world.pack = Some(pack);
     let port = host::find_live_mut(world).game_port;
     let mut connections: Vec<(String, host::Connection)> = Vec::new();
-    let mut read = Vec::new();
+    let mut read_offsets = Vec::new();
     let mut own_recording = String::new();
     for line in &world.recorded {
         let connection_id = line["connection"]
@@ -42,27 +43,27 @@ async fn ci_replays_it(world: &mut World) {
             let connection = host::Connection::open(port, endpoint).await;
             wait::text_after(&connection.text, 0, "\n").await;
             connections.push((connection_id.to_string(), connection));
-            read.push(0);
+            read_offsets.push(0);
         }
         let Some(message) = line.get("send") else {
             continue;
         };
-        let at = connections
+        let connection_index = connections
             .iter()
             .position(|(id, _)| id == connection_id)
             .unwrap();
         let id = message["id"]
             .as_str()
             .unwrap_or_else(|| panic!("a send has no id\n{line}"));
-        connections[at]
+        connections[connection_index]
             .1
             .send_raw(Message::text(message.to_string()));
         own_recording.push_str(&format!(
             "{}\n",
             json!({"connection": connection_id, "send": message})
         ));
-        connections[at].1.wait_reply(id).await;
-        for ((connection_id, connection), offset) in connections.iter().zip(&mut read) {
+        connections[connection_index].1.wait_reply(id).await;
+        for ((connection_id, connection), offset) in connections.iter().zip(&mut read_offsets) {
             let text = support::read_text(&connection.text);
             for got in parse_lines(&text[*offset..]) {
                 let got = scrub_tokens(got);
@@ -111,11 +112,11 @@ async fn every_known_message_is_unchanged(world: &mut World) {
 fn find_first_lost<'a>(old: &'a [Value], live: &[Value]) -> Option<&'a Value> {
     let mut live = live.iter();
     old.iter()
-        .find(|item| !live.any(|candidate| keeps_saying(item, candidate)))
+        .find(|entry| !live.any(|candidate| keeps_saying(entry, candidate)))
 }
 
 /// Whether `live` still says all `old` said: every field with the same value, and every
-/// item of a list in order among its own. `seq` and `token` need only be there, since a new
+/// entry of a list in order among its own. `seq` and `token` need only be there, since a new
 /// kind moves every later `seq` and each host mints its own tokens.
 fn keeps_saying(old: &Value, live: &Value) -> bool {
     match (old, live) {

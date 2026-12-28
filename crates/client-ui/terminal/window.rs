@@ -503,7 +503,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v21.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/recorded.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -517,20 +517,23 @@ mod tests {
 
     /// Replays Rowan's side of the recorded docks session: shows each message Rowan got, picks
     /// Rowan at the picker, types each command Rowan sent, and stops before the first command
-    /// named `stop`. Returns the latest view and the login command list.
-    fn replay_until(screen: &mut Screen, stop: &str) -> (Option<protocol::ActorView>, Vec<String>) {
+    /// whose id is `stop_command_id`. Returns the latest view and the login command list.
+    fn replay_until(
+        screen: &mut Screen,
+        stop_command_id: &str,
+    ) -> (Option<protocol::ActorView>, Vec<String>) {
         let mut view = None;
         let mut commands = Vec::new();
-        for row in RECORDING.lines() {
-            let row: Value = serde_json::from_str(row).unwrap();
-            if row["connection"] != "player:rowan" {
+        for line in RECORDING.lines() {
+            let line: Value = serde_json::from_str(line).unwrap();
+            if line["connection"] != "player:rowan" {
                 continue;
             }
-            if let Some(sent) = row.get("send") {
+            if let Some(sent) = line.get("send") {
                 let (command, args) = (&sent["payload"]["kind"], &sent["payload"]["args"]);
                 let typed = match command.as_str().unwrap_or_default() {
                     "claim" => continue,
-                    command if command == stop => return (view, commands),
+                    command if command == stop_command_id => return (view, commands),
                     "say" => format!("say {}", args["text"].as_str().unwrap_or_default()),
                     command => format!("{command} {}", args["target"].as_str().unwrap_or_default()),
                 };
@@ -538,7 +541,7 @@ mod tests {
                 press(screen, KeyCode::Enter, &commands);
                 continue;
             }
-            let message: HostMessage = serde_json::from_value(row["get"].clone()).unwrap();
+            let message: HostMessage = serde_json::from_value(line["get"].clone()).unwrap();
             if let HostPayload::Login {
                 commands: listed, ..
             } = &message.payload
@@ -638,7 +641,7 @@ mod tests {
         assert_snapshot(name, &render_region_text(screen, Some(view), pick_rect));
     }
 
-    /// Docks Street from Rowan's `map` reply in that session, after travel there and back.
+    /// Docks Street as Rowan's `map` reply lists it, after travel there and back.
     const MAP_REPLY: &str = r#"{"seq":26,"payload":{"kind":"map","areas":[{"area":"docks_street","name":"Docks Street","exits":[{"id":"docks_street.docks_shop","name":"Docks Shop","tile":[2,0],"area":"docks_shop","area_name":"Docks Shop","locked":false},{"id":"docks_street.gate_yard","name":"Gate Yard","tile":[2,0],"area":"gate_yard","area_name":"Gate Yard","locked":false}]}]}}"#;
 
     /// Three commands from Rowan's `help` reply in the Docks Shop, from a docks session against
@@ -655,9 +658,9 @@ mod tests {
         view.nearby = areas;
     }
 
-    /// Rowan's recorded session up to `release`, and Rowan's last view there as this build sends
-    /// it: carrying and equipping a tin of lamp oil, with Hp named Health and one world meter,
-    /// since docks lamp oil is not equipment and docks has no world meter.
+    /// Replays Rowan's recorded session up to `release` and returns Rowan's last view there,
+    /// edited to carry and equip a tin of lamp oil, name Hp Health and hold one world meter.
+    /// Docks lamp oil is not equipment, and docks has no world meter.
     fn claim_rowan_carrying_oil(screen: &mut Screen) -> (protocol::ActorView, Vec<String>) {
         let (view, commands) = replay_until(screen, "release");
         let mut view = view.unwrap();
@@ -771,9 +774,9 @@ mod tests {
     fn the_picker_lists_each_pc_by_name() {
         let mut screen = Screen::new(true);
         let login = (RECORDING.lines())
-            .map(|row| serde_json::from_str::<Value>(row).unwrap())
-            .find(|row| {
-                row["connection"] == "player:rowan" && row["get"]["payload"]["kind"] == "login"
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .find(|line| {
+                line["connection"] == "player:rowan" && line["get"]["payload"]["kind"] == "login"
             })
             .unwrap();
         let login: HostMessage = serde_json::from_value(login["get"].clone()).unwrap();

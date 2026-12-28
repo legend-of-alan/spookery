@@ -24,7 +24,7 @@ pub(crate) struct Trial {
     /// How the trial ended.
     pub(crate) outcome: Outcome,
     /// Each message the GM's connection sent or read, one JSON line each in the
-    /// `crates/protocol/sessions/v21.jsonl` shape.
+    /// `crates/protocol/sessions/recorded.jsonl` shape.
     pub(crate) transcript: Vec<String>,
 }
 
@@ -97,19 +97,20 @@ fn create_temp_dir(case_id: &str) -> Result<PathBuf, String> {
 
 /// Copies every regular file and folder under `from_dir` into `to_dir`, which exists.
 fn copy_dir(from_dir: &Path, to_dir: &Path) -> Result<(), String> {
-    let path_error = |file_path: &Path, err: io::Error| format!("{}: {err}", file_path.display());
-    for entry in fs::read_dir(from_dir).map_err(|err| path_error(from_dir, err))? {
-        let entry = entry.map_err(|err| path_error(from_dir, err))?;
+    let render_path_error =
+        |file_path: &Path, err: io::Error| format!("{}: {err}", file_path.display());
+    for entry in fs::read_dir(from_dir).map_err(|err| render_path_error(from_dir, err))? {
+        let entry = entry.map_err(|err| render_path_error(from_dir, err))?;
         let (from_path, to_path) = (entry.path(), to_dir.join(entry.file_name()));
         if (entry
             .file_type()
-            .map_err(|err| path_error(&from_path, err))?)
+            .map_err(|err| render_path_error(&from_path, err))?)
         .is_dir()
         {
-            fs::create_dir(&to_path).map_err(|err| path_error(&to_path, err))?;
+            fs::create_dir(&to_path).map_err(|err| render_path_error(&to_path, err))?;
             copy_dir(&from_path, &to_path)?;
         } else {
-            fs::copy(&from_path, &to_path).map_err(|err| path_error(&from_path, err))?;
+            fs::copy(&from_path, &to_path).map_err(|err| render_path_error(&from_path, err))?;
         }
     }
     Ok(())
@@ -156,12 +157,12 @@ async fn read_game_addr(reader: io::PipeReader) -> Result<SocketAddr, String> {
         let _ = line_tx.send(reader.read_line(&mut line).map(|_| line));
         let _ = io::copy(&mut reader, &mut io::sink());
     });
-    let not_listening = || "the host stopped before it listened".to_string();
+    let render_not_listening = || "the host stopped before it listened".to_string();
     let line = (line_rx.await)
-        .map_err(|_| not_listening())?
+        .map_err(|_| render_not_listening())?
         .map_err(|err| err.to_string())?;
-    let game_addr: GameAddr = serde_json::from_str(&line).map_err(|_| not_listening())?;
-    game_addr.game.parse().map_err(|_| not_listening())
+    let game_addr: GameAddr = serde_json::from_str(&line).map_err(|_| render_not_listening())?;
+    game_addr.game.parse().map_err(|_| render_not_listening())
 }
 
 /// Connects the agent as the GM on `game_addr`, sends the players' lines once it listens, and
@@ -232,7 +233,7 @@ async fn send_player_lines(
 ) -> Result<HashMap<String, ws::Connection>, String> {
     let mut connections = HashMap::new();
     for player_line in &case.player_lines {
-        let line_error = |cause: String| {
+        let render_line_error = |cause: String| {
             format!(
                 "{}: line {}: {cause}",
                 case.seats_path.display(),
@@ -241,21 +242,21 @@ async fn send_player_lines(
         };
         if !connections.contains_key(&player_line.actor_id) {
             let (connection, _login) = (ws::Connection::open(game_addr, "player").await)
-                .map_err(|err| line_error(err.to_string()))?;
+                .map_err(|err| render_line_error(err.to_string()))?;
             connections.insert(player_line.actor_id.clone(), connection);
         }
         let connection = (connections.get_mut(&player_line.actor_id)).expect("opened above");
         (connection.send_message(&player_line.message).await)
-            .map_err(|err| line_error(err.to_string()))?;
+            .map_err(|err| render_line_error(err.to_string()))?;
         loop {
             let message = (connection.recv().await)
-                .ok_or_else(|| line_error("the host closed the connection".to_string()))?
-                .map_err(|err| line_error(err.to_string()))?;
+                .ok_or_else(|| render_line_error("the host closed the connection".to_string()))?
+                .map_err(|err| render_line_error(err.to_string()))?;
             if message.reply_to != player_line.message.id {
                 continue;
             }
             if let HostPayload::Refused(refusal) = message.payload {
-                return Err(line_error(format!(
+                return Err(render_line_error(format!(
                     "the host refused it [{}]",
                     refusal.code.as_str()
                 )));
