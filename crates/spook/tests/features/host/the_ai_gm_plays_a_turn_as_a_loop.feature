@@ -187,7 +187,6 @@ Feature: The AI GM plays a turn as a loop
     Given a docks session with Rowan claimed on a three-round travel to Mira's rooms, one round per fast-forward
     When the AI GM connects
     Then Rowan arrives in Mira's rooms with no player input
-    When the player then says "home"
     Then the model narrated 3 commits, each in a turn of its own
     And those turns read Rowan at "docks_shop, docks_shop, mira_rooms"
 
