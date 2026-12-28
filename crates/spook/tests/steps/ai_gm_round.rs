@@ -178,22 +178,8 @@ fn that_observation_holds_queued_verbs(world: &mut World, queued: String) {
 
 #[then(expr = "Rowan arrives in Mira's rooms with no player input")]
 async fn rowan_arrives_in_miras_rooms(world: &mut World) {
-    let text = host::find_first_player(world).text().clone();
-    let offset = world.player_text_offset;
-    wait::until("an actor view of Mira's rooms", async || {
-        let added = support::read_text(&text)
-            .get(offset..)
-            .unwrap_or_default()
-            .to_string();
-        let arrived = (added.lines()).any(|line| {
-            serde_json::from_str::<Value>(line).is_ok_and(|message| {
-                message["payload"]["kind"] == "actor_view"
-                    && message["payload"]["area"]["area"] == "mira_rooms"
-            })
-        });
-        arrived.then_some(()).ok_or(added)
-    })
-    .await;
+    let needle = r#""area":{"area":"mira_rooms""#;
+    host::wait_player_from(world, world.player_text_offset, needle).await;
 }
 
 /// Read once the commit turn that shows Rowan in Mira's rooms opened, so every commit of the
@@ -206,9 +192,11 @@ async fn the_model_narrated_each_commit(world: &mut World, count: usize) {
             (observation["actors"].as_array().into_iter().flatten())
                 .any(|actor| actor["id"] == "rowan" && actor["area"] == "mira_rooms")
         });
-        shows_mira_rooms
-            .then_some(observations.clone())
-            .ok_or_else(|| format!("{observations:?}"))
+        if shows_mira_rooms {
+            Ok(observations)
+        } else {
+            Err(format!("{observations:?}"))
+        }
     })
     .await;
     assert_eq!(observations.len(), count, "{observations:?}");
