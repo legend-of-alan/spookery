@@ -1,7 +1,7 @@
 //! The entities of the save: their components, and how the save spells each entity's row.
 
 pub mod component;
-pub(in crate::game) mod rows;
+pub(in crate::game) mod save_serde;
 
 use std::collections::BTreeSet;
 

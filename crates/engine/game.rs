@@ -71,31 +71,31 @@ pub struct Save {
     /// Ticks since the world started.
     pub world_time: u64,
     pub last_round_at: String,
-    #[serde(default, with = "entity::rows::ids")]
+    #[serde(default, with = "entity::save_serde::ids")]
     entity_ids: undo::Store<BTreeSet<pack_defs::entity::Id>>,
-    #[serde(default, with = "entity::rows::values")]
+    #[serde(default, with = "entity::save_serde::values")]
     control_types: undo::Store<BTreeMap<pack_defs::entity::Id, component::ControlType>>,
-    #[serde(default, with = "entity::rows::values")]
+    #[serde(default, with = "entity::save_serde::values")]
     actor_areas: undo::Store<BTreeMap<pack_defs::entity::Id, AreaId>>,
-    #[serde(default, with = "entity::rows::values")]
+    #[serde(default, with = "entity::save_serde::values")]
     transforms: undo::Store<BTreeMap<pack_defs::entity::Id, component::Transform>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     equipment: undo::Store<ecs::Map<pack_defs::entity::Id, component::Equipment>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     visits: undo::Store<ecs::Map<pack_defs::entity::Id, component::Visit>>,
-    #[serde(default, with = "entity::rows::values")]
+    #[serde(default, with = "entity::save_serde::values")]
     acts: undo::Store<BTreeMap<pack_defs::entity::Id, component::Act>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     items: undo::Store<ecs::Map<pack_defs::entity::Id, component::Item>>,
-    #[serde(default, with = "entity::rows::floor_items")]
+    #[serde(default, with = "entity::save_serde::floor_items")]
     floor_items: undo::Store<BTreeMap<pack_defs::entity::Id, pack_defs::grid::FloorItemCounts>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     meters: undo::Store<ecs::Map<pack_defs::entity::Id, component::Meter>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     modifiers: undo::Store<ecs::Map<pack_defs::entity::Id, component::Modifier>>,
-    #[serde(default, with = "entity::rows::lists")]
+    #[serde(default, with = "entity::save_serde::lists")]
     flags: undo::Store<ecs::Map<pack_defs::entity::Id, component::Flag>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     notes: undo::Store<ecs::Map<pack_defs::entity::Id, component::Note>>,
 }
 
