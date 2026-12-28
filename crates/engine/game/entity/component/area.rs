@@ -15,7 +15,7 @@ impl ecs::Component for Area {
     type Value = AreaId;
     const ID: &'static str = "area";
     const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
-    component::store!(areas: BTreeMap<entity::Id, AreaId>);
+    component::store!(actor_areas: BTreeMap<entity::Id, AreaId>);
 }
 
 impl<'w> ecs::Ref<'w, '_, Area> {

@@ -166,7 +166,7 @@ fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), Te
             }
             Step::Rollback => {}
             Step::Take if open_savepoints.len() == 1 => {
-                let (changes, _) = triggers::take::run(defs, &mut world);
+                let (changes, _) = triggers::net_changes::run(defs, &mut world);
                 check_changed_meters_reported(defs, &taken, &world, &changes)?;
                 taken = parse_world(&save::emit(&world).expect("the save writes"));
             }
@@ -209,7 +209,7 @@ fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), Te
     while let Some(open_savepoint) = open_savepoints.pop() {
         roll_back(&mut world, open_savepoint)?;
     }
-    let (changes, spatial_changes) = triggers::take::run(defs, &mut world);
+    let (changes, spatial_changes) = triggers::net_changes::run(defs, &mut world);
     if !changes.is_empty() || !spatial_changes.is_empty() {
         return Err(TestCaseError::fail("a rolled-back write is still reported"));
     }

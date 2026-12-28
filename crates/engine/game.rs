@@ -76,7 +76,7 @@ pub struct Save {
     #[serde(default, with = "entity::rows::values")]
     control_types: undo::Store<BTreeMap<pack_defs::entity::Id, component::ControlType>>,
     #[serde(default, with = "entity::rows::values")]
-    areas: undo::Store<BTreeMap<pack_defs::entity::Id, AreaId>>,
+    actor_areas: undo::Store<BTreeMap<pack_defs::entity::Id, AreaId>>,
     #[serde(default, with = "entity::rows::values")]
     transforms: undo::Store<BTreeMap<pack_defs::entity::Id, component::Transform>>,
     #[serde(default, with = "entity::rows")]
@@ -114,7 +114,7 @@ impl Save {
             last_round_at,
             entity_ids: _,
             control_types: _,
-            areas: _,
+            actor_areas: _,
             transforms: _,
             equipment: _,
             visits: _,
@@ -190,7 +190,7 @@ impl ecs::Rollback for Save {
             last_round_at: _,
             entity_ids,
             control_types,
-            areas,
+            actor_areas,
             transforms,
             equipment,
             visits,
@@ -205,7 +205,7 @@ impl ecs::Rollback for Save {
         let histories: [(&'static str, &mut dyn undo::History<pack_defs::entity::Id>); 13] = [
             ("entity_ids", entity_ids),
             (component::ControlType::STORE_ID, control_types),
-            (component::Area::STORE_ID, areas),
+            (component::Area::STORE_ID, actor_areas),
             (component::Transform::STORE_ID, transforms),
             (component::Equipment::STORE_ID, equipment),
             (component::Visit::STORE_ID, visits),
@@ -311,7 +311,7 @@ impl ecs::Writer<'_, Save> {
             last_round_at: _,
             entity_ids,
             control_types,
-            areas,
+            actor_areas,
             transforms,
             equipment,
             visits,
@@ -324,7 +324,7 @@ impl ecs::Writer<'_, Save> {
             notes,
         } = save;
         control_types.remove_entity(transaction, entity_id);
-        areas.remove_entity(transaction, entity_id);
+        actor_areas.remove_entity(transaction, entity_id);
         transforms.remove_entity(transaction, entity_id);
         equipment.remove_entity(transaction, entity_id);
         visits.remove_entity(transaction, entity_id);

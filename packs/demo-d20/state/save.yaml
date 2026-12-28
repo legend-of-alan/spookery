@@ -24,7 +24,7 @@ control_types:
   goblin: npc
   nell: npc
   oden: npc
-areas:
+actor_areas:
   briar: yard
   corin: yard
   goblin: loft

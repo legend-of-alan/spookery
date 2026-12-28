@@ -31,7 +31,7 @@ control_types:
   mira: npc
   rowan: pc
   wren: pc
-areas:
+actor_areas:
   aldric: docks_shop
   bram: docks_street
   briar: gate_yard

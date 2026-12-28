@@ -1,7 +1,7 @@
 //! The change rules that fire on the changes since the last take, edge-triggered, to a fixpoint,
 //! after each start and each end lands.
 
-pub(crate) mod take;
+pub(crate) mod net_changes;
 
 use crate::game::change::Change;
 use crate::game::ecs::{self, Component as _};
@@ -22,7 +22,7 @@ use spookery_protocol::ChangeValue;
 
 use crate::round;
 use crate::round::stages::start;
-use crate::round::stages::triggers::take::SpatialChange;
+use crate::round::stages::triggers::net_changes::SpatialChange;
 
 /// The most passes of change rules each time they run. A pass past it is recorded as a
 /// `trigger_depth` step and does not run.
@@ -34,7 +34,7 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
     let rules = list_change_rules(round.defs, round.world.reader());
     let mut depth = 0u64;
     loop {
-        let (changes, spatial_changes) = take::run(round.defs, &mut round.world);
+        let (changes, spatial_changes) = net_changes::run(round.defs, &mut round.world);
         if changes.is_empty() && spatial_changes.is_empty() {
             break;
         }

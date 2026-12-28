@@ -15,7 +15,7 @@ entity_ids:
 control_types:
   ada: pc
   keeper: npc
-areas:
+actor_areas:
   ada: yard
   keeper: lane
 transforms:
