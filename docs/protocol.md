@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v21.jsonl`](../crates/protocol/sessions/v21.jsonl), a player and a GM recorded against version 21. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`recorded.jsonl`](../crates/protocol/sessions/recorded.jsonl), a player and a GM recorded against version 21. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
