@@ -41,7 +41,7 @@ fn read_slot(pack: &Path, actor_id: &str, slot_id: &str) -> String {
     item_id.map_or("empty", String::as_str).to_string()
 }
 
-/// One line with no GM: queue it, then commit its round.
+/// One line from the actor's own player, with no GM: queue it, then commit its round.
 fn handle_verb(
     pack: &Path,
     actor: &str,
@@ -50,11 +50,14 @@ fn handle_verb(
     let mut session = super::save::open(pack);
     let actor = support::resolve_id(session.defs(), actor);
     let (verb, target) = support::split_verb_and_target(line);
-    let nobody = spookery_engine::Presence::default();
-    session.queue_player_verb(&nobody, &actor.into(), verb, target)?;
+    let presence = spookery_engine::Presence {
+        players: 1,
+        actors_present: vec![actor.as_str().into()],
+    };
+    session.queue_player_verb(&presence, &actor.into(), verb, target)?;
     Ok(session
         .commit_then_fast_forward(
-            &nobody,
+            &presence,
             spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
         )
         .unwrap_or_else(|err| panic!("{line}: {err}")))
@@ -140,9 +143,7 @@ fn add_attack_rules(pack: &Path, attack: &str) {
 }
 
 fn hold_dagger(now: &mut ecs::Writer<'_, Save>, equip: bool) {
-    now.get_mut::<component::Position>(&entity::Id::Actor("wren".into()))
-        .set("gate_yard")
-        .unwrap();
+    support::set_area(now, "wren", "gate_yard");
     give(now, "harbormouse", "poisoned_dagger");
     if equip {
         now.get_mut::<component::Equipment>(&entity::Id::Actor("harbormouse".into()))
@@ -207,8 +208,7 @@ fn again_is_refused(world: &mut World, line: String, code: String) {
 fn docks_shop_has_3_lamp_oil(world: &mut World) {
     let pack = support::copy_pack("docks", "take");
     support::edit_save(&pack, |now| {
-        let shop = entity::Id::Area("docks_shop".into());
-        support::put_items(now, &shop, "lamp_oil", 3);
+        support::set_floor_item_count(now, "docks_shop", "lamp_oil", 3);
     });
     world.pack = Some(pack);
 }
@@ -225,11 +225,8 @@ fn the_oil_moved(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = support::replay_world(pack);
     assert_eq!(
-        now.reader()
-            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
-            .get("lamp_oil")
-            .copied(),
-        Some(2)
+        support::count_floor_items(&now, "docks_shop", "lamp_oil"),
+        2
     );
     assert_eq!(
         now.reader()
@@ -320,11 +317,8 @@ fn the_drop_was_missing(world: &mut World) {
         0
     );
     assert_eq!(
-        now.reader()
-            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
-            .get("lamp_oil")
-            .copied(),
-        Some(3)
+        support::count_floor_items(&now, "docks_shop", "lamp_oil"),
+        3
     );
 }
 
@@ -359,7 +353,7 @@ fn harbormouse_holds_a_dagger_and_a_latch(world: &mut World) {
 fn a_latch_lies_where_harbormouse_stands(world: &mut World) {
     let pack = support::copy_pack("docks", "equip-unheld");
     support::edit_save(&pack, |now| {
-        support::put_items(now, &entity::Id::Area("gate_yard".into()), "latch", 1);
+        support::set_floor_item_count(now, "gate_yard", "latch", 1);
     });
     world.pack = Some(pack);
 }
@@ -430,11 +424,8 @@ fn the_slot_clears_in_the_round(world: &mut World) {
         0
     );
     assert_eq!(
-        now.reader()
-            .get::<component::Item>(&entity::Id::Area("gate_yard".into()))
-            .get("poisoned_dagger")
-            .copied(),
-        Some(1)
+        support::count_floor_items(&now, "gate_yard", "poisoned_dagger"),
+        1
     );
 }
 

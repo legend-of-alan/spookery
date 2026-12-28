@@ -5,12 +5,12 @@ expression: shown
  SPOOKERY                                           Rowan · round 2 · tick 1090
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ╭ Transcript ────────────────────────────────╮╭ Docks Shop ────────────────────╮
-│▌ Docks Shop                                ││Here: Aldric, You               │
+│▌ Docks Shop                                ││Here: Aldric at 4,1, You at 2,0 │
 │The shop faces the water. Tins sit in a row.││Exits                           │
-│Oil is on the shelf.                        ││Docks Street — 0 ticks          │
-│› look                                      ││stairs (locked) — 2 ticks       │
+│Oil is on the shelf.                        ││Docks Street at 2,0             │
+│› look                                      ││stairs at 2,0 (locked)          │
 │▌ Docks Shop                                ││Items here                      │
-│The shop faces the water. Tins sit in a row.││Lamp oil: 3                     │
+│The shop faces the water. Tins sit in a row.││Lamp oil: 3 at 2,0              │
 │Oil is on the shelf.                        ││                                │
 │› say evening                               ││                                │
 │GM: good evening                            ││                                │
@@ -19,7 +19,7 @@ expression: shown
 │◆ Your roll succeeded.                      ││Assassination debt: 2/6 ━━──────│
 │› take lamp_oil                             ││Health: 8/16            ━━━━────│
 │Your action is queued.                      ││Might: 1/45             ────────│
-│You picked up the Lamp oil.                 ││Rest: 3/5               ━━━━────│
+│You gained the Lamp oil.                    ││Rest: 3/5               ━━━━────│
 │› travel stairs                             ││Vigor: 1/110            ────────│
 ╰────────────────────────────────────────────╯╰F2 F3 F4 switch · same key hides╯
 ╭──────────────────────────────────────────────────────────────────────────────╮

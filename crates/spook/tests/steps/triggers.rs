@@ -242,10 +242,7 @@ rules:
 #[when(expr = "nell enters the bog")]
 fn nell_enters_the_bog(world: &mut World) {
     let pack = copy_pack("docks", "trigger-bog");
-    support::append(
-        &pack.join("world/map.yaml"),
-        "  - path: docks_street -> bog\n",
-    );
+    support::add_exit(&pack, "docks_street", "bog", "");
     fs::write(
         pack.join("world/areas/bog.yaml"),
         "\
@@ -253,6 +250,8 @@ schema: area
 id: bog
 name: Bog
 mesh: placeholder.glb
+grid:
+  size: [5, 4]
 rules:
   - id: sink
     when:
@@ -365,13 +364,15 @@ fn the_viewer_is_shown(world: &mut World, viewer: String, text: String) {
 )]
 fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
     let pack = copy_pack("docks", "trigger-uncover");
-    support::append(
-        &pack.join("world/map.yaml"),
-        "  - path: docks_street -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
+    support::add_exit(
+        &pack,
+        "docks_street",
+        "cellar",
+        "    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
         pack.join("world/areas/cellar.yaml"),
-        "schema: area\nid: cellar\nname: Cellar\nmesh: placeholder.glb\ndescription: Under the street.\n",
+        "schema: area\nid: cellar\nname: Cellar\nmesh: placeholder.glb\ngrid:\n  size: [5, 4]\ndescription: Under the street.\n",
     )
     .unwrap();
     add_verb(
@@ -405,7 +406,7 @@ fn the_viewer_sees_the_trapdoor(world: &mut World, viewer: String, can_or_cannot
         .unwrap()
         .area
         .exits;
-    let sees = exits.iter().any(|exit| exit.path_id == "trapdoor");
+    let sees = exits.iter().any(|exit| exit.id == "trapdoor");
     let should_see = can_or_cannot == "can";
     assert_eq!(
         sees, should_see,
@@ -597,8 +598,8 @@ fn mira_has_an_area_meter_habit(world: &mut World, meter: String) {
 fn rowan_and_wren_are_present_with_mira(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        support::set_position(now, "mira", "docks_shop");
-        support::set_position(now, "wren", "docks_shop");
+        support::set_area(now, "mira", "docks_shop");
+        support::set_area(now, "wren", "docks_shop");
         set_present(presence, &["rowan", "wren"]);
     });
 }
@@ -633,7 +634,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
-        support::set_position(now, "harbormouse", "mira_rooms");
+        support::set_area(now, "harbormouse", "mira_rooms");
         set_present(presence, &["nell"]);
     });
     commit_and_keep_summaries(
@@ -643,7 +644,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
             "nell-shop",
             "nell",
             "travel",
-            Some("docks_shop.docks_street"),
+            Some("docks_street.docks_shop"),
         )],
     );
 }
@@ -774,7 +775,7 @@ rules:
     )
     .unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        support::set_position(now, "briar", "docks_shop");
+        support::set_area(now, "briar", "docks_shop");
         let briar = entity::Id::Actor("briar".into());
         support::put_meter(now, &briar, "hp", hp);
         set_present(presence, &["rowan"]);
@@ -784,13 +785,11 @@ rules:
 }
 
 fn add_door(pack: &Path) {
-    let door = "  - path: docks_street -> docks_shop\n    id: door\n";
-    support::append(&pack.join("world/map.yaml"), door);
+    support::add_exit(pack, "docks_street", "docks_shop", "    id: door\n");
 }
 
 fn add_rooms(pack: &Path) {
-    let rooms = "  - path: docks_street -> mira_rooms\n    id: rooms\n";
-    support::append(&pack.join("world/map.yaml"), rooms);
+    support::add_exit(pack, "docks_street", "mira_rooms", "    id: rooms\n");
 }
 
 fn add_bell(pack: &Path) {
@@ -809,6 +808,7 @@ schema: cast
 id: nell
 control_type: pc
 area: docks_shop
+position: [0, 0]
 name: Nell
 idle:
   eligible: false
@@ -828,19 +828,18 @@ fn add_present_actor_with_meters_of(
     let to = entity::Id::Actor(id.into());
     let rows = now.reader().get::<component::Meter>(&to);
     let meter_ids: Vec<String> = rows.iter().map(|(id, _)| id.to_string()).collect();
-    for id in meter_ids {
+    for meter_id in meter_ids {
         let meter = *now
             .reader()
             .get::<component::Meter>(&from)
-            .get(&id)
+            .get(&meter_id)
             .unwrap();
         (now.get_mut::<component::Meter>(&to))
-            .set(&id, Some(meter))
+            .set(&meter_id, Some(meter))
             .unwrap();
     }
-    (now.get_mut::<component::Position>(&to))
-        .set(area_id)
-        .unwrap();
+    support::set_area(now, id, area_id);
+    support::set_position(now, id, [2, 0]);
     set_present(presence, &[id]);
 }
 

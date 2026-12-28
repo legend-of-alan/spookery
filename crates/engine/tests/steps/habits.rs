@@ -96,10 +96,9 @@ fn create_bare_pack(
         &pack.join("pack.yaml"),
         &format!("schema: pack\nid: {pack_id}\ntitle: {title}\nsystem: {pack_id}\n"),
     );
-    write_text(&pack.join("world/map.yaml"), "schema: map\npaths: []\n");
     write_text(
         &pack.join(format!("world/areas/{area_id}.yaml")),
-        &format!("schema: area\nid: {area_id}\nname: {area_name}\nmesh: placeholder.glb\ndescription: A {area_id}.\n"),
+        &format!("schema: area\nid: {area_id}\nname: {area_name}\nmesh: placeholder.glb\ngrid: {{ size: [8, 8] }}\ndescription: A {area_id}.\n"),
     );
     for file in [
         "rules/verbs.yaml",
@@ -154,7 +153,7 @@ fn the_evening_round_runs(world: &mut World) {
 #[given(expr = "the shop opens in the morning with the note already left")]
 fn the_shop_opens_in_the_morning(world: &mut World) {
     let pack = copy_shop_hours_pack("morning", |writer| {
-        support::set_position(writer, "rowan", "docks_street");
+        support::set_area(writer, "rowan", "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -167,13 +166,8 @@ fn an_empty_round_plays(world: &mut World) {
 #[when(expr = "the morning round runs and the shelf already holds 6 lamp oil")]
 fn the_morning_round_caps_the_shelf(world: &mut World) {
     let pack = copy_shop_hours_pack("capped", |writer| {
-        support::set_position(writer, "rowan", "docks_street");
-        let shop = entity::Id::Area("docks_shop".into());
-        let stock = writer.reader().get::<component::Item>(&shop);
-        let count = i64::from(stock.get("lamp_oil").copied().unwrap_or(0));
-        (writer.get_mut::<component::Item>(&shop))
-            .shift("lamp_oil", 6 - count, None)
-            .unwrap();
+        support::set_area(writer, "rowan", "docks_street");
+        support::set_floor_item_count(writer, "docks_shop", "lamp_oil", 6);
     });
     commit_empty_round(&pack);
     world.pack = Some(pack);
@@ -194,7 +188,7 @@ fn an_off_hours_round_runs(world: &mut World) {
 #[when(expr = "Rowan stands with Mira during shop hours")]
 fn rowan_stands_with_mira(world: &mut World) {
     let pack = copy_shop_hours_pack("present", |writer| {
-        support::set_position(writer, "mira", "docks_shop");
+        support::set_area(writer, "mira", "docks_shop");
     });
     let mut session = resume(&pack);
     session
@@ -207,7 +201,7 @@ fn rowan_stands_with_mira(world: &mut World) {
 #[when(expr = "the GM queues Mira's restock in front of Rowan")]
 fn the_gm_queues_miras_restock(world: &mut World) {
     let pack = copy_shop_hours_pack("gm-restock", |writer| {
-        support::set_position(writer, "mira", "docks_shop");
+        support::set_area(writer, "mira", "docks_shop");
     });
     let mut session = resume(&pack);
     queue_gm_intent(&mut session, "gm-1", "mira", "restock_lamp_oil");
@@ -221,7 +215,7 @@ fn the_gm_queues_miras_restock(world: &mut World) {
 #[given(expr = "Mira's restock habit runs in the next round")]
 fn miras_restock_runs_in_the_next_round(world: &mut World) {
     let pack = copy_shop_hours_pack("habit-id", |writer| {
-        support::set_position(writer, "rowan", "docks_street");
+        support::set_area(writer, "rowan", "docks_street");
     });
     world.writer = Some(Writer {
         session: resume(&pack),
@@ -300,7 +294,7 @@ fn the_gm_queues_the_door_note(world: &mut World) {
     let pack = support::copy_pack("docks", "claimed");
     {
         let mut ecs_world = replay_world(&pack);
-        support::set_position(&mut ecs_world.writer(), "mira", "docks_shop");
+        support::set_area(&mut ecs_world.writer(), "mira", "docks_shop");
         write_save(&pack, &ecs_world);
     }
     let mut session = resume(&pack);
@@ -319,7 +313,7 @@ fn mira_is_busy(world: &mut World) {
         (writer.get_mut::<component::Act>(&entity::Id::Actor("mira".into())))
             .set_busy(u64::MAX, None)
             .unwrap();
-        support::set_position(writer, "rowan", "docks_street");
+        support::set_area(writer, "rowan", "docks_street");
     });
     commit_empty_round(&pack);
     world.pack = Some(pack);
@@ -336,6 +330,7 @@ schema: cast
 id: {actor_id}
 control_type: npc
 area: yard
+position: [{}, {}]
 idle:
   eligible: true
 rules:
@@ -343,7 +338,9 @@ rules:
     when: habit
     do: []
 examine_text: {actor_id}
-"
+",
+                index % 8,
+                index / 8
             );
             (actor_id, text)
         })
@@ -448,6 +445,7 @@ fn a_bare_pack_whose_last_round_was_at(world: &mut World, last_round_at: String)
 id: rowan
 control_type: pc
 area: gate
+position: [0, 0]
 name: Rowan
 examine_text: Rowan.
 ";

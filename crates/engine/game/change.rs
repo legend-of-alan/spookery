@@ -6,8 +6,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use spookery_protocol::ChangeValue;
 
-use super::entity::component::{Meter, Modifier};
-use super::pack_defs::entity::ActorId;
+use super::entity::component::{Meter, Modifier, Transform};
+use super::pack_defs::entity::{ActorId, AreaId};
 use crate::game::pack_defs::entity;
 
 /// What a change is keyed by: the component a commit changed, the entity it is on, and the id
@@ -31,7 +31,6 @@ impl fmt::Display for Key {
         match &self.entity_id {
             entity::Id::Actor(id) => write!(f, "actor_{component} {id}")?,
             entity::Id::Area(id) => write!(f, "area_{component} {id}")?,
-            entity::Id::Path(id) => write!(f, "path_{component} {id}")?,
             entity::Id::Story(id) => write!(f, "story_{component} {id}")?,
             entity::Id::World => write!(f, "world_{component}")?,
         }
@@ -82,6 +81,10 @@ pub enum Report {
     Meter(Key, Option<Meter>),
     /// A modifier's write: the modifier it replaced.
     Modifier(Key, Option<Modifier>),
+    /// An actor's move between areas: the area it left.
+    Area(Key, Option<AreaId>),
+    /// An actor's step or turn: the transform it replaced.
+    Transform(Key, Option<Transform>),
     /// A memory line, for the round's record.
     Memory(MemoryLine),
 }

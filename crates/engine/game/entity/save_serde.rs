@@ -118,3 +118,58 @@ pub(in crate::game) mod values {
         Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?.into())
     }
 }
+
+/// Each area's floor items, as a list of `{id, tile, count}` by tile and then id.
+pub(in crate::game) mod floor_items {
+    use super::*;
+    use crate::game::pack_defs::grid::{FloorItemCounts, Position, LISTED_TWICE_TEXT};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Entry {
+        id: String,
+        #[serde(rename = "tile")]
+        position: Position,
+        count: u32,
+    }
+
+    pub(in crate::game) fn serialize<S: Serializer>(
+        map: &BTreeMap<entity::Id, FloorItemCounts>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(map.iter().map(|(area_id, counts)| {
+            let entries = counts.iter().map(|((position, id), count)| Entry {
+                id: id.clone(),
+                position: *position,
+                count: *count,
+            });
+            (area_id.to_string(), entries.collect::<Vec<_>>())
+        }))
+    }
+
+    /// Refuses two entries for one item on one tile.
+    pub(in crate::game) fn deserialize<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: From<BTreeMap<entity::Id, FloorItemCounts>>,
+    {
+        let mut map = BTreeMap::new();
+        for (text, entries) in BTreeMap::<String, Vec<Entry>>::deserialize(deserializer)? {
+            let mut counts = FloorItemCounts::new();
+            for Entry {
+                id,
+                position,
+                count,
+            } in entries
+            {
+                let [x, y] = position;
+                let message = format!("floor item '{id}' {LISTED_TWICE_TEXT} {x},{y} of {text}");
+                if counts.insert((position, id), count).is_some() {
+                    return Err(serde::de::Error::custom(message));
+                }
+            }
+            map.insert(parse_id(&text)?, counts);
+        }
+        Ok(map.into())
+    }
+}

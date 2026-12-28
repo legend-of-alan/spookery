@@ -4,7 +4,6 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then};
-use spookery_engine::{component, entity};
 
 use crate::support::{self, copy_pack, edit_save};
 use crate::World;
@@ -68,10 +67,7 @@ fn a_docks_session_where_bram_is_called(world: &mut World, name: String) {
     let renamed = text.replace("name: Bram", &format!("name: {name}"));
     fs::write(&bram, renamed).unwrap_or_else(|err| panic!("bram: {err}"));
     edit_save(&pack, |now| {
-        let bram = entity::Id::Actor("bram".into());
-        now.get_mut::<component::Position>(&bram)
-            .set("gate_yard")
-            .unwrap();
+        support::set_area(now, "bram", "gate_yard");
     });
     world.pack = Some(pack);
 }

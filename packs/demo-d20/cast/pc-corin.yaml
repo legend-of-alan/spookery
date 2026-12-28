@@ -2,6 +2,7 @@ schema: cast
 id: corin
 control_type: pc
 area: yard
+position: [3, 2]
 items:
   tonic: 1
 flags:

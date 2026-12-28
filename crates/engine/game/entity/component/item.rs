@@ -1,4 +1,4 @@
-//! Item counts, and the rule for shifting one, the same on every entity that holds items.
+//! The items each actor holds, and the rule for shifting a count, which floor items share.
 
 use crate::game::change::Change;
 use crate::game::ecs;
@@ -8,19 +8,19 @@ use crate::game::pack_defs::item::EquipmentSlot;
 use crate::Reason;
 use spookery_protocol::ChangeValue;
 
-/// An item: how many of it an entity holds.
+/// An item: how many of it an actor holds.
 pub struct Item;
 
 impl ecs::Component for Item {
     type Value = u32;
     const ID: &'static str = "item";
-    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor, entity::Kind::Area];
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
     component::store!(items: ecs::Map<entity::Id, Self>);
 }
 
 impl ecs::Mut<'_, Item> {
-    /// Move the count of `item_id` the entity holds as `shift_count` says. A count of 0 is no
-    /// entry. An item an actor no longer holds leaves its slot.
+    /// Move the count of `item_id` the actor holds as `shift_count` says. A count of 0 is no
+    /// entry. An item they no longer hold leaves its slot.
     pub fn shift(&mut self, item_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.check_write()?;
         let entry = (self.id.clone(), item_id.to_string());
@@ -50,7 +50,7 @@ impl ecs::Mut<'_, Item> {
 
 /// `current` moved by `delta`. Removing from a count of 0 is `MISSING_ITEM`, and a shortfall from
 /// a positive count is `OUT_OF_RANGE`. A positive `max` caps the result.
-fn shift_count(current: u32, delta: i64, max: Option<i64>) -> Result<u32, Reason> {
+pub(super) fn shift_count(current: u32, delta: i64, max: Option<i64>) -> Result<u32, Reason> {
     let current = i64::from(current);
     let mut next = current.checked_add(delta).ok_or(Reason::OutOfRange)?;
     if next < 0 {

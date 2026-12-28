@@ -2,5 +2,19 @@ schema: area
 id: lane
 name: Lane
 mesh: lane.glb
+grid:
+  size: [7, 5]
+  tiles:
+    # Where the gate lets out, which the endings read.
+    - rect: [[0, 0], [1, 1]]
+      tags: [gate]
+    # The mill.
+    - rect: [[3, 0], [6, 0]]
+      collision_layers: [movement, sight, projectiles]
+exits:
+  - tile: [0, 2]
+    to_area: yard
+    to_tile: [5, 2]
+    to_rotation: w
 description: |
   The lane runs past a small mill. Flour dusts the step.

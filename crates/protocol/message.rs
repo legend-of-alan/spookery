@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// The wire version the login announces.
-pub const VERSION: u32 = 20;
+pub const VERSION: u32 = 21;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player or the GM can come back with its token.
@@ -399,7 +399,7 @@ mod tests {
         };
         assert_eq!(
             login.to_text(),
-            r#"{"payload":{"kind":"login","version":20,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
+            r#"{"payload":{"kind":"login","version":21,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

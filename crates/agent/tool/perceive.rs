@@ -5,15 +5,15 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::protocol::{
-    self, AreaView, ExitSummary, ExitView, ItemStack, MeterView, NoteView, PackSummary,
+    self, AreaActor, AreaView, ExitView, ItemStack, MeterView, NoteView, PackSummary, Rotation,
 };
 
 /// How much of an area's or a cast member's prose a result keeps, in characters.
 const PROSE_CHARS: usize = 800;
 
-/// An actor's view as `perceive` shows it to the model: who and what is here, the exits, what the
-/// viewer carries and has equipped, what keeps it busy, an NPC's notes (a player's view has none),
-/// and the prose of the area and of the viewer and everyone it sees, each cut at
+/// An actor's view as `perceive` shows it to the model: where it stands, who and what is here, the
+/// exits, what the viewer carries and has equipped, what keeps it busy, an NPC's notes (a player's
+/// view has none), and the prose of the area and of the viewer and everyone it sees, each cut at
 /// `PROSE_CHARS`.
 #[derive(Serialize)]
 pub(super) struct ActorReply {
@@ -21,9 +21,10 @@ pub(super) struct ActorReply {
     viewer_id: String,
     #[serde(rename = "area")]
     area_id: String,
-    #[serde(rename = "visible_actors")]
-    visible_actor_ids: Vec<String>,
-    exits: Vec<ExitSummary>,
+    position: [i32; 3],
+    rotation: Rotation,
+    actors: Vec<AreaActor>,
+    exits: Vec<ExitView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notes: Option<Vec<Note>>,
     meters: Vec<MeterView>,
@@ -42,18 +43,17 @@ pub(super) struct ActorReply {
 impl ActorReply {
     /// `view` with the prose `pack` holds for its area and for the actors in it.
     pub(super) fn new(pack: &PackSummary, view: protocol::ActorView) -> Self {
-        let cast = cut_cast(
-            pack,
-            std::iter::once(&view.viewer_id).chain(&view.visible_actors),
-        );
+        let cast = cut_cast(pack, &view.actors);
         let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
         let notes = view.notes.into_iter().map(Note::from).collect();
         Self {
-            area_description: cut_area_description(pack, &view.position.area_id),
+            area_description: cut_area_description(pack, &view.area.area_id),
             viewer_id: view.viewer_id,
-            area_id: view.position.area_id,
-            visible_actor_ids: view.visible_actors,
-            exits: (view.position.exits.into_iter()).map(drop_ticks).collect(),
+            area_id: view.area.area_id,
+            position: view.position,
+            rotation: view.rotation,
+            actors: view.actors,
+            exits: view.area.exits,
             notes: is_npc.then_some(notes),
             meters: view.meters,
             area_items: view.items,
@@ -73,9 +73,8 @@ impl ActorReply {
 pub(super) struct AreaReply {
     #[serde(rename = "area")]
     area_id: String,
-    #[serde(rename = "actors")]
-    actor_ids: Vec<String>,
-    exits: Vec<ExitSummary>,
+    actors: Vec<AreaActor>,
+    exits: Vec<ExitView>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     meters: Vec<MeterView>,
     area_items: Vec<ItemStack>,
@@ -92,9 +91,9 @@ impl AreaReply {
         Self {
             area_description: cut_area_description(pack, &view.area_id),
             gm_notes: view.gm_notes,
-            cast: cut_cast(pack, &view.actor_ids),
+            cast: cut_cast(pack, &view.actors),
             area_id: view.area_id,
-            actor_ids: view.actor_ids,
+            actors: view.actors,
             exits: view.exits,
             meters: view.meters,
             area_items: view.items,
@@ -107,31 +106,16 @@ fn cut_prose(prose: &str) -> String {
     prose.chars().take(PROSE_CHARS).collect()
 }
 
-/// The prose `pack` holds for the area `area_id`, cut, or empty when it has none, as for a
-/// walker's path.
+/// The prose `pack` holds for the area `area_id`, cut, or empty when it has none.
 fn cut_area_description(pack: &PackSummary, area_id: &str) -> String {
     (pack.areas.get(area_id)).map_or(String::new(), |prose| cut_prose(prose))
 }
 
-/// The prose `pack` holds for each of `actor_ids`, cut, by actor id.
-fn cut_cast<'id>(
-    pack: &PackSummary,
-    actor_ids: impl IntoIterator<Item = &'id String>,
-) -> BTreeMap<String, String> {
-    (actor_ids.into_iter())
-        .filter_map(|id| Some((id.clone(), cut_prose(pack.cast.get(id)?))))
+/// The prose `pack` holds for each of `actors`, cut, by actor id.
+fn cut_cast(pack: &PackSummary, actors: &[AreaActor]) -> BTreeMap<String, String> {
+    (actors.iter())
+        .filter_map(|actor| Some((actor.id.clone(), cut_prose(pack.cast.get(&actor.id)?))))
         .collect()
-}
-
-/// `exit` without its ticks, as every perceive result writes exits.
-fn drop_ticks(exit: ExitView) -> ExitSummary {
-    ExitSummary {
-        path_id: exit.path_id,
-        name: exit.name,
-        area_id: exit.area_id,
-        area_name: exit.area_name,
-        locked: exit.locked,
-    }
 }
 
 /// One note the viewer reads in a perceive result: who it is for, where it lies when it lies
@@ -171,7 +155,9 @@ mod tests {
             ..PackSummary::default()
         };
         let view = serde_json::from_value(json!({
-            "viewer": "mira", "position": {"area": "docks_shop", "name": "Docks Shop"}, "visible_actors": ["aldric", "mira"],
+            "viewer": "mira", "area": {"area": "docks_shop", "name": "Docks Shop"},
+            "position": [0, 0, 0], "rotation": "s",
+            "actors": [{"id": "aldric", "name": "Aldric", "position": [1, 0, 0], "rotation": "s"}],
             "notes": [], "items": [], "habits": []
         }))
         .unwrap();

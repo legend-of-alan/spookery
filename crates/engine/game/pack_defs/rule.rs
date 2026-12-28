@@ -1,11 +1,14 @@
 //! A rule: what it is attached to, what fires it, its attempt and its effects, and the list of
 //! rules.
 
+use spookery_protocol::Rotation;
+
 use super::cond::{self, Cond};
 use super::cost::Cost;
 use super::entity::{ActorId, AreaId};
 use super::expr::Expr;
 use super::grammar;
+use super::grid::Position;
 
 pub(crate) struct Rule {
     pub id: String,
@@ -65,7 +68,8 @@ pub enum TargetKind {
     None,
     Actor,
     Area,
-    Path,
+    Exit,
+    Tile,
     Item,
 }
 
@@ -112,10 +116,7 @@ pub(crate) enum EffectTemplate {
         add: Expr,
         ticks: Expr,
     },
-    Move {
-        to: MoveDestination,
-        teleport: bool,
-    },
+    Move(MoveTemplate),
     Note {
         id: String,
         to_ids: Vec<ActorId>,
@@ -132,6 +133,8 @@ pub(crate) enum EffectTemplate {
     },
     Item {
         of: grammar::Object,
+        /// The tile the item lies on, set exactly when `of` is a named area.
+        position: Option<Position>,
         id: String,
         add: Expr,
         max: Option<Expr>,
@@ -156,10 +159,26 @@ pub(crate) enum EffectTemplate {
     },
 }
 
-pub(crate) enum MoveDestination {
+/// The one way a `move` effect takes its actor somewhere.
+pub(crate) enum MoveTemplate {
+    /// `via: target`: through the exit the player names.
+    Exit,
+    /// `to: target`: one step onto the adjacent tile the player names.
+    Step,
+    /// `teleport: true`: straight there.
+    Teleport {
+        to: TeleportDestination,
+        rotation: Option<Rotation>,
+    },
+}
+
+pub(crate) enum TeleportDestination {
+    /// The tile the player names, in the actor's own area.
     Target,
-    Area(String),
-    Via(String),
+    /// `to: here`, a tile of the actor's own area.
+    Here(Position),
+    /// Without a position, the area's `entry_tile` or its first open tile.
+    Area(AreaId, Option<Position>),
 }
 
 pub(crate) enum ShowAudience {

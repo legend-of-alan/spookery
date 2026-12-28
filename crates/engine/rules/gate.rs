@@ -97,7 +97,7 @@ pub(crate) fn find_verb_rule<'d>(
         .filter_map(|slot| equipment.get(slot.as_str()))
         .map(|item_id| Scope::Item(item_id.clone()));
     let target_id = target_id.filter(|id| !id.is_empty());
-    let area_id = reader.get::<component::Position>(&entity_id).area_id();
+    let area_id = reader.get::<component::Area>(&entity_id).get();
     let scopes = [
         target_id.map(|id| Scope::Item(id.to_string())),
         target_id.map(|id| Scope::Cast(id.to_string())),
@@ -172,7 +172,8 @@ pub(crate) fn admit(
         let shaped = match target {
             TargetKind::None => matches!(intent.target, Target::Empty),
             TargetKind::Area => matches!(intent.target, Target::Area(_)),
-            TargetKind::Path => matches!(intent.target, Target::Path(_)),
+            TargetKind::Exit => matches!(intent.target, Target::Exit(_)),
+            TargetKind::Tile => matches!(intent.target, Target::Tile(_)),
             TargetKind::Actor => matches!(intent.target, Target::Actor(_)),
             TargetKind::Item => matches!(intent.target, Target::Item(_)),
         };
@@ -195,29 +196,30 @@ pub(crate) fn is_cancel(intent: &Intent) -> bool {
     intent.source == Source::Player && intent.verb_id == CANCEL
 }
 
-/// A player may cancel only their own action under way, off any exit, whose rule is
-/// `cancellable`. Anything else is `INELIGIBLE`.
+/// A player may cancel only their own action under way, whose rule is `cancellable`. Anything else
+/// is `INELIGIBLE`.
 pub(crate) fn admit_cancel(context: &Context) -> Result<(), Refusal> {
     let intent = context.intent;
     let reader = context.world.reader();
     let entity_id = intent.actor_id.clone().map(entity::Id::Actor);
     let pending =
         (entity_id.as_ref()).and_then(|id| reader.get::<component::Act>(id).get().pending.as_ref());
-    let walking = (entity_id.as_ref())
-        .and_then(|id| reader.get::<component::Position>(id).get())
-        .is_some_and(component::Position::is_walking);
     let rule = pending.and_then(|pending| context.defs.rules.get(&pending.rule_id));
-    if walking || !rule.is_some_and(|rule| rule.cancellable) {
+    if !rule.is_some_and(|rule| rule.cancellable) {
         return Err(Refusal::new(intent, Reason::Ineligible));
     }
     Ok(())
 }
 
 /// A player names only what their actor holds or what `look` shows them: one of `ids`,
-/// listed here when the caller has not.
+/// listed here when the caller has not. Any tile may be named, and the move that takes it is what
+/// refuses it.
 fn can_name(context: &Context, ids: Option<&[NamedId]>) -> bool {
     let intent = context.intent;
-    let Some(id) = intent.target.token() else {
+    if let Target::Tile(_) = intent.target {
+        return true;
+    }
+    let Some(id) = intent.target.target_text() else {
         return true;
     };
     let Some(actor_id) = &intent.actor_id else {
@@ -269,12 +271,11 @@ pub(crate) fn list_ids(
     let name_item = |item: ItemStack| NamedId::new(&item.id, item.name);
     let mut ids: Vec<NamedId> = view.items_carried.into_iter().map(name_item).collect();
     ids.push(NamedId::new(&view.area.area_id, view.area.name));
-    let actors = view.visible_actor_ids.iter().zip(view.actor_names);
-    let others = actors.filter(|(id, _)| *id != actor_id);
-    ids.extend(others.map(|(id, name)| NamedId::new(id.as_str(), name)));
+    let others = (view.actors.into_iter()).filter(|actor| actor.id != actor_id.as_str());
+    ids.extend(others.map(|actor| NamedId::new(&actor.id, actor.name)));
     ids.extend(view.items.into_iter().map(name_item));
     ids.extend(view.area.exits.into_iter().map(|exit| NamedId {
-        id: exit.path_id,
+        id: exit.id,
         name: exit.name,
         aliases: vec![exit.area_id, exit.area_name],
     }));

@@ -1,16 +1,16 @@
 //! Turn a rule template into effects for one intent.
 
-use crate::game::entity::component::{self, Position};
+use crate::game::entity::component::{self, Transform};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity;
 use crate::game::pack_defs::expr::Expr;
-use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, ShowAudience};
-use crate::intent::Target;
+use crate::game::pack_defs::rule::{EffectTemplate, MoveTemplate, Rule, ShowAudience};
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval;
 use crate::rules::meter;
 use crate::rules::roll;
+use crate::rules::{tiles, travel};
 use crate::Reason;
 use spookery_protocol::Roll;
 
@@ -134,23 +134,7 @@ fn push_effects(
                 },
             ));
         }
-        EffectTemplate::Move { to, teleport } => {
-            let area_id = match to {
-                MoveDestination::Via(via) => {
-                    let exit = crate::rules::travel::find_exit_via(context, via)?;
-                    exit.ok_or(Reason::Schema)?.to_area_id().clone()
-                }
-                MoveDestination::Area(id) if *teleport => id.as_str().into(),
-                MoveDestination::Target if *teleport => match &intent.target {
-                    Target::Area(id) => id.clone(),
-                    _ => return Err(Reason::Schema),
-                },
-                MoveDestination::Area(_) | MoveDestination::Target => {
-                    return Err(Reason::NotInSpec)
-                }
-            };
-            effects.push(build_move_effect(context, Position::Area(area_id))?);
-        }
+        EffectTemplate::Move(template) => effects.push(build_move_effect(context, template)?),
         EffectTemplate::Meter { of, id, add, set } => {
             let entity_id = of.resolve_entity_id(context)?;
             let write =
@@ -165,13 +149,29 @@ fn push_effects(
                 },
             ));
         }
-        EffectTemplate::Item { of, id, add, max } => {
+        EffectTemplate::Item {
+            of,
+            position,
+            id,
+            add,
+            max,
+        } => {
             let item_id = context.resolve_item_id(id)?;
+            let position = match of {
+                pack_defs::grammar::Object::Here => {
+                    let actor_id = intent.actor_id.as_ref().ok_or(Reason::Schema)?;
+                    let area_position = tiles::get_area_position(world, actor_id);
+                    let (_, position) = area_position.ok_or(Reason::UnknownId)?;
+                    Some(position)
+                }
+                _ => *position,
+            };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Item {
                     entity_id: of.resolve_entity_id(context)?,
+                    position,
                     id: item_id,
                     delta: eval::roll_number(context, add, dice)?,
                     max: (max.as_ref())
@@ -221,7 +221,7 @@ fn push_effects(
         }
         EffectTemplate::Show { to, text } => {
             let to_ids = match to {
-                ShowAudience::Here => world.list_actor_ids_at(context.resolve_actor_area_id()?),
+                ShowAudience::Here => world.list_actor_ids_in(context.resolve_actor_area_id()?),
                 ShowAudience::Self_ => {
                     vec![pack_defs::grammar::Actor::Self_
                         .resolve_actor_id(context)?
@@ -290,25 +290,21 @@ fn eval_meter_offset(
     ))
 }
 
-fn build_move_effect(context: &Context, to: Position) -> Result<Effect, Reason> {
+fn build_move_effect(context: &Context, template: &MoveTemplate) -> Result<Effect, Reason> {
     let intent = context.intent;
-    let actor_id = pack_defs::grammar::Actor::Self_
-        .resolve_actor_id(context)?
-        .clone();
+    let actor_id = pack_defs::grammar::Actor::Self_.resolve_actor_id(context)?;
     let entity_id = entity::Id::Actor(actor_id.clone());
-    let reader = context.world.reader();
-    let from = reader.get::<component::Position>(&entity_id).get();
-    let from = from.ok_or(Reason::UnknownId)?.clone();
-    Ok(Effect::new(
-        intent.actor_id.as_ref(),
-        &intent.id,
-        effect::Kind::Move {
-            actor_id,
-            from,
-            to,
-            arrived_at: None,
-        },
-    ))
+    let from = context.world.reader().get::<Transform>(&entity_id).get();
+    let (to_area_id, to_transform) = travel::find_destination(context, actor_id, template)?;
+    let kind = effect::Kind::Move {
+        actor_id: actor_id.clone(),
+        from_area_id: context.resolve_actor_area_id()?.clone(),
+        from_transform: from.ok_or(Reason::UnknownId)?,
+        to_area_id,
+        to_transform,
+        arrived_at: None,
+    };
+    Ok(Effect::new(intent.actor_id.as_ref(), &intent.id, kind))
 }
 
 /// Faces of 1, and no journal line. A preview only needs the effect shape.

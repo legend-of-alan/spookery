@@ -3,10 +3,12 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use spookery_protocol::Rotation;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId, AreaId};
+use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
@@ -50,6 +52,8 @@ pub(super) fn add(
         pack_defs::cast::Def {
             control_type,
             area_id: yaml.area_id,
+            position: yaml.position,
+            rotation: yaml.rotation,
             item_counts: yaml.item_counts,
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
@@ -107,6 +111,9 @@ struct Yaml {
     control_type: String,
     #[serde(rename = "area")]
     area_id: AreaId,
+    position: Position,
+    #[serde(default)]
+    rotation: Rotation,
     #[serde(rename = "items", default)]
     item_counts: BTreeMap<String, u32>,
     #[serde(rename = "flags", default)]

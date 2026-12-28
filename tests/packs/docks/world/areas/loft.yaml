@@ -1,8 +1,15 @@
 schema: area
 id: loft
-items:
-  latch: 1
 name: Loft
 mesh: placeholder.glb
+grid:
+  size: [5, 4]
+items:
+  - id: latch
+    tile: [2, 0]
+exits:
+  - tile: [2, 0]
+    to_area: gate_yard
+    to_tile: [2, 0]
 description: |
   A ladder leads to a dry loft above the yard.

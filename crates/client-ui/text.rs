@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::protocol::{
-    self, AreaSummary, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload,
-    ItemStack, MeterView, NoteView, Outcome, Speaker, Speech,
+    self, AreaActor, AreaSummary, ChangeValue, ChangeView, CommandView, ExitView, HostMessage,
+    HostPayload, ItemStack, MeterView, NoteView, Outcome, Speaker, Speech,
 };
 
 pub(crate) mod pc_picker;
@@ -74,6 +74,8 @@ pub struct Renderer {
     is_separator_due: bool,
     /// The area of the last view, to tell when a view is news.
     last_area_id: String,
+    /// The viewer's position in the last view, to tell when a view is news.
+    last_position: [i32; 3],
     /// The busy text of the last view, to tell when a view is news.
     last_busy_text: String,
 }
@@ -98,18 +100,20 @@ impl Renderer {
         text
     }
 
-    /// Whether this message prints. A view prints when its area or busy text differs from the
-    /// last view's, or it answers the player's own command, and every other message prints. It
-    /// remembers each view's area and busy text, and forgets them on a claim, so the view after
-    /// a claim prints.
+    /// Whether this message prints. A view prints when its area, position or busy text differs from
+    /// the last view's, or it answers the player's own command, and every other message prints. It
+    /// remembers each view's area, position and busy text, and forgets the area and the
+    /// busy text on a claim, so the view after a claim prints.
     pub(crate) fn should_print(&mut self, message: &HostMessage) -> bool {
         match &message.payload {
             HostPayload::ActorView(view) => {
-                let is_new_area = view.position.area_id != self.last_area_id;
+                let is_new_area = view.area.area_id != self.last_area_id;
+                let is_new_position = view.position != self.last_position;
                 let is_new_busy_text = view.busy != self.last_busy_text;
-                self.last_area_id.clone_from(&view.position.area_id);
+                self.last_area_id.clone_from(&view.area.area_id);
+                self.last_position = view.position;
                 self.last_busy_text.clone_from(&view.busy);
-                is_new_area || is_new_busy_text || message.reply_to.is_some()
+                is_new_area || is_new_position || is_new_busy_text || message.reply_to.is_some()
             }
             HostPayload::Claimed { .. } => {
                 self.last_area_id.clear();
@@ -139,11 +143,12 @@ impl Renderer {
 fn render_view(view: &protocol::ActorView) -> String {
     let protocol::ActorView {
         viewer_id,
-        position,
+        area,
+        position: _,
+        rotation: _,
         description,
-        actor_names: _,
         busy,
-        visible_actors,
+        actors,
         notes,
         items: items_here,
         items_carried,
@@ -154,8 +159,8 @@ fn render_view(view: &protocol::ActorView) -> String {
         habits: _,
     } = view;
     let mut sections = Vec::new();
-    if !position.name.is_empty() {
-        sections.push(format!("You are in {}.", position.name));
+    if !area.name.is_empty() {
+        sections.push(format!("You are in {}.", area.name));
     }
     if !busy.is_empty() {
         sections.push(busy.clone());
@@ -164,9 +169,9 @@ fn render_view(view: &protocol::ActorView) -> String {
     if !description.is_empty() {
         sections.push(description.to_string());
     }
-    if !visible_actors.is_empty() {
-        let names = list_actor_ids_and_names(view)
-            .map(|(id, name)| if id == viewer_id { "You" } else { name })
+    if !actors.is_empty() {
+        let names = (actors.iter())
+            .map(|actor| render_area_actor(viewer_id, actor))
             .collect::<Vec<_>>()
             .join(", ");
         sections.push(format!("Here: {names}"));
@@ -182,7 +187,7 @@ fn render_view(view: &protocol::ActorView) -> String {
     sections.extend(render_meter_section("Meters:", meters));
     sections.extend(render_meter_section("The world:", world_meters));
     sections.push(render_exit_section(
-        position.exits.iter().map(render_exit).collect(),
+        area.exits.iter().map(render_exit).collect(),
     ));
     sections.join("\n\n")
 }
@@ -250,8 +255,8 @@ fn as_number(value: Option<&ChangeValue>) -> Option<i64> {
     value?.as_number()
 }
 
-/// A change to what an actor carries or what lies in the viewer's area. An area's change that
-/// matches an actor's is told by the actor's sentence.
+/// A change to what an actor carries: handed over or received when another actor's count of the
+/// item moved the other way.
 fn render_item_change(
     viewer_id: &str,
     change: &ChangeView,
@@ -260,34 +265,24 @@ fn render_item_change(
     let after = as_number(change.after.as_ref())?;
     let lost = after < as_number(change.before.as_ref())?;
     let name = &change.entry_name;
-    let other_side = changes.iter().find(|other| {
+    let has_other_side = changes.iter().any(|other| {
         other.component_id == "item"
             && other.entry_id == change.entry_id
             && (as_number(other.before.as_ref()).zip(as_number(other.after.as_ref())))
                 .is_some_and(|(before, after)| (after < before) != lost)
     });
-    let other_is_actor = other_side.map(|other| is_actor(&other.entity_id));
-    if !is_actor(&change.entity_id) {
-        return match (other_is_actor, lost) {
-            (Some(true), _) => None,
-            (_, true) => Some(format!("The {name} here is gone.")),
-            (_, false) => Some(format!("A {name} turned up here.")),
-        };
-    }
     let subject_name = if change.entity_id == viewer_id {
         "You"
     } else {
         &change.entity_name
     };
     let possessive = render_possessive(viewer_id, change);
-    let sentence = match (lost, other_is_actor) {
-        (true, Some(true)) => format!("{subject_name} handed over the {name}."),
-        (true, Some(false)) => format!("{subject_name} dropped the {name}."),
-        (false, Some(true)) => format!("{subject_name} received the {name}."),
-        (false, Some(false)) => format!("{subject_name} picked up the {name}."),
-        (true, None) if after == 0 => format!("{possessive} {name} was used up."),
-        (true, None) => format!("{possessive} {name} was lost."),
-        (false, None) => format!("{possessive} {name} was gained."),
+    let sentence = match (lost, has_other_side) {
+        (true, true) => format!("{subject_name} handed over the {name}."),
+        (false, true) => format!("{subject_name} received the {name}."),
+        (true, false) if after == 0 => format!("{possessive} {name} is gone."),
+        (true, false) => format!("{subject_name} lost the {name}."),
+        (false, false) => format!("{subject_name} gained the {name}."),
     };
     Some(sentence)
 }
@@ -306,11 +301,6 @@ fn render_possessive(viewer_id: &str, change: &ChangeView) -> String {
     }
 }
 
-/// Whether a change's entity is an actor: an actor id has no `area:` or `story:` prefix.
-fn is_actor(entity_id: &str) -> bool {
-    entity_id != "world" && !entity_id.contains(':')
-}
-
 /// Each area, then its exits indented under it.
 pub(crate) fn render_map(areas: &[AreaSummary]) -> String {
     let mut lines = Vec::new();
@@ -323,15 +313,19 @@ pub(crate) fn render_map(areas: &[AreaSummary]) -> String {
     lines.join("\n")
 }
 
-/// `stairs (locked) — 2 ticks`, or `Docks Street — 0 ticks` for an exit named by where it
-/// goes.
+/// `stairs at 3,0 (locked)`: the exit's name and the tile to stand on.
 pub(crate) fn render_exit(exit: &ExitView) -> String {
-    let (name, ticks) = (&exit.name, exit.ticks);
+    let line = format!("{} at {}", exit.name, render_tile(exit.tile));
     if exit.locked {
-        format!("{name} (locked) — {ticks} ticks")
+        format!("{line} (locked)")
     } else {
-        format!("{name} — {ticks} ticks")
+        line
     }
+}
+
+/// `3,0`, as a player types a tile.
+fn render_tile([x, y]: [i32; 2]) -> String {
+    format!("{x},{y}")
 }
 
 /// `Exits:` over `lines`, or over `none` when there are none.
@@ -339,11 +333,15 @@ fn render_exit_section(lines: Vec<String>) -> String {
     render_section("Exits:", lines).unwrap_or_else(|| "Exits:\nnone".to_string())
 }
 
-/// Each actor `view` shows, as its id and its name.
-pub(crate) fn list_actor_ids_and_names(
-    view: &protocol::ActorView,
-) -> impl Iterator<Item = (&String, &String)> {
-    view.visible_actors.iter().zip(&view.actor_names)
+/// `Briar at 2,3`, or `You at 2,4` for the viewer.
+pub(crate) fn render_area_actor(viewer_id: &str, actor: &AreaActor) -> String {
+    let name = if actor.id == viewer_id {
+        "You"
+    } else {
+        &actor.name
+    };
+    let [x, y, _] = actor.position;
+    format!("{name} at {}", render_tile([x, y]))
 }
 
 /// The `Notes:` section, or `None` when it has no lines.
@@ -355,9 +353,13 @@ pub(crate) fn render_notes(notes: &[NoteView]) -> Option<String> {
     render_section("Notes:", lines)
 }
 
-/// `Lamp oil: 4`: the item's name and count.
+/// `Lamp oil: 4`: the item's name and count, then ` at 2,3` when it lies on a tile.
 pub(crate) fn render_item(item: &ItemStack) -> String {
-    format!("{}: {}", item.name, item.count)
+    let line = format!("{}: {}", item.name, item.count);
+    match item.tile {
+        Some(tile) => format!("{line} at {}", render_tile(tile)),
+        None => line,
+    }
 }
 
 /// Whether `item` is in one of the slots `equipment` lists.

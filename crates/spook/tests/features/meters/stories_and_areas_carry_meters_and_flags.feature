@@ -44,7 +44,7 @@ Feature: Stories and areas carry meters and flags
   Scenario: An item can be put in an area spawned from a pack file added before round 1
     Given the docks pack gains world/areas/attic.yaml, spawned before round 1
     When a rule adds 1 to item lamp_oil of "area:attic"
-    Then the attic holds 1 lamp_oil
+    Then attic's floor has lamp_oil at "0,0 1"
     And spook verify passes on this pack
 
   Scenario: A note can be left in an area spawned from a pack file added before round 1

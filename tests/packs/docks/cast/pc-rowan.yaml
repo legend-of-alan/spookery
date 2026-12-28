@@ -2,6 +2,7 @@ schema: cast
 id: rowan
 control_type: pc
 area: docks_shop
+position: [2, 0]
 name: Rowan
 examine_text: |
   Rowan keeps the shop and walks the street.

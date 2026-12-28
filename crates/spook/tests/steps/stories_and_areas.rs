@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::{read_area_id, replay_world};
 use spookery_engine::{component, entity, Presence};
 
 use super::meters::migrate_and_commit;
@@ -44,15 +44,15 @@ fn append_story_rule(pack: &Path, story: &str, effect: &str) {
 /// Write `world/areas/attic.yaml`, above the shop, with these extra keys.
 fn write_attic(world: &mut World, keys: &str) {
     let text = format!(
-        "schema: area\nid: attic\nname: Attic\nmesh: placeholder.glb\n{keys}description: The attic is over the shop.\n"
+        "schema: area\nid: attic\nname: Attic\nmesh: placeholder.glb\ngrid:\n  size: [5, 4]\n{keys}description: The attic is over the shop.\n"
     );
     fs::write(
         find_or_copy_pack(world).join("world/areas/attic.yaml"),
         text,
     )
     .unwrap();
-    let ladder = "  - path: attic -> docks_shop\n    id: ladder\n";
-    crate::support::append(&find_or_copy_pack(world).join("world/map.yaml"), ladder);
+    let pack = find_or_copy_pack(world);
+    crate::support::add_exit(pack, "attic", "docks_shop", "    id: ladder\n");
 }
 
 fn build_meter_effect(of: &str, id: &str) -> String {
@@ -75,8 +75,8 @@ fn add_verb_doing(pack: &Path, verb_id: &str, effects: &str) {
 fn stand_in_the_attic(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        support::set_position(now, "rowan", "attic");
-        support::set_position(now, "mira", "docks_shop");
+        support::set_area(now, "rowan", "attic");
+        support::set_area(now, "mira", "docks_shop");
         set_present(presence, &["rowan"]);
     });
 }
@@ -108,8 +108,8 @@ fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
 fn rowan_and_wren_are_present_apart(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        assert_eq!(read_position_text(now, "rowan"), "docks_shop");
-        assert_eq!(read_position_text(now, "wren"), "docks_street");
+        assert_eq!(read_area_id(now, "rowan"), "docks_shop");
+        assert_eq!(read_area_id(now, "wren"), "docks_street");
         set_present(presence, &["rowan", "wren"]);
     });
 }
@@ -294,20 +294,13 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
     let effect = format!(
         "      - item:
           of: {of}
+          tile: [0, 0]
           id: lamp_oil
           add: 1
 "
     );
     add_verb_doing(find_or_copy_pack(world), "stash", &effect);
     migrate_and_commit(world, vec![build_intent("stash", "rowan", "stash", None)]);
-}
-
-#[then(expr = "the attic holds 1 lamp_oil")]
-fn the_attic_holds_lamp_oil(world: &mut World) {
-    let now = replay_world(world.pack.as_deref().unwrap());
-    let attic = entity::Id::Area("attic".into());
-    let oil = now.reader().get::<component::Item>(&attic).get("lamp_oil");
-    assert_eq!(oil, Some(&1));
 }
 
 #[when(expr = "a rule leaves a note in the attic")]
@@ -324,8 +317,7 @@ fn a_rule_leaves_a_note_in_the_attic(world: &mut World) {
     set_present(&mut presence, &["rowan"]);
     world.presences.push((pack.clone(), presence));
     add_verb_doing(&pack, "scrawl", effect);
-    let hatch = "  - path: docks_shop -> attic\n    id: hatch\n";
-    crate::support::append(&pack.join("world/map.yaml"), hatch);
+    crate::support::add_exit(&pack, "docks_shop", "attic", "    id: hatch\n");
     migrate_and_commit(world, vec![build_intent("scrawl", "mira", "scrawl", None)]);
     let climb = build_intent("climb", "rowan", "travel", Some("hatch"));
     migrate_and_commit(world, vec![climb]);

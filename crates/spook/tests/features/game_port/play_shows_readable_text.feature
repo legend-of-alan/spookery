@@ -4,7 +4,7 @@ Feature: Play shows readable text
     Given a docks session
     When play joins the session with --plain
     Then play shows "You are in Docks Shop."
-    And play shows "Here: Aldric, You"
+    And play shows "Here: Aldric at 4,1, You at 2,0"
     And play shows no protocol JSON
 
   Scenario: Speech is the speaker and the text
@@ -65,22 +65,22 @@ Feature: Play shows readable text
     And play shows "Your roll succeeded."
     And play does not show "Health is now"
 
-  Scenario Outline: A used item shows as used up, and the meter reads by its name or its id
+  Scenario Outline: A used item shows as gone, and the meter reads by its name or its id
     Given <session>
     When play joins the session as "harbormouse"
     And play types "use Bitter tonic"
-    Then play shows "Your Bitter tonic was used up. Your <meter> is now 12."
+    Then play shows "Your Bitter tonic is gone. Your <meter> is now 12."
 
     Examples:
       | session                              | meter  |
       | a docks session                      | Health |
       | a docks session where hp has no name | Hp     |
 
-  Scenario: An unseen gain does not turn a use into a move
+  Scenario: An item given to someone out of sight shows only as gone
     Given a docks session where a sip costs harbormouse a tonic and gives Bram one
     When play joins the session as "harbormouse"
     And play types "sip"
-    Then play shows "Your Bitter tonic was used up."
+    Then play shows "Your Bitter tonic is gone."
     And play does not show "gained"
     And play does not show "Bram"
 
@@ -90,13 +90,13 @@ Feature: Play shows readable text
     And play types "juggle"
     And play says "done"
     Then play shows "You: done"
-    And play does not show "Bitter tonic was"
+    And play does not show "Bitter tonic is"
 
-  Scenario: Dropping an item is a move
+  Scenario: A dropped item shows as gone
     Given a docks session
     When play joins the session as "harbormouse"
     And play types "drop Bitter tonic"
-    Then play shows "You dropped the Bitter tonic."
+    Then play shows "Your Bitter tonic is gone."
 
   Scenario: A move to another area shows the area's name
     Given a docks session
@@ -119,7 +119,7 @@ Feature: Play shows readable text
     And play types "use Bitter tonic"
     And play says "done"
     Then play shows "You: done"
-    And play shows "Your Bitter tonic was used up. Your Health is now 12."
+    And play shows "Your Bitter tonic is gone. Your Health is now 12."
     And play shows "You are in Gate Yard." 1 time
     When play types "look"
     Then play shows "You are in Gate Yard." 2 times

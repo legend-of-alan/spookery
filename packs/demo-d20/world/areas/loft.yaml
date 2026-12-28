@@ -2,5 +2,15 @@ schema: area
 id: loft
 name: Loft
 mesh: loft.glb
+grid:
+  size: [5, 4]
+  tiles:
+    # Deep straw.
+    - rect: [[2, 0], [4, 1]]
+      elevation: 1
+exits:
+  - tile: [0, 2]
+    to_area: yard
+    to_tile: [3, 0]
 description: |
   A dry loft above the yard, deep in straw. A goblin hoards the rune-cut nail in the straw. A firm word can banish it.

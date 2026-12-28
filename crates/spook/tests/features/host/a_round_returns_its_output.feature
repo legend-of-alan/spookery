@@ -43,9 +43,9 @@ Feature: A round returns its output
     Then the commit reply refuses "harbormouse wait BUDGET, briar strike BUDGET"
 
   Scenario: The commit reply covers every round of a fast-forward
-    Given a docks session with a GM and wren claimed on a two-round walk while Briar whistles to her
+    Given a docks session with a GM and wren claimed on a two-round travel while Briar whistles to her
     When the GM commits the round
-    Then the commit reply changes "actor_position wren"
+    Then the commit reply changes "actor_area wren"
     And the commit reply changes "actor_last_act_round briar"
     And the commit reply names a journal file
     And the commit reply shows "Briar whistles." to "wren" once for each round it played

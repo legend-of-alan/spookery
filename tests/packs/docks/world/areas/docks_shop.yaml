@@ -1,9 +1,27 @@
 schema: area
 id: docks_shop
-items:
-  lamp_oil: 4
 name: Docks Shop
 mesh: docks_shop.glb
+grid:
+  size: [5, 4]
+items:
+  - id: lamp_oil
+    tile: [2, 0]
+    count: 4
+exits:
+  - tile: [2, 0]
+    to_area: docks_street
+    to_tile: [2, 0]
+  - id: stairs
+    name: stairs
+    tile: [2, 0]
+    to_area: mira_rooms
+    to_tile: [2, 0]
+    if:
+      - has_item:
+          subject: self
+          id: brass_key
+    locked_text: The stair door is locked.
 description: |
   The shop faces the water. Tins sit in a row. Oil is on the shelf.
 meters:

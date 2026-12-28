@@ -54,6 +54,9 @@ mod spook_check;
 #[path = "steps/travel.rs"]
 mod travel;
 
+#[path = "steps/tiles.rs"]
+mod tiles;
+
 #[path = "steps/lifecycle.rs"]
 mod lifecycle;
 

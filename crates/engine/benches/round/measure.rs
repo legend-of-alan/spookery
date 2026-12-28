@@ -11,7 +11,7 @@ use spookery_protocol::QueueArgs;
 use crate::pack;
 use crate::workload::{Mode, Shape, Workload};
 
-/// The NPCs that queue `wait`, in turn. Bram is not one, so his walk is his only intent.
+/// The NPCs that queue `wait`, in turn. Bram is not one, so his travel is his only intent.
 const WAITERS: [&str; 3] = ["aldric", "briar", "mira"];
 
 /// Who strikes whom, in turn. Each pair shares an area.

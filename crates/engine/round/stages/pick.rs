@@ -13,7 +13,7 @@ use crate::rules::context::Context;
 use crate::rules::effect;
 use crate::rules::expansion;
 use crate::rules::gate;
-use crate::rules::habits::{self, is_player_at};
+use crate::rules::habits::{self, is_player_in};
 use crate::Reason;
 
 use crate::round;
@@ -108,12 +108,8 @@ fn stamp_target(
     );
     for effect in &effects {
         if !keeps_empty && intent.target == Target::Empty {
-            if let effect::Kind::Move {
-                to: component::Position::Area(to),
-                ..
-            } = &effect.kind
-            {
-                intent.target = Target::Area(to.clone());
+            if let effect::Kind::Move { to_area_id, .. } = &effect.kind {
+                intent.target = Target::Area(to_area_id.clone());
             }
         }
         if let effect::Kind::Note { to_ids, .. } = &effect.kind {
@@ -183,14 +179,14 @@ fn touches_present_player(
     let target_hit = match &intent.target {
         Target::Actor(id) => present.contains(id),
         Target::Item(id) => present.iter().any(|actor| *actor == **id),
-        Target::Area(area_id) => is_player_at(world, presence, area_id.as_str()),
-        Target::Path(path_id) => intent
+        Target::Area(area_id) => is_player_in(world, presence, area_id),
+        Target::Exit(exit_id) => intent
             .actor_id
             .clone()
             .map(entity::Id::Actor)
-            .and_then(|id| world.reader().get::<component::Position>(&id).area_id())
-            .and_then(|area_id| defs.paths.get(path_id)?.get_exit_from(area_id.as_str()))
-            .is_some_and(|exit| is_player_at(world, presence, exit.to_area_id().as_str())),
+            .and_then(|id| world.reader().get::<component::Area>(&id).get())
+            .and_then(|area_id| defs.areas.get(area_id)?.get_exit(exit_id))
+            .is_some_and(|exit| is_player_in(world, presence, &exit.to_area_id)),
         _ => false,
     };
     let message_hit = intent

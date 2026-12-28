@@ -5,10 +5,18 @@ rules:
       verb: wait
     do: []
 
+  - id: move
+    when:
+      verb: move
+      target: tile
+    do:
+      - move:
+          to: target
+
   - id: travel
     when:
       verb: travel
-      target: path
+      target: exit
     do:
       - move:
           via: target

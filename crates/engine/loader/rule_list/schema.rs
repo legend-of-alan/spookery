@@ -5,8 +5,10 @@ use std::fmt;
 use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_saphyr::Spanned;
+use spookery_protocol::{CollisionLayer, Rotation};
 
 use crate::game::pack_defs::entity::{ActorId, AreaId};
+use crate::game::pack_defs::grid::Position;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -131,6 +133,9 @@ pub(in crate::loader) enum CondYaml {
     Players(PlayersYaml),
     NoteExists(String),
     Equipped(EquipmentYaml),
+    TileTag(TileTagYaml),
+    Within(WithinYaml),
+    LineClear(LineClearYaml),
     All(Vec<CondYaml>),
     Any(Vec<CondYaml>),
     Not(Box<CondYaml>),
@@ -192,6 +197,32 @@ pub(in crate::loader) struct CycleYaml {
 pub(in crate::loader) struct PlayersYaml {
     pub(super) op: String,
     pub(super) value: Spanned<ExprYaml>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::loader) struct TileTagYaml {
+    /// `self` or `target`; `self` when left out.
+    pub(super) of: Option<Spanned<String>>,
+    pub(super) tag: String,
+}
+
+/// `from` is `self` and `to` is `target` when left out.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::loader) struct WithinYaml {
+    pub(super) from: Option<Spanned<String>>,
+    pub(super) to: Option<Spanned<String>>,
+    pub(super) tiles: Spanned<ExprYaml>,
+}
+
+/// `from` is `self` and `to` is `target` when left out.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::loader) struct LineClearYaml {
+    pub(super) from: Option<Spanned<String>>,
+    pub(super) to: Option<Spanned<String>>,
+    pub(super) layer: CollisionLayer,
 }
 
 #[derive(Deserialize)]
@@ -288,6 +319,8 @@ pub(super) struct ModifierEffectYaml {
 pub(super) struct MoveYaml {
     pub to: Option<String>,
     pub via: Option<String>,
+    pub position: Option<Position>,
+    pub rotation: Option<Rotation>,
     #[serde(default)]
     pub teleport: bool,
 }
@@ -321,6 +354,9 @@ pub(super) struct MemoryYaml {
 #[serde(deny_unknown_fields)]
 pub(super) struct ItemEffectYaml {
     pub of: Spanned<String>,
+    /// Where in a named area the item lies.
+    #[serde(rename = "tile")]
+    pub position: Option<Position>,
     pub id: String,
     pub add: Spanned<ExprYaml>,
     pub max: Option<Spanned<ExprYaml>>,

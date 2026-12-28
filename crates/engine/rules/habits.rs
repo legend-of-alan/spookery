@@ -2,7 +2,7 @@
 
 use crate::game::ecs;
 use crate::game::entity::component;
-use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::{Intent, Target};
@@ -66,7 +66,15 @@ pub(crate) fn list_whose_if_holds(
     habits
         .filter(|rule| {
             let (verb_id, conds) = (&rule.local_id, &rule.if_);
-            cond::eval_if(defs, world, presence, npc_id, verb_id, Target::Empty, conds)
+            cond::eval_if(
+                defs,
+                world,
+                presence,
+                Some(npc_id),
+                verb_id,
+                Target::Empty,
+                conds,
+            )
         })
         .map(|rule| rule.local_id.clone())
         .collect()
@@ -91,10 +99,10 @@ fn is_eligible(
     }
     let act = reader.get::<component::Act>(&entity_id);
     let act_state = act.get();
-    let Some(area_id) = reader.get::<component::Position>(&entity_id).area_id() else {
+    let Some(area_id) = reader.get::<component::Area>(&entity_id).get() else {
         return false;
     };
-    if act.is_busy(world.world_time) || is_player_at(world, presence, area_id.as_str()) {
+    if act.is_busy(world.world_time) || is_player_in(world, presence, area_id) {
         return false;
     }
     if act_state.last_act_round == world.round_index {
@@ -108,8 +116,12 @@ fn is_eligible(
 }
 
 /// A claimed PC is in `area_id`.
-pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, area_id: &str) -> bool {
-    world.list_actor_ids_at(area_id).iter().any(|id| {
+pub(crate) fn is_player_in(
+    world: &ecs::World<Save>,
+    presence: &Presence,
+    area_id: &AreaId,
+) -> bool {
+    world.list_actor_ids_in(area_id).iter().any(|id| {
         let entity_id = entity::Id::Actor(id.clone());
         let is_pc = (world.reader().get::<component::ControlType>(&entity_id)).is_pc();
         presence.actors_present.contains(id) && is_pc

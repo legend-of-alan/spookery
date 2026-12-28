@@ -1,31 +1,14 @@
 schema: story
 id: ending
 rules:
-  # A walk that takes ticks stands on its exit, so this sees which way Corin left the yard.
-  - id: through_the_gate
-    when:
-      change:
-        leave: yard
-        subject: pc
-    if:
-      - at:
-          subject: self
-          area: path:gate
-    do:
-      - flag:
-          of: world
-          id: via_gate
-          value: true
   - id: gate_after_a_fight
     when:
       change:
         arrive: lane
         subject: pc
     if:
-      - flag:
-          of: world
-          id: via_gate
-          is: true
+      - tile_tag:
+          tag: gate
     do:
       - flag:
           of: world
@@ -41,10 +24,8 @@ rules:
         subject: pc
     if:
       - not:
-          flag:
-            of: world
-            id: via_gate
-            is: true
+          tile_tag:
+            tag: gate
       - not:
           has_item:
             subject: self
@@ -64,10 +45,8 @@ rules:
         subject: pc
     if:
       - not:
-          flag:
-            of: world
-            id: via_gate
-            is: true
+          tile_tag:
+            tag: gate
       - has_item:
           subject: self
           id: nail
@@ -130,11 +109,3 @@ rules:
           of: world
           id: finished
           value: true
-      - flag:
-          of: path:gate
-          id: open
-          value: false
-      - flag:
-          of: path:cart
-          id: open
-          value: false

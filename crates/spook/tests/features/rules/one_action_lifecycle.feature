@@ -1,7 +1,7 @@
 Feature: One action lifecycle
 
   Every verb starts and ends through one path. One that takes no ticks ends
-  in the round it starts. A walk that takes ticks puts the walker on the exit until they arrive.
+  in the round it starts.
 
   Background:
     Given a docks session with Rowan and Wren present in the shop
@@ -11,32 +11,38 @@ Feature: One action lifecycle
     Then Rowan holds 1 lamp_oil
     And Rowan has used the act of round 1
 
-  Scenario: A walker is on the stairs and in neither area
-    Given the stairs take 10 ticks and Rowan holds the brass key
+  Scenario: A travel whose rule takes ticks keeps the actor in its area until it ends
+    Given Rowan holds the brass key
+    And a travel takes 10 ticks
     When Rowan plays "travel stairs"
-    Then Rowan is at path:stairs
-    And Wren's look does not show Rowan
-    And Rowan's look shows "on the stairs until tick 1090"
+    Then Rowan is at docks_shop
+    And Wren's look shows Rowan
+    And Rowan's look shows "traveling until tick 1090"
     And spook verify passes on this pack
     When rounds pass until tick 1090
     Then Rowan is at mira_rooms
 
-  Scenario Outline: A walker on an unnamed two-way path reads the name of the end they head for, whether the walk ends in the round it starts or later
-    Given the two-way path between the shop and the street takes <ticks> ticks
-    When Rowan plays "travel docks_street"
-    Then Rowan is at <where out>
-    And Rowan's look shows "<busy line out>"
-    And Rowan's look and every area change Rowan saw last round name "Docks Street"
-    When rounds pass until tick <turn back tick>
-    And Rowan plays "travel docks_shop"
-    Then Rowan is at <where back>
-    And Rowan's look shows "<busy line back>"
-    And Rowan's look and every area change Rowan saw last round name "Docks Shop"
+  Scenario Outline: A timed travel is refused when the actor is moved to <destination> before it ends
+    Given Rowan holds the brass key
+    And a travel takes 10 ticks
+    And the rule "shove" moves the actor it names to <destination>
+    When Rowan plays "travel stairs"
+    And Wren plays "shove rowan"
+    Then the round refused Rowan's action with NOT_AT_EXIT
+    And Rowan is at <area>
 
     Examples:
-      | ticks | where out                    | busy line out                       | turn back tick | where back                   | busy line back                    |
-      | 10    | path:docks_shop.docks_street | on the Docks Street until tick 1090 | 1090           | path:docks_shop.docks_street | on the Docks Shop until tick 1100 |
-      | 2     | docks_street                 |                                     | 1085           | docks_shop                   |                                   |
+      | destination             | area         |
+      | 1,1 of their area       | docks_shop   |
+      | the street's own stairs | docks_street |
+
+  Scenario: A travel by an unnamed exit lands in the round it starts and reads the name of the area it goes to
+    When Rowan plays "travel docks_street"
+    Then Rowan is at docks_street
+    And Rowan's look and every area change Rowan saw last round name "Docks Street"
+    When Rowan plays "travel docks_shop"
+    Then Rowan is at docks_shop
+    And Rowan's look and every area change Rowan saw last round name "Docks Shop"
 
   Scenario: A timed teleport lands like travel
     Given the rule "blink" teleports Rowan to mira_rooms and takes 10 ticks

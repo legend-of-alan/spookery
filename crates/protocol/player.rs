@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::{AreaActor, Rotation};
+
 /// Sent from the host to a player client as the `actor_view` payload and to a GM client as the reply
 /// to a `perceive` of one actor. Always written `protocol::ActorView`: the engine's `View` is what
 /// the host renders this from.
@@ -12,19 +14,20 @@ use serde::{Deserialize, Serialize};
 pub struct ActorView {
     #[serde(rename = "viewer")]
     pub viewer_id: String,
-    /// Where the viewer is, with the exits they see there. A walker's `position` is
-    /// `path:<id>` and its name the path's.
-    pub position: AreaSummary,
+    /// The area the viewer is in, with the exits they see there.
+    pub area: AreaSummary,
+    /// The viewer's tile: its `x`, `y` and elevation.
+    pub position: [i32; 3],
+    pub rotation: Rotation,
     /// The prose of the viewer's area, from its area file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub actor_names: Vec<String>,
-    /// What keeps the viewer busy and until when, such as `on the stairs until tick 1300`.
+    /// What keeps the viewer busy and until when, such as `chanting until tick 1300`.
     /// Empty when they are free.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub busy: String,
-    pub visible_actors: Vec<String>,
+    /// The actors in the viewer's area, the viewer included.
+    pub actors: Vec<AreaActor>,
     pub notes: Vec<NoteView>,
     /// The items lying in the viewer's area.
     pub items: Vec<ItemStack>,
@@ -39,26 +42,25 @@ pub struct ActorView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub world_meters: Vec<MeterView>,
     pub habits: Vec<String>,
-    /// The areas `position.exits` go to that the viewer's `map` knows, each with the exits the
+    /// The areas `area.exits` go to that the viewer's `map` knows, each with the exits the
     /// viewer saw there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nearby: Vec<AreaSummary>,
 }
 
-/// Part of an `ActorView`, sent from the host to a player client. `path` is the path it walks, as
-/// a verb's `path` target, a `path_flag` change and a walker's `path:<id>` name it. `name` is
-/// what a player reads for the exit, such as `stairs` or `Docks Street`. `area` and
-/// `area_name` are where it goes.
+/// A way out of an area, in an `AreaSummary`, an `AreaView` or a `WorldAreaSummary`, sent from the
+/// host to a client. `id` is what a verb's `exit` target names. `name` is what a player reads for
+/// the exit, such as `stairs` or `Docks Street`. `tile` is where an actor stands to take it.
+/// `area` and `area_name` are where it goes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ExitView {
-    #[serde(rename = "path")]
-    pub path_id: String,
+    pub id: String,
     pub name: String,
+    pub tile: [i32; 2],
     #[serde(rename = "area")]
     pub area_id: String,
     pub area_name: String,
-    pub ticks: u64,
     pub locked: bool,
 }
 
@@ -80,6 +82,9 @@ pub struct NoteView {
 pub struct ItemStack {
     pub id: String,
     pub count: u32,
+    /// Where it lies, for an item on the floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile: Option<[i32; 2]>,
     /// The item's name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -157,9 +162,10 @@ impl ChangeValue {
 }
 
 /// One command of a `help` reply. `id` is the command, as a player types it. `target` is what
-/// it takes: `none`, `actor`, `area`, `path` or `item`. `names` lists what the player can name
-/// for it now, by the names they read. `scope` is the id of the cast member or item whose verb
-/// this is, reached by naming them, and then `names` holds its name alone.
+/// it takes: `none`, `actor`, `area`, `exit`, `tile` or `item`. `names` lists what the player can
+/// name for it now, by the names they read, and is empty for a `tile`. `scope` is the id of the
+/// cast member or item whose verb this is, reached by naming them, and then `names` holds its
+/// name alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CommandView {
@@ -171,7 +177,7 @@ pub struct CommandView {
     pub scope_id: Option<String>,
 }
 
-/// Part of an `ActorView`, as its `position` and each of `nearby`, and of a `map` reply, sent from the
+/// Part of an `ActorView`, as its `area` and each of `nearby`, and of a `map` reply, sent from the
 /// host to a client: its id, its name and the exits the viewer may see there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -194,7 +200,7 @@ mod tests {
 
     #[test]
     fn a_view_ignores_unknown_fields() {
-        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"area":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+        let json = r#"{"kind":"actor_view","viewer":"rowan","area":{"area":"shop","name":"Shop"},"position":[0,0,0],"rotation":"s","actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
             serde_json::from_str(json),
             Ok(HostPayload::ActorView(_))
@@ -202,8 +208,8 @@ mod tests {
     }
 
     #[test]
-    fn a_view_keeps_the_description_after_the_position() {
-        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"area":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+    fn a_view_keeps_its_field_order() {
+        let json = r#"{"kind":"actor_view","viewer":"rowan","area":{"area":"shop","name":"Shop"},"position":[1,2,0],"rotation":"ne","description":"b","busy":"s","actors":[{"id":"rowan","name":"Rowan","position":[1,2,0],"rotation":"ne"}],"notes":[],"items":[],"habits":[]}"#;
         let view: HostPayload = serde_json::from_str(json).unwrap();
         assert_eq!(serde_json::to_string(&view).unwrap(), json);
     }

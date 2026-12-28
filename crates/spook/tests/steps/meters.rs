@@ -195,7 +195,7 @@ fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
     add_mira_meter_habit(&pack, "shop_day", 1);
     let defs = support::load_defs(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        support::set_position(now, "mira", "docks_shop");
+        support::set_area(now, "mira", "docks_shop");
         support::edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         set_present(presence, &["rowan"]);
     });
@@ -270,7 +270,7 @@ fn rowan_stands_in_the_shop(world: &mut World) {
         "\n  - id: ring_bells\n    when:\n      verb: ring_bells\n    do:\n      - flag:\n          of: world\n          id: bells_rung\n          value: true\n  - id: open_shop\n    when:\n      verb: open_shop\n    do:\n      - flag:\n          of: mira\n          id: shop_open\n          value: true\n",
     );
     edit_save_and_presence(world, &pack, |now, presence| {
-        support::set_position(now, "mira", "docks_shop");
+        support::set_area(now, "mira", "docks_shop");
         set_present(presence, &["rowan"]);
     });
     world.pack = Some(pack);

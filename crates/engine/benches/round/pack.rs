@@ -10,6 +10,10 @@ use crate::workload::{Mode, Shape, Workload, DOCKS_ACTOR_COUNT};
 /// The docks NPCs whose idle habits the bench turns off.
 const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
 
+/// The width and height the bench gives the shop's grid, and how many extra actors stand in one
+/// row of it.
+const SHOP_SIDE: usize = 64;
+
 /// A docks copy with no idle NPCs, the workload's extra actors, its commit mode and its shape's
 /// rules, and a save matched to those files.
 pub(crate) fn build(workload: &Workload) -> PathBuf {
@@ -21,10 +25,17 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
         assert_ne!(ineligible_text, text, "{npc_id} was already ineligible");
         fs::write(&cast_path, ineligible_text).expect("the cast file writes");
     }
+    let shop_path = pack_dir.join("world/areas/docks_shop.yaml");
+    let text = fs::read_to_string(&shop_path).expect("the shop file reads");
+    let wide_text = text.replace("size: [5, 4]", &format!("size: [{SHOP_SIDE}, {SHOP_SIDE}]"));
+    assert_ne!(wide_text, text, "the shop's grid has another size");
+    fs::write(&shop_path, wide_text).expect("the shop file writes");
     for n in DOCKS_ACTOR_COUNT..workload.actors {
         let text = format!(
             "schema: cast\nid: extra_{n}\ncontrol_type: npc\narea: docks_shop\n\
-             name: Extra {n}\nidle:\n  eligible: false\nexamine_text: A dock hand.\n"
+             position: [{}, {}]\nname: Extra {n}\nidle:\n  eligible: false\nexamine_text: A dock hand.\n",
+            n % SHOP_SIDE,
+            2 + n / SHOP_SIDE
         );
         testing::add_actor(&pack_dir, &format!("extra_{n}"), &text);
     }
@@ -53,8 +64,8 @@ const OVERREACH: &str = "
       verb: overreach
     cost: { meters: { rest: 1 } }
     do:
-      - item: { of: area:docks_shop, id: lamp_oil, add: 5 }
-      - item: { of: area:docks_shop, id: lamp_oil, add: -10 }
+      - item: { of: area:docks_shop, tile: [2, 0], id: lamp_oil, add: 5 }
+      - item: { of: area:docks_shop, tile: [2, 0], id: lamp_oil, add: -10 }
 ";
 
 /// Bram arriving on the street sets its flag `a`, `a` sets `b` and `b` sets `c`. Bram leaving

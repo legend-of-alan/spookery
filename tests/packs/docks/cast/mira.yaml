@@ -2,6 +2,7 @@ schema: cast
 id: mira
 control_type: npc
 area: mira_rooms
+position: [2, 0]
 name: Mira
 examine_text: |
   Mira keeps the shop neat and the shelves stocked.
@@ -42,6 +43,7 @@ rules:
     do:
       - item:
           of: area:docks_shop
+          tile: [2, 0]
           id: lamp_oil
           add: 4
           max: 8

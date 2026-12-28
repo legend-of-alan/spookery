@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::game::ecs;
-use crate::game::entity::component::{Flag, Position};
+use crate::game::entity::component::{Area, Flag, FloorItem, Item, Transform};
 use crate::game::pack_defs::entity;
 use crate::game::{Presence, Save};
 use crate::storage::lock_guard::WriteGuard;
@@ -25,14 +25,20 @@ pub fn build_habit_id(world_id: &str, round_index: u64, actor_id: &str, local_id
     crate::intent::Intent::habit(world_id, round_index, &actor_id.into(), local_id).id
 }
 
-/// Where `actor_id` stands, read through `Reader::get`. Panics when they stand nowhere.
-pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
-    let position_text = world
-        .reader()
-        .get::<Position>(&entity::Id::Actor(actor_id.into()))
-        .get()
-        .map(ToString::to_string);
-    position_text.unwrap_or_else(|| panic!("{actor_id} stands nowhere"))
+/// The id of the area `actor_id` is in. Panics when the actor is missing.
+pub fn read_area_id(world: &ecs::World<Save>, actor_id: &str) -> String {
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let area_id = world.reader().get::<Area>(&entity_id).get();
+    area_id
+        .unwrap_or_else(|| panic!("{actor_id} missing"))
+        .to_string()
+}
+
+/// The tile `actor_id` stands on and the way they face. Panics when the actor is missing.
+pub fn read_transform(world: &ecs::World<Save>, actor_id: &str) -> Transform {
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let transform = world.reader().get::<Transform>(&entity_id).get();
+    transform.unwrap_or_else(|| panic!("{actor_id} missing"))
 }
 
 /// The flags `actor_id` holds, in id order. Panics when the actor is missing.
@@ -46,16 +52,96 @@ pub fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
         .collect()
 }
 
-/// Put `actor_id` in `area_id`.
-pub fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, area_id: &str) {
+/// Put `actor_id` in `area_id`, on the tile they already have.
+pub fn set_area(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, area_id: &str) {
     writer
-        .get_mut::<Position>(&entity::Id::Actor(actor_id.into()))
-        .set(area_id)
+        .get_mut::<Area>(&entity::Id::Actor(actor_id.into()))
+        .set(area_id.into())
         .unwrap();
 }
 
+/// Put `actor_id` on tile `position` of the area they are in, facing the way they do.
+pub fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, position: [i32; 2]) {
+    let rotation = read_transform(writer, actor_id).rotation;
+    let transform = Transform { position, rotation };
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let mut transform_mut = writer.get_mut::<Transform>(&entity_id);
+    transform_mut.set(transform).unwrap();
+}
+
+/// Give `actor_id` one more `item_id`.
+pub fn give_item(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, item_id: &str) {
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let mut items = writer.get_mut::<Item>(&entity_id);
+    items.shift(item_id, 1, None).unwrap();
+}
+
+/// How many of `item_id` lie in `area_id`, on every tile together.
+pub fn count_floor_items(world: &ecs::World<Save>, area_id: &str, item_id: &str) -> u32 {
+    let entity_id = entity::Id::Area(area_id.into());
+    let floor_items = world.reader().get::<FloorItem>(&entity_id);
+    let matching_items = floor_items.iter().filter(|(_, id, _)| *id == item_id);
+    matching_items.map(|(.., count)| count).sum()
+}
+
+/// Make the count of `item_id` in the whole of `area_id` `count`, by changing the count on tile
+/// `2,0`.
+pub fn set_floor_item_count(
+    writer: &mut ecs::Writer<'_, Save>,
+    area_id: &str,
+    item_id: &str,
+    count: u32,
+) {
+    let delta = i64::from(count) - i64::from(count_floor_items(writer, area_id, item_id));
+    let entity_id = entity::Id::Area(area_id.into());
+    let mut floor_items = writer.get_mut::<FloorItem>(&entity_id);
+    floor_items.shift([2, 0], item_id, delta, None).unwrap();
+}
+
+/// Give `area_id` one more exit to `to_area_id`, from tile `2,0` to tile `2,0`, with `fields`,
+/// YAML lines indented as an exit's fields.
+pub fn add_exit(pack: &Path, area_id: &str, to_area_id: &str, fields: &str) {
+    let path = pack.join(format!("world/areas/{area_id}.yaml"));
+    let text = fs::read_to_string(&path).unwrap();
+    let exit =
+        format!("  - tile: [2, 0]\n    to_area: {to_area_id}\n    to_tile: [2, 0]\n{fields}");
+    let exits = if text.contains("\nexits:\n") {
+        ""
+    } else {
+        "exits:\n"
+    };
+    let (head, tail) = text.split_once("description:").expect("a description");
+    fs::write(&path, format!("{head}{exits}{exit}description:{tail}")).unwrap();
+}
+
+/// Add `fields`, YAML lines indented as an exit's fields, to the exit of `area_id` that goes to
+/// `to_area_id`.
+pub fn add_exit_fields(pack: &Path, area_id: &str, to_area_id: &str, fields: &str) {
+    let path = pack.join(format!("world/areas/{area_id}.yaml"));
+    let text = fs::read_to_string(&path).unwrap();
+    let line = format!("    to_area: {to_area_id}\n");
+    assert!(
+        text.contains(&line),
+        "{area_id} has no exit to {to_area_id}"
+    );
+    fs::write(&path, text.replacen(&line, &format!("{line}{fields}"), 1)).unwrap();
+}
+
+/// Give the shared `travel` rule the cost `cost`, a YAML flow map.
+pub fn set_travel_cost(pack: &Path, cost: &str) {
+    let path = pack.join("rules/verbs.yaml");
+    let text = fs::read_to_string(&path).unwrap();
+    let line = "      target: exit\n";
+    assert!(text.contains(line), "no travel rule");
+    fs::write(
+        &path,
+        text.replacen(line, &format!("{line}    cost: {cost}\n"), 1),
+    )
+    .unwrap();
+}
+
 /// The id of the cast member or area in `defs` whose name is `text`; any other text, such as
-/// an id or an exit address, as written.
+/// an id, as written.
 pub fn resolve_id(defs: &PackDefs, text: &str) -> String {
     let cast_ids = defs.cast.keys().map(crate::ActorId::as_str);
     let mut ids = cast_ids.chain(defs.areas.keys().map(crate::AreaId::as_str));

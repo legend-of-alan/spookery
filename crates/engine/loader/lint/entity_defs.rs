@@ -1,21 +1,20 @@
-//! The pack's fixed entities, and the lints on a rule or path that names an entity the pack does
-//! not define, or a meter, flag or item its entity cannot carry.
+//! The pack's fixed entities, and the lints on a rule or exit that names an entity the pack does
+//! not define, or a meter or item its entity cannot carry.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::diagnostic::Diagnostic;
 use crate::game::ecs::Component as _;
-use crate::game::entity::component::{Flag, Item, Meter};
+use crate::game::entity::component::{FloorItem, Item, Meter};
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::entity::{self, ActorId, AreaId, StoryId};
 use crate::game::pack_defs::expr::Expr;
-use crate::game::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
-use crate::loader::map;
+use crate::game::pack_defs::rule::{EffectTemplate, Rule, Scope};
+use crate::loader::lint::list_exits;
 use crate::loader::refusal::{FileText, Locator};
-use crate::rules::travel::exit;
 
-/// Each entity a rule's or path's numbers read that the pack does not define, and each meter they
+/// Each entity a rule's or exit's numbers read that the pack does not define, and each meter they
 /// read that its entity does not carry.
 pub(in crate::loader) fn find_unknown_meters(
     entity_defs: &EntityDefs,
@@ -34,53 +33,41 @@ pub(in crate::loader) fn find_unknown_meters(
             &mut diagnostics,
         );
     }
-    for (index, path_def) in entity_defs.paths.iter().enumerate() {
-        let key_path = format!("paths[{index}]");
-        let file_text = FileText::without_text(map::FILE);
-        entity_defs.push_unknown_meters(
-            &file_text,
-            &key_path,
-            None,
-            &path_def.collect_exprs(),
-            &mut diagnostics,
-        );
+    for (file, key_path, exit) in list_exits(entity_defs.areas) {
+        let exprs: Vec<&Expr> = exit.if_.iter().flat_map(Cond::collect_exprs).collect();
+        let file_text = FileText::without_text(file);
+        entity_defs.push_unknown_meters(&file_text, &key_path, None, &exprs, &mut diagnostics);
     }
     diagnostics
 }
 
-/// Each entity a rule's or path's lines name that the pack does not define, once per rule or path.
+/// Each entity a rule's or exit's lines name that the pack does not define, once per rule or exit.
 /// `find_unknown_meters` reports those its numbers read, at the number's own file location.
 pub(in crate::loader) fn find_unknown_entities(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
 ) -> Vec<Diagnostic> {
     let rules = (rules.iter()).map(|rule| {
-        let rule_or_path = format!("rule '{}'", rule.local_id);
+        let rule_or_exit_text = format!("rule '{}'", rule.local_id);
         let key_path = format!("rules[{}]", rule.index);
         (
             rule.file.as_str(),
-            rule_or_path,
+            rule_or_exit_text,
             key_path,
             rule.collect_mentions(),
         )
     });
-    let paths = (entity_defs.paths.iter().enumerate()).map(|(index, path_def)| {
-        let rule_or_path = format!("path '{}'", path_def.id);
-        let key_path = format!("paths[{index}]");
-        (
-            map::FILE,
-            rule_or_path,
-            key_path,
-            path_def.collect_mentions(),
-        )
+    let exits = list_exits(entity_defs.areas).map(|(file, key_path, exit)| {
+        let rule_or_exit_text = format!("exit '{}'", exit.id);
+        (file, rule_or_exit_text, key_path, exit.collect_mentions())
     });
     let mut diagnostics = Vec::new();
-    for (file, rule_or_path, key_path, mentions) in rules.chain(paths) {
+    for (file, rule_or_exit_text, key_path, mentions) in rules.chain(exits) {
         let unknown_ids: BTreeSet<String> = (mentions.entities.iter())
             .filter_map(|object| entity_defs.find_unknown_object_id(object))
             .collect();
         diagnostics.extend(unknown_ids.into_iter().map(|id| {
-            let message = format!("{rule_or_path} names '{id}', which is not an entity");
+            let message = format!("{rule_or_exit_text} names '{id}', which is not an entity");
             Diagnostic::schema_error(file, &message, "name an entity the pack defines")
                 .at_key_path(&key_path)
         }));
@@ -88,10 +75,9 @@ pub(in crate::loader) fn find_unknown_entities(
     diagnostics
 }
 
-/// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and
-/// flag effects and conds on a path that cannot carry the flag, and item effects on an entity of a
-/// kind that cannot carry items. Any other entity may carry any flag, and `find_unknown_entities`
-/// reports an entity the pack does not define.
+/// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and item
+/// effects on an entity of a kind that cannot carry items. Any entity may carry any flag, and
+/// `find_unknown_entities` reports an entity the pack does not define.
 pub(in crate::loader) fn find_missing_components(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
@@ -100,28 +86,25 @@ pub(in crate::loader) fn find_missing_components(
     for rule in rules.iter() {
         let mut mentions = Vec::new();
         for cond in &rule.if_ {
-            cond.visit(|cond| match cond {
-                Cond::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
-                Cond::Flag { of, id, .. } => mentions.push((Flag::ID, of, id.as_str())),
-                _ => {}
+            cond.visit(|cond| {
+                if let Cond::Meter { of, id, .. } = cond {
+                    mentions.push((Meter::ID, of, id.as_str()));
+                }
             });
         }
         rule.visit_templates(|effect| match effect {
             EffectTemplate::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
-            EffectTemplate::Flag { of, id, .. } => mentions.push((Flag::ID, of, id.as_str())),
             EffectTemplate::Item { of, id, .. } => mentions.push((Item::ID, of, id.as_str())),
             _ => {}
         });
         let fixed_self_id = resolve_fixed_self_id(rule);
-        let target = rule.kind.target_kind();
         for (component_id, of, id) in mentions {
             if entity_defs.find_unknown_object_id(of).is_some() {
                 continue;
             }
             let reason = match component_id {
                 Meter::ID => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
-                Item::ID => entity_defs.find_item_not_carried_reason(fixed_self_id, of, target),
-                _ => entity_defs.find_flag_not_carried_reason(of, id, target),
+                _ => entity_defs.find_item_not_carried_reason(fixed_self_id, of),
             };
             let Some(reason) = reason else {
                 continue;
@@ -150,18 +133,17 @@ fn resolve_fixed_self_id(rule: &Rule) -> Option<&str> {
     }
 }
 
-/// The meters each entity carries, and the cast, areas, exits and stories an `of` may name.
+/// The meters each entity carries, and the cast, areas and stories an `of` may name.
 pub(in crate::loader) struct EntityDefs<'d> {
     pub meters: &'d BTreeMap<String, pack_defs::meter::Def>,
     pub world_meters: &'d BTreeMap<String, pack_defs::meter::Def>,
     pub cast: &'d BTreeMap<ActorId, pack_defs::cast::Def>,
     pub areas: &'d BTreeMap<AreaId, pack_defs::area::Def>,
-    pub paths: &'d pack_defs::path::Paths,
     pub stories: &'d BTreeMap<StoryId, pack_defs::story::Def>,
 }
 
 impl EntityDefs<'_> {
-    /// The one entity `of` names whatever the round: `world`, an area, a path, a story, a cast id,
+    /// The one entity `of` names whatever the round: `world`, an area, a story, a cast id,
     /// or `self` on a cast member's own habit. `None` when only play time knows it.
     fn find_fixed_entity_id(
         &self,
@@ -172,7 +154,6 @@ impl EntityDefs<'_> {
             pack_defs::grammar::Object::World => Some(entity::Id::World),
             pack_defs::grammar::Object::Area(id) => Some(entity::Id::Area(id.clone())),
             pack_defs::grammar::Object::Story(id) => Some(entity::Id::Story(id.clone())),
-            pack_defs::grammar::Object::Path(id) => Some(entity::Id::Path(id.clone())),
             pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id))
                 if self.cast.contains_key(id) =>
             {
@@ -185,52 +166,16 @@ impl EntityDefs<'_> {
         }
     }
 
-    /// The reason the entity `of` names can never carry items, or `None` when it may. `target` is
-    /// the kind of thing the rule's verb targets, so `of: target` names a path only on a verb that
-    /// targets one.
+    /// The reason the entity `of` names can never carry items, or `None` when it may.
     fn find_item_not_carried_reason(
         &self,
         fixed_self_id: Option<&str>,
         of: &pack_defs::grammar::Object,
-        target: TargetKind,
     ) -> Option<String> {
-        let target_object = pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target);
-        let (text, kind) = if *of == target_object && target == TargetKind::Path {
-            ("target".to_string(), entity::Kind::Path)
-        } else {
-            let entity_id = self.find_fixed_entity_id(fixed_self_id, of)?;
-            (entity_id.to_string(), entity_id.kind())
-        };
-        (!Item::KINDS.contains(&kind)).then(|| format!("{text} cannot carry items"))
-    }
-
-    /// The reason flag `flag_id` of the path `of` names can never be set or tested, or `None`
-    /// when it may be or `of` names no path. `target` is the kind of thing the rule's verb
-    /// targets, so `of: target` names a path only on a verb that targets one.
-    pub(super) fn find_flag_not_carried_reason(
-        &self,
-        of: &pack_defs::grammar::Object,
-        flag_id: &str,
-        target: TargetKind,
-    ) -> Option<String> {
-        let path_def = match of {
-            pack_defs::grammar::Object::Path(id) => self.paths.get(id),
-            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target)
-                if target == TargetKind::Path =>
-            {
-                None
-            }
-            _ => return None,
-        };
-        if flag_id != exit::OPEN_FLAG_ID {
-            return Some(format!(
-                "a path carries only the flag '{}'",
-                exit::OPEN_FLAG_ID
-            ));
-        }
-        let always_open_path = path_def.filter(|path_def| !path_def.is_conditional());
-        always_open_path
-            .map(|path_def| format!("path:{} has no if, so it is always open", path_def.id))
+        let entity_id = self.find_fixed_entity_id(fixed_self_id, of)?;
+        let kind = entity_id.kind();
+        let can_carry_items = Item::KINDS.contains(&kind) || FloorItem::KINDS.contains(&kind);
+        (!can_carry_items).then(|| format!("{entity_id} cannot carry items"))
     }
 
     /// The reason meter `meter_id` of the entity `of` names can never be read or written, or
@@ -243,9 +188,6 @@ impl EntityDefs<'_> {
         meter_id: &str,
     ) -> Option<String> {
         let def = self.meters.get(meter_id);
-        if let pack_defs::grammar::Object::Path(id) = of {
-            return Some(format!("path:{id} carries no meter '{meter_id}'"));
-        }
         match self.find_fixed_entity_id(fixed_self_id, of) {
             Some(entity::Id::World) if self.world_meters.contains_key(meter_id) => None,
             Some(entity::Id::World) => Some(format!("the world carries no meter '{meter_id}'")),
@@ -260,7 +202,7 @@ impl EntityDefs<'_> {
         }
     }
 
-    /// The id `of` gives when no area, path, story or cast member has it.
+    /// The id `of` gives when no area, story or cast member has it.
     fn find_unknown_object_id(&self, of: &pack_defs::grammar::Object) -> Option<String> {
         match of {
             pack_defs::grammar::Object::Actor(
@@ -272,8 +214,6 @@ impl EntityDefs<'_> {
             pack_defs::grammar::Object::Area(id) => Some(format!("area:{id}")),
             pack_defs::grammar::Object::Story(id) if self.stories.contains_key(id) => None,
             pack_defs::grammar::Object::Story(id) => Some(format!("story:{id}")),
-            pack_defs::grammar::Object::Path(id) if self.paths.get(id).is_some() => None,
-            pack_defs::grammar::Object::Path(id) => Some(format!("path:{id}")),
             pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id))
                 if self.cast.contains_key(id) =>
             {

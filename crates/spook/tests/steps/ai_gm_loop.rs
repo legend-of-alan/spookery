@@ -2,7 +2,6 @@
 //! recover from a refusal, queue several NPCs, stop at the model call limit, outwait the
 //! GM turn's step timeout, and read each commit once.
 
-use spookery_engine::{component, entity};
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -36,10 +35,10 @@ async fn a_docks_session_with_npcs_in_the_shop(world: &mut World) {
 }
 
 #[given(
-    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world"
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, Aldric on a tile two high, and a shown and a hidden meter on the shop and on the world"
 )]
 async fn a_docks_session_with_mira_and_area_and_world_meters(world: &mut World) {
-    start_docks_session_with_mira(world, write_shop_and_world_meters).await;
+    start_docks_session_with_mira(world, write_raised_tile_and_meters).await;
 }
 
 #[given(
@@ -73,7 +72,7 @@ fn add_area_gm_notes(pack: &Path, area_id: &str, notes: &str) {
 
 /// Shows the shop's `comfort` at 2 and a world meter `omen` at 1, and gives the shop `damp` and
 /// the world `doom`, which stay hidden.
-fn write_shop_and_world_meters(pack: &Path) {
+fn write_raised_tile_and_meters(pack: &Path) {
     let build_meter_yaml = |id: &str, extra_line: &str| {
         format!("  - id: {id}\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n{extra_line}")
     };
@@ -90,6 +89,10 @@ fn write_shop_and_world_meters(pack: &Path) {
     let max_line = "    max: 3\n";
     assert!(shop_yaml.contains(max_line), "{shop_yaml}");
     let shop_meters_yaml = format!("{max_line}{shown_line}{}", build_meter_yaml("damp", ""));
+    let size_line = "  size: [5, 4]\n";
+    let raised_tile_yaml = "  tiles:\n    - { rect: [[4, 1], [4, 1]], elevation: 2 }\n";
+    assert!(shop_yaml.contains(size_line), "{shop_yaml}");
+    let shop_yaml = shop_yaml.replace(size_line, &format!("{size_line}{raised_tile_yaml}"));
     fs::write(shop_path, shop_yaml.replace(max_line, &shop_meters_yaml)).unwrap();
     support::match_save_to_pack(pack);
 }
@@ -100,22 +103,11 @@ async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce
     let pack = copy_pack("docks", "ai-gm-loop");
     edit_pack(&pack);
     crate::support::edit_save(&pack, |now| {
-        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
-            .set("docks_shop")
-            .unwrap();
+        support::set_area(now, "mira", "docks_shop");
     });
     let ecs_world = replay_world(&pack);
     for npc in ["mira", "aldric"] {
-        let npc = entity::Id::Actor(npc.into());
-        let area_id = ecs_world
-            .reader()
-            .get::<component::Position>(&npc)
-            .area_id();
-        assert_eq!(
-            area_id.map(|area_id| area_id.as_str()),
-            Some("docks_shop"),
-            "{npc}"
-        );
+        assert_eq!(support::read_area_id(&ecs_world, npc), "docks_shop");
     }
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;

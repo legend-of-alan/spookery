@@ -249,7 +249,7 @@ Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
 
 A change rule fires in the same round that makes its watch true, and not again
 while the watch stays true. Change rules run right after each action starts and
-after each one ends, so an exit opened twice in one round fires its watcher
+after each one ends, so a flag set twice in one round fires its watcher
 twice, and a rule can refuse a later action in that round. The depth limit
 counts the passes after each action. Arrival fires a rule on that area, including an
 author teleport. A meter that crosses the watched line can set a flag in that
@@ -271,7 +271,7 @@ own change summary. The GM sees every change. The GM also reads, in its commit
 reply, each text a rule's `show` effect sent to claimed players, once per round
 with who got it, for its client to present, and every verb a
 player or the GM queued that the commit refused. Tick counters stay with the GM. An
-item change in an area is seen by the players there. A message is seen only by the people allowed to see it.
+item change on an actor is seen by the players in their area, and what lies on a floor is in each view of that area. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the area left, the players in
 the area entered, and the mover. Another actor's busy status, items, or
 equipment is seen by the players in the same area. No player sees a flag
@@ -314,7 +314,7 @@ entity carries has a row. An actor with no action state reads as one that has
 not acted, and a write that brings it back takes that row off. After round 1,
 migrate spawns nothing, despawns each entity the pack no longer defines, and gives a row to each meter the pack newly gives an entity. Any
 actor, area, story or the world may carry any flag, and a `flags` list starts
-an entity with some. Check warns about a flag a condition or a path's
+an entity with some. Check warns about a flag a condition or an exit's
 `revealed_by` names that no rule or flags list sets and no save holds.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature`,
@@ -345,31 +345,45 @@ Tested in `features/meters/modifiers_stack_and_expire.feature` and
 
 ## Travel
 
-An area's exits are the paths in `world/map.yaml` that leave it. A two-way
-path's `if`, cost and locked text hold from both ends. A missing exit and a
-locked exit change nothing. A locked exit shows its locked text. A path with an `if` is locked until, at the end of a round, some actor at
-an end it leaves from meets that `if`. Then its `open` flag is set and the GM
-sees the `path_flag` change, and the path stays open for every actor at either
-end until a rule sets `open` to false. A hidden exit the traveller does not know stays off the view and `help`.
-An exit reads as its path's name, or else as the name of the area it goes to. A
-player names it by its path's id or name, or by that area's id or name, and a
-word two exits answer to is refused `AMBIGUOUS_NAME` with both path ids.
-A walk that takes ticks puts the traveller on the path at once, in neither
-area, and keeps them busy until they arrive at the end they head for. A verb
-before then is refused. Walkers on one path are in the same area whichever way
-each heads, and a walker reads the name of the exit toward the end they head
-for. The
-round does not shrink: a round with a claimed PC still advances five ticks, a two-tick
-exit lands the traveller inside that round, and the next verb is the
-following round. With no PC claimed, a round advances sixty ticks. An earlier
-arrival is applied first. When every claimed PC is busy and no GM is in the session,
+Every area is a grid of tiles, and every actor stands on one tile of one area.
+Play never puts two actors on one tile, or one on a tile that blocks `movement`. A
+`move` takes one step to an adjacent tile and turns the actor that way. It is
+refused off the grid, onto a blocking or taken tile, between two blocking corners,
+and up more than the pack's `max_climb`, each with a code of its own.
+
+An area's exits are in its own file, each on a tile and each one way. `travel`
+from another tile is refused `NOT_AT_EXIT`, naming the tile. A missing exit and a
+locked exit change nothing. A locked exit shows its locked text. An exit is
+locked while its `if` does not hold for the actor who takes it, read each time, so
+one actor's key opens it for that actor alone. A hidden exit the traveller does
+not know stays off the view and `help`. An exit reads as its own name, or else as
+the name of the area it goes to. A player names it by its id or name, or by that
+area's id or name, and a word two exits answer to is refused `AMBIGUOUS_NAME` with
+both exit ids.
+
+A traveller arrives in the round the travel ends, on the exit's `to_tile`. When
+someone stands there, they land on the nearest open tile, always the same one for
+the same world. An exit adds no time, and a rule's `cost.ticks` keeps the actor in
+their area until it ends. The lock is read as such a travel starts, and the actor
+must still stand on that same exit's tile as it ends, in the area it started in. A
+teleport lands the same way. Travel to an area with no open tile is refused
+`OCCUPIED`.
+
+A `within`, `line_clear` or `tile_tag` condition reads the grid as it is when the
+rule is checked, and is false across areas. A clear line between two tiles of the same
+elevation is clear both ways.
+
+The round does not shrink: a round with a claimed PC still advances five ticks. With no
+PC claimed, a round advances sixty ticks. An earlier
+end is applied first. When every claimed PC is busy and no GM is in the session,
 rounds run ahead without waiting on the wall clock, up to the pack's cap, and
 the rest waits for the next action. With a GM in the session, nothing advances until the
 GM commits.
 
-Tested in `features/travel/travel_follows_the_map.feature`,
+Tested in `features/travel/moves_and_travel_follow_the_grid.feature`,
 `features/travel/travel_follows_an_exit.feature`,
-`features/travel/exit_locks_open_once_and_stay_open.feature` and
+`features/travel/a_teleport_lands_on_an_open_tile.feature`,
+`features/rules/rules_read_the_grid.feature` and
 `features/rules/one_action_lifecycle.feature`.
 
 ## Actions
@@ -394,7 +408,7 @@ A player may cancel their own timed action while it is under way, when its rule
 says `cancellable`. The cancel is a verb like any other, played in a round, so
 replay sees it. The action is dropped and its actor is free at once. Nothing it
 cost comes back, and its end never runs. A cancel with no action under way,
-on a rule that is not cancellable, or on a walk is refused `INELIGIBLE`, and
+or on a rule that is not cancellable, is refused `INELIGIBLE`, and
 the action still lands. No one cancels another's action.
 
 Tested in `features/rules/cancel_own_action.feature`.
@@ -432,7 +446,7 @@ A refusal names one code, and the refused change is not kept.
 
 `CANT_AFFORD` names the meter the actor cannot pay, and the clock stays put.
 `MISSING_ITEM` is using an item the actor does not hold, taking one that is not
-there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
+on the actor's tile, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
 `NOT_EQUIPMENT` is equipping or unequipping an item with no `equipment_slot`. Equipment
 the actor stops holding leaves its slot. `UNKNOWN_VERB` is a
@@ -448,7 +462,9 @@ out. `LINE_TOO_LONG` is a message over 8 KiB, and the connection stays up.
 that is not loopback, or a verb no rule matches, which is refused before the
 round so the turn is kept. `INELIGIBLE` is a verb whose rule's `if` does not
 hold, or an NPC's habit in a round where an intent the GM queued for that NPC
-already landed. `NO_EXIT` is a missing exit.
+already landed. `NO_EXIT` is a missing, hidden or
+locked exit, and `NOT_AT_EXIT` one on another tile. `NOT_ADJACENT`, `OUT_OF_BOUNDS`,
+`BLOCKED`, `OCCUPIED` and `TOO_STEEP` say why an actor cannot go to a tile.
 `BUSY` is an intent from a busy actor.
 
 Check's codes for a broken pack are `SCHEMA`, `NOT_IN_SPEC`,
@@ -464,7 +480,7 @@ Tested in `features/rules/rules_live_with_their_scope.feature`,
 `features/limits/the_listener_bounds_input.feature`,
 `features/loopback/only_loopback_binds.feature`,
 `features/replay/verify_names_a_malformed_journal_line.feature`,
-`features/travel/travel_follows_the_map.feature`,
+`features/travel/moves_and_travel_follow_the_grid.feature`,
 `features/check/spook_check_explains_a_broken_pack.feature`,
 `features/rules/rule_versions.feature`, and
 `features/rules/a_failed_condition_says_the_player_cannot_do_it_now.feature`.
@@ -499,8 +515,8 @@ Tested in `features/loopback/only_loopback_binds.feature`,
 ## The area
 
 A player arriving in an area sees its name, the prose they are allowed
-to read, the names of who is there, and the visible exits with travel
-time. The same view lists that player's own meters. A meter marked hidden stays
+to read, who is there and on which tile, and the visible exits with the
+tile each is on. The same view lists that player's own meters. A meter marked hidden stays
 off it, and so does anyone else's. After a round, the player sees one line of
 what changed, built from the change records they are allowed to know. That line
 names a meter change and an item gained or lost. An exit not yet revealed to
@@ -511,8 +527,8 @@ here and now, each with what it takes and what they can name for it, and `map`
 lists each area their save says they visited, with the exits they saw there
 when they last stood there at the end of a round. Where those exits go and
 whether they are locked is read now. A busy player sees what keeps them busy:
-`on the stairs until tick 1300` on a walk, `chanting until tick 1300` on any
-other timed action, and `recovering until tick 1300` in a cooldown. A player names only
+`chanting until tick 1300` on a
+timed action, and `recovering until tick 1300` in a cooldown. A player names only
 what they hold or what that view shows, by its id or by the name they
 read, in any case. `help`, the area's items, the exits and the character
 picker show names, and an unnamed exit whose id is where it goes shows that

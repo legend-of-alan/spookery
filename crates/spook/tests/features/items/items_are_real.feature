@@ -11,6 +11,34 @@ Feature: Items are real
     When rowan takes lamp_oil
     Then docks_shop has 2 and rowan has 1
 
+  Scenario: An item on another tile is out of reach
+    Given docks_shop has 3 lamp_oil
+    And rowan stands at 1,1 in docks_shop
+    When Rowan types "take lamp_oil"
+    Then the round refused Rowan's action with MISSING_ITEM
+    And docks_shop's floor has lamp_oil at "2,0 3"
+
+  Scenario Outline: A dropped item lies on the actor's tile, <with>
+    Given docks_shop has 3 lamp_oil
+    And rowan carries lamp_oil and stands at <tile> in docks_shop
+    When Rowan types "drop lamp_oil"
+    Then rowan's view shows lamp_oil at "<tile_counts>"
+
+    Examples:
+      | with                     | tile | tile_counts  |
+      | on a tile with none      | 1,1  | 2,0 3, 1,1 1 |
+      | added to the count there | 2,0  | 2,0 4        |
+
+  Scenario: A move, a drop and a travel play again
+    Given rowan's docks session with lamp_oil in hand
+    When Rowan types "move 1,1"
+    And Rowan types "drop lamp_oil"
+    And Rowan types "move 2,0"
+    And Rowan types "travel docks_street"
+    Then rowan stands at 1,0 in docks_street, facing ne
+    And docks_shop's floor has lamp_oil at "2,0 4, 1,1 1"
+    And spook verify passes
+
   Scenario: Using an item with no use rule is refused, and the turn is kept
     Given harbormouse is claimed and holds 1 latch
     When harbormouse plays "use latch"

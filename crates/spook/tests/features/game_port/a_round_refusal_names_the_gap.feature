@@ -10,7 +10,7 @@ Feature: A round refusal names the gap
     And play does not show the intent ids the GM saw queued
 
   Scenario: A locked exit refused during the round keeps its sentence
-    Given a docks session where dropping the tonic locks the loft
+    Given a docks session where the loft opens only to whoever holds the tonic
     When the GM is in the session and play joins
     And play queues "drop tonic"
     And play queues "travel loft"

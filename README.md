@@ -70,10 +70,11 @@ Type `help` any time. It lists the commands you can type here and now, and what 
 | --- | --- |
 | `look` | Shows the area again |
 | `say <words>` | Talks. `say Mira hi` (or `tell Mira hi`) talks to Mira. Talking takes no game time |
-| `travel <exit>` | Walks to another area |
+| `move <x,y>` | Steps onto a tile next to you, such as `move 2,3` |
+| `travel <exit>` | Goes to another area, from the exit's tile |
 | `take <item>` | Picks something up |
 
-> NOTE: `help`, `map`, `look` and `say` work in every pack. The other verbs come from the pack, so `travel` and `take` are the demo's.
+> NOTE: `help`, `map`, `look` and `say` work in every pack. The other verbs come from the pack, so `move`, `travel` and `take` are the demo's.
 
 ## The packs
 

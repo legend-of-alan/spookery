@@ -2,5 +2,12 @@ schema: area
 id: lane
 name: Lane
 mesh: lane.glb
+grid:
+  size: [5, 5]
+exits:
+  - tile: [0, 2]
+    to_area: yard
+    to_tile: [4, 2]
+    to_rotation: w
 description: |
   The lane leaves the yard. The lane is open.

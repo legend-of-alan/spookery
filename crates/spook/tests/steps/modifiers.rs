@@ -139,9 +139,9 @@ fn docks_with_one_tick_rounds(world: &mut World) {
     support::add_time_key(&pack, "live_ticks_per_round", "1");
     let defs = support::load_defs(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        support::set_position(now, "wren", "docks_shop");
-        support::set_position(now, "harbormouse", "docks_shop");
-        support::set_position(now, "rowan", "docks_shop");
+        support::set_area(now, "wren", "docks_shop");
+        support::set_area(now, "harbormouse", "docks_shop");
+        support::set_area(now, "rowan", "docks_shop");
         support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.base = 20);
         set_present(presence, &["harbormouse", "rowan", "wren"]);
     });

@@ -3,7 +3,7 @@
 
 use spookery::protocol::{AssetBundle, HostMessage, HostPayload, VERSION};
 use spookery_engine::testing::{add_actor, read_act, remove_actor, replay_world};
-use spookery_engine::{component, compute_blake2s_hex, entity, Note};
+use spookery_engine::{compute_blake2s_hex, entity, Note};
 use std::fs;
 use std::io::ErrorKind;
 use std::net;
@@ -141,6 +141,7 @@ schema: cast
 id: lark
 control_type: pc
 area: docks_street
+position: [0, 0]
 name: Lark
 idle:
   eligible: false
@@ -277,9 +278,7 @@ async fn each_wait_committed_its_own_round(world: &mut World) {
 async fn a_docks_session_with_two_pcs_in_the_shop(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "two-shop");
     crate::support::edit_save(&pack, |now| {
-        now.get_mut::<component::Position>(&entity::Id::Actor("harbormouse".into()))
-            .set("docks_shop")
-            .unwrap();
+        support::set_area(now, "harbormouse", "docks_shop");
     });
     host::listen(world, &pack).await;
     claim_three(world, &pack).await;
@@ -346,6 +345,7 @@ rules:
     do:
       - item:
           of: area:docks_street
+          tile: [2, 0]
           id: lamp_oil
           add: 1
 ";
@@ -401,11 +401,7 @@ async fn a_round_commits(world: &mut World) {
 
 fn read_street_oil(world: &World) -> u32 {
     let now = replay_world(host::find_pack(world));
-    now.reader()
-        .get::<component::Item>(&entity::Id::Area("docks_street".into()))
-        .get(HUMMED_OIL)
-        .copied()
-        .unwrap_or(0)
+    support::count_floor_items(&now, "docks_street", HUMMED_OIL)
 }
 
 #[then(expr = "the habit does not fire")]
@@ -554,7 +550,7 @@ fn answer_claim_then_stay_silent(socket: &mut tungstenite::WebSocket<net::TcpStr
         match socket.read() {
             Ok(Message::Text(_)) if !claim_answered => {
                 claim_answered = true;
-                let view = r#"{"payload":{"kind":"actor_view","viewer":"rowan","position":{"area":"docks_shop","name":"Docks Shop"},"visible_actors":[],"notes":[],"items":[],"habits":[]}}"#;
+                let view = r#"{"payload":{"kind":"actor_view","viewer":"rowan","area":{"area":"docks_shop","name":"Docks Shop"},"position":[2,0,0],"rotation":"s","actors":[],"notes":[],"items":[],"habits":[]}}"#;
                 if socket.send(Message::text(view)).is_err() {
                     return;
                 }

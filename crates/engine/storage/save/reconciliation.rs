@@ -1,5 +1,6 @@
-//! The save against the pack: the check that refuses a save the pack cannot run, and what the
-//! pack no longer gives or newly adds.
+//! The save against the pack: the check that refuses a save the pack cannot run.
+
+pub(crate) mod pack_changes;
 
 use crate::diagnostic::Diagnostic;
 use crate::game::ecs::{self, Component as _};
@@ -8,17 +9,19 @@ use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::loader::lint::refuse_unknown_item;
-use crate::rules::{meter, modifier};
+use crate::rules::meter;
+
+use pack_changes::{find_added_meters, find_stale_meters, find_stale_modifiers, list_saved_meters};
 
 use super::FILE;
 
 /// Check the save against the pack without changing it. Refuse a save that does not list the world
 /// in `entity_ids`, every id there the pack lacks and, before round 1, every id the pack defines
 /// that is not there, every component on an entity of a kind that cannot have it or that does not
-/// exist, every actor without a control type or a position, every carried meter with no row, every
-/// actor in an area or on a path that does not exist, every meter, item and equipment the pack
-/// does not define, every meter outside its rules, every modifier the pack no longer gives that
-/// meter, and every empty id or zero count.
+/// exist, every actor without a control type, an area or a transform, every carried meter with no
+/// row, every actor in an area that does not exist, every actor and floor item outside its area's
+/// grid, every meter, item and equipment the pack does not define, every meter outside
+/// its rules, every modifier the pack no longer gives that meter, and every empty id or zero count.
 pub(crate) fn check(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -35,11 +38,13 @@ pub(crate) fn check(
     }
     let mut diagnostics = diagnose_entity_ids(defs, world, has_round);
     diagnostics.extend(diagnose_store::<component::ControlType>(reader));
-    diagnostics.extend(diagnose_store::<component::Position>(reader));
+    diagnostics.extend(diagnose_store::<component::Area>(reader));
+    diagnostics.extend(diagnose_store::<component::Transform>(reader));
     diagnostics.extend(diagnose_store::<component::Equipment>(reader));
     diagnostics.extend(diagnose_store::<component::Visit>(reader));
     diagnostics.extend(diagnose_store::<component::Act>(reader));
     diagnostics.extend(diagnose_store::<component::Item>(reader));
+    diagnostics.extend(diagnose_store::<component::FloorItem>(reader));
     diagnostics.extend(diagnose_store::<Meter>(reader));
     diagnostics.extend(diagnose_store::<Modifier>(reader));
     diagnostics.extend(diagnose_store::<component::Flag>(reader));
@@ -55,8 +60,15 @@ pub(crate) fn check(
         if (reader.get::<component::ControlType>(entity_id).get()).is_none() {
             report_missing_row(component::ControlType::STORE_ID, entity_id, "control type");
         }
-        if reader.get::<component::Position>(entity_id).get().is_none() {
-            report_missing_row(component::Position::STORE_ID, entity_id, "position");
+        if reader.get::<component::Area>(entity_id).get().is_none() {
+            report_missing_row(component::Area::STORE_ID, entity_id, "area");
+        }
+        if reader
+            .get::<component::Transform>(entity_id)
+            .get()
+            .is_none()
+        {
+            report_missing_row(component::Transform::STORE_ID, entity_id, "transform");
         }
     }
     for meter in find_added_meters(defs, world) {
@@ -66,19 +78,7 @@ pub(crate) fn check(
         let key_path = format!("meters.{}.{}", meter.entity_id, meter.id);
         diagnostics.push(Diagnostic::schema_error(FILE, &message, hint).at_key_path(key_path));
     }
-    for (entity_id, position) in reader.query::<&component::Position>().iter() {
-        if let Some(position) = position
-            .get()
-            .filter(|position| !position.exists(defs, reader))
-        {
-            let message = format!(
-                "{} is at '{position}', which does not exist",
-                render_entity(entity_id)
-            );
-            let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to an area");
-            diagnostics.push(diagnostic.at_key_path(format!("positions.{entity_id}")));
-        }
-    }
+    diagnostics.extend(diagnose_actor_tiles(defs, reader));
     for meter in find_stale_meters(defs, world) {
         let message = format!(
             "{} lists meter '{}', which the pack does not give it",
@@ -111,28 +111,7 @@ pub(crate) fn check(
             Diagnostic::schema_error(FILE, &message, "run spook migrate to drop the modifier");
         diagnostics.push(diagnostic.at_key_path(format!("modifiers.{entity_id}.{modifier_id}")));
     }
-    let items = reader.query::<&component::Item>();
-    for (entity_id, item_id, count) in items.iter().flat_map(|(_, items)| items.iter_with_id()) {
-        let entity_text = render_entity(entity_id);
-        let key_path = format!("items.{entity_id}.{item_id}");
-        if item_id.is_empty() {
-            let message = format!("{entity_text} lists an empty item id");
-            let hint = "give the item a non-empty id";
-            diagnostics.push(
-                Diagnostic::schema_error(FILE, &message, hint)
-                    .at_key_path(format!("items.{entity_id}")),
-            );
-        }
-        if *count == 0 {
-            let message = format!("{entity_text} lists item '{item_id}' with a count of 0");
-            let hint = "omit an item that is not there";
-            let diagnostic = Diagnostic::schema_error(FILE, &message, hint);
-            diagnostics.push(diagnostic.at_key_path(&key_path));
-        }
-        if !defs.items.contains_key(item_id) {
-            diagnostics.push(refuse_unknown_item(FILE, item_id, &key_path));
-        }
-    }
+    diagnostics.extend(diagnose_items(defs, reader));
     let equipment_query = reader.query::<&component::Equipment>();
     for (entity_id, slot_id, item_id) in
         (equipment_query.iter()).flat_map(|(_, equipment)| equipment.iter_with_id())
@@ -192,6 +171,105 @@ fn diagnose_entity_ids(
     diagnostics
 }
 
+/// Every actor in an area that does not exist, or on a tile no actor can stand on.
+fn diagnose_actor_tiles(defs: &PackDefs, reader: ecs::Reader<'_, Save>) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for (entity_id, area) in reader.query::<&component::Area>().iter() {
+        let Some(area_id) = area.get() else {
+            continue;
+        };
+        let actor_text = render_entity(entity_id);
+        let area_entity_id = entity::Id::Area(area_id.clone());
+        let area_def = defs
+            .areas
+            .get(area_id)
+            .filter(|_| reader.contains(&area_entity_id));
+        let Some(area_def) = area_def else {
+            let message = format!("{actor_text} is in '{area_id}', which does not exist");
+            let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to an area");
+            let key_path = format!("{}.{entity_id}", component::Area::STORE_ID);
+            diagnostics.push(diagnostic.at_key_path(key_path));
+            continue;
+        };
+        let Some(transform) = reader.get::<component::Transform>(entity_id).get() else {
+            continue;
+        };
+        let [x, y] = transform.position;
+        let problem = if area_def.grid.get(transform.position).is_none() {
+            "is outside the grid"
+        } else if !area_def.grid.is_walkable(transform.position) {
+            "blocks movement"
+        } else {
+            continue;
+        };
+        let message = format!("{actor_text} is on tile {x},{y} of '{area_id}', which {problem}");
+        let hint = "move the actor to a tile of its area that does not block movement";
+        let key_path = format!("{}.{entity_id}", component::Transform::STORE_ID);
+        diagnostics.push(Diagnostic::schema_error(FILE, &message, hint).at_key_path(key_path));
+    }
+    diagnostics
+}
+
+/// Every item an actor holds and every floor item with no id, a count of 0 or an id the pack does
+/// not define, and every floor item outside its area's grid.
+fn diagnose_items(defs: &PackDefs, reader: ecs::Reader<'_, Save>) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let mut check_item = |store_id: &str, entity_id: &entity::Id, item_id: &str, count: u32| {
+        let entity_text = render_entity(entity_id);
+        let entity_key_path = format!("{store_id}.{entity_id}");
+        let key_path = if store_id == component::FloorItem::STORE_ID {
+            entity_key_path.clone()
+        } else {
+            format!("{entity_key_path}.{item_id}")
+        };
+        if item_id.is_empty() {
+            let message = format!("{entity_text} lists an empty item id");
+            let hint = "give the item a non-empty id";
+            let diagnostic = Diagnostic::schema_error(FILE, &message, hint);
+            diagnostics.push(diagnostic.at_key_path(entity_key_path));
+        }
+        if count == 0 {
+            let message = format!("{entity_text} lists item '{item_id}' with a count of 0");
+            let hint = "omit an item that is not there";
+            let diagnostic = Diagnostic::schema_error(FILE, &message, hint);
+            diagnostics.push(diagnostic.at_key_path(&key_path));
+        }
+        if !defs.items.contains_key(item_id) {
+            diagnostics.push(refuse_unknown_item(FILE, item_id, &key_path));
+        }
+    };
+    let items = reader.query::<&component::Item>();
+    for (entity_id, item_id, count) in items.iter().flat_map(|(_, items)| items.iter_with_id()) {
+        check_item(component::Item::STORE_ID, entity_id, item_id, *count);
+    }
+    let floor_store_id = component::FloorItem::STORE_ID;
+    let floor_items = reader.query::<&component::FloorItem>();
+    for (entity_id, items) in floor_items.iter() {
+        for (_, item_id, count) in items.iter() {
+            check_item(floor_store_id, entity_id, item_id, count);
+        }
+    }
+    for (entity_id, items) in floor_items.iter() {
+        let entity::Id::Area(area_id) = entity_id else {
+            continue;
+        };
+        let Some(area) = defs.areas.get(area_id) else {
+            continue;
+        };
+        let outside_items = items
+            .iter()
+            .filter(|(position, ..)| area.grid.get(*position).is_none());
+        diagnostics.extend(outside_items.map(|([x, y], item_id, _)| {
+            let message =
+                format!("item '{item_id}' is on tile {x},{y}, outside the grid of '{area_id}'");
+            let key_path = format!("{floor_store_id}.{entity_id}");
+            let hint = "move the item to a tile of the area";
+            Diagnostic::schema_error(FILE, &message, hint).at_key_path(key_path)
+        }));
+    }
+    diagnostics
+}
+
 /// Every entity in `C`'s store that cannot have `C`: its kind is not one of `C::KINDS`, or it does
 /// not exist.
 fn diagnose_store<C: ecs::Component<State = Save>>(
@@ -227,70 +305,4 @@ fn render_entity(entity_id: &entity::Id) -> String {
         entity::Id::World => "the world".to_string(),
         _ => entity_id.to_string(),
     }
-}
-
-/// One meter an entity lists that the pack no longer gives it.
-pub(crate) struct StaleMeter {
-    pub(crate) id: String,
-    pub(crate) entity_id: entity::Id,
-}
-
-/// One meter the pack gives an entity that the save has no row for, and the base it starts at.
-pub(crate) struct AddedMeter {
-    pub(crate) id: String,
-    pub(crate) entity_id: entity::Id,
-    pub(crate) base: i64,
-}
-
-/// Meters an entity lists that the pack no longer gives it.
-pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<StaleMeter> {
-    list_saved_meters(world)
-        .filter(|(entity_id, id, _)| defs.get_meter_def(entity_id, id).is_none())
-        .map(|(entity_id, id, _)| StaleMeter {
-            id: id.to_string(),
-            entity_id: entity_id.clone(),
-        })
-        .collect()
-}
-
-/// Each modifier that the pack no longer defines, or now defines on another meter: the entity,
-/// the modifier id and the modifier as the save holds it.
-pub(crate) fn find_stale_modifiers<'w>(
-    defs: &PackDefs,
-    world: &'w ecs::World<Save>,
-) -> Vec<(&'w entity::Id, &'w str, &'w Modifier)> {
-    let modifiers = world.reader().query::<&Modifier>();
-    (modifiers.iter())
-        .flat_map(|(_, modifiers)| modifiers.iter_with_id())
-        .filter(|(_, id, modifier)| !modifier::is_defined(&defs.modifiers, id, modifier))
-        .collect()
-}
-
-/// Each meter an entity carries and the save has no row for, at its def's `base`. An
-/// entity the pack no longer defines is left out.
-pub(crate) fn find_added_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMeter> {
-    let mut added_meters = Vec::new();
-    for entity_id in defs
-        .list_entity_def_ids()
-        .intersection(world.reader().entity_ids())
-    {
-        let meters = world.reader().get::<Meter>(entity_id);
-        let carried = defs.list_carried_meters(entity_id);
-        added_meters.extend(carried.filter(|(id, _)| !meters.contains(id)).map(
-            |(meter_id, def)| AddedMeter {
-                id: meter_id.clone(),
-                entity_id: entity_id.clone(),
-                base: def.base,
-            },
-        ));
-    }
-    added_meters
-}
-
-/// Every meter the save lists, with the entity that holds it.
-fn list_saved_meters(
-    world: &ecs::World<Save>,
-) -> impl Iterator<Item = (&entity::Id, &str, &Meter)> {
-    let meters = world.reader().query::<&Meter>();
-    (meters.iter()).flat_map(|(_, meters)| meters.iter_with_id())
 }

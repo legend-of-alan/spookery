@@ -2,6 +2,38 @@ schema: area
 id: gate_yard
 name: Gate Yard
 mesh: placeholder.glb
+grid:
+  size: [6, 5]
+  tiles:
+    - rect: [[1, 1], [1, 1]]
+      collision_layers: [movement]
+    - rect: [[2, 2], [2, 2]]
+      collision_layers: [movement]
+    - rect: [[3, 1], [3, 1]]
+      elevation: 2
+exits:
+  - tile: [2, 0]
+    to_area: mill_lane
+    to_tile: [2, 0]
+    if:
+      - flag:
+          of: world
+          id: passage
+          is: true
+      - flag:
+          of: world
+          id: chocked
+          is: true
+    locked_text: The lane is shut.
+  - tile: [2, 0]
+    to_area: loft
+    to_tile: [2, 0]
+  - tile: [2, 0]
+    to_area: wheel_shed
+    to_tile: [2, 0]
+  - tile: [2, 0]
+    to_area: docks_street
+    to_tile: [2, 0]
 description: |
   Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.
 rules:

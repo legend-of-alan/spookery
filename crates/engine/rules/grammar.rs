@@ -19,7 +19,7 @@ impl pack_defs::grammar::Actor {
     }
 
     /// The actor this word names for `context`'s intent: the one acting, the verb's target, or
-    /// an actor by id. A target that is an area, a path or an item names no actor, so it is
+    /// an actor by id. A target that is an area, an exit, a tile or an item names no actor, so it is
     /// `UNKNOWN_ID`.
     pub(crate) fn resolve_actor_id<'a>(
         &'a self,
@@ -30,7 +30,9 @@ impl pack_defs::grammar::Actor {
             Self::Target => match &context.intent.target {
                 Target::Actor(id) => Ok(id),
                 Target::Empty => Err(Reason::Schema),
-                Target::Area(_) | Target::Path(_) | Target::Item(_) => Err(Reason::UnknownId),
+                Target::Area(_) | Target::Exit(_) | Target::Tile(_) | Target::Item(_) => {
+                    Err(Reason::UnknownId)
+                }
             },
             Self::Id(id) => Ok(id),
         }
@@ -38,7 +40,7 @@ impl pack_defs::grammar::Actor {
 }
 
 impl pack_defs::grammar::Object {
-    /// Reads an entity word: `self`, `target`, `here`, `world`, `area:<id>`, `path:<id>`,
+    /// Reads an entity word: `self`, `target`, `here`, `world`, `area:<id>`,
     /// `story:<id>` or a cast id. It refuses `subject`, an empty word and the selector
     /// words retired packs wrote as entities; the error is the refusal a pack author reads.
     pub(crate) fn parse(word: &str) -> Result<Self, String> {
@@ -53,12 +55,6 @@ impl pack_defs::grammar::Object {
                 return Err("story: needs an id".to_string());
             }
             return Ok(Self::Story(story_id.into()));
-        }
-        if let Some(path_id) = word.strip_prefix("path:") {
-            if path_id.is_empty() {
-                return Err("path: needs an id".to_string());
-            }
-            return Ok(Self::Path(path_id.into()));
         }
         match word {
             "self" => Ok(Self::Actor(pack_defs::grammar::Actor::Self_)),
@@ -77,23 +73,14 @@ impl pack_defs::grammar::Object {
     }
 
     /// The entity whose meter, flag or item this word names for `context`'s intent: `here` and
-    /// `area:` are an area, `path:` is a path, `story:` is a story, `world` is the world,
-    /// `target` on a verb whose target is a path is that path, and anyone else is an actor.
+    /// `area:` are an area, `story:` is a story, `world` is the world, and anyone else is an
+    /// actor.
     pub(crate) fn resolve_entity_id(&self, context: &Context) -> Result<entity::Id, Reason> {
         match self {
             Self::World => Ok(entity::Id::World),
             Self::Story(id) => Ok(entity::Id::Story(id.clone())),
-            Self::Path(id) => Ok(entity::Id::Path(id.clone())),
             Self::Area(id) => Ok(entity::Id::Area(id.clone())),
-            Self::Here => Ok(entity::Id::Area(context.resolve_actor_area_id()?.into())),
-            Self::Actor(pack_defs::grammar::Actor::Target) => match &context.intent.target {
-                Target::Path(id) => Ok(entity::Id::Path(id.clone())),
-                _ => Ok(entity::Id::Actor(
-                    pack_defs::grammar::Actor::Target
-                        .resolve_actor_id(context)?
-                        .clone(),
-                )),
-            },
+            Self::Here => Ok(entity::Id::Area(context.resolve_actor_area_id()?.clone())),
             Self::Actor(actor) => Ok(entity::Id::Actor(actor.resolve_actor_id(context)?.clone())),
         }
     }

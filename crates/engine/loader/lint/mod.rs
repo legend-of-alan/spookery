@@ -1,8 +1,9 @@
-//! Lints on a pack: cross-file lints on rules, paths, meters, items, triggers, start fields
-//! and assets, and the per-rule lints that compile runs (`rule`).
+//! Lints on a pack: cross-file lints on rules, exits, tiles, meters, items, triggers, start
+//! fields and assets, and the per-rule lints that compile runs (`rule`).
 
 pub(super) mod assets;
 pub(super) mod entity_defs;
+pub(super) mod grid;
 pub(crate) mod mentions;
 pub(super) mod rule;
 pub(super) mod start_fields;
@@ -16,62 +17,38 @@ use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::entity::AreaId;
-use crate::game::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::game::pack_defs::rule::{ChangeWatch, EffectTemplate, MoveTemplate, Rules, Scope};
 use crate::game::pack_defs::PackDefs;
-use crate::loader::map;
 use crate::rules::cond;
-use crate::rules::travel::exit;
 
-/// Paths whose ends are not areas, and items a path names but the pack does not.
-pub(super) fn find_unknown_ids_on_paths(
-    path_defs: &[pack_defs::path::Def],
+/// Items a rule or an exit names but the pack does not define.
+pub(super) fn find_unknown_items(
+    rules: &Rules,
     areas: &BTreeMap<AreaId, pack_defs::area::Def>,
     items: &BTreeMap<String, pack_defs::item::Def>,
 ) -> Vec<Diagnostic> {
+    let rules = (rules.iter()).map(|rule| {
+        let key_path = format!("rules[{}]", rule.index);
+        (rule.file.as_str(), key_path, rule.collect_mentions())
+    });
+    let exits =
+        list_exits(areas).map(|(file, key_path, exit)| (file, key_path, exit.collect_mentions()));
     let mut diagnostics = Vec::new();
-    for (index, path_def) in path_defs.iter().enumerate() {
-        let arrow = if path_def.bidirectional { "<->" } else { "->" };
-        let path_text = format!(
-            "{} {arrow} {}",
-            path_def.end_area_ids[0], path_def.end_area_ids[1]
-        );
-        let mut refuse = |field: &str, message: String, hint: &str| {
-            let key_path = format!("paths[{index}]{field}");
-            diagnostics
-                .push(Diagnostic::schema_error(map::FILE, &message, hint).at_key_path(key_path));
-        };
-        for end_area_id in (path_def.end_area_ids.iter()).filter(|id| !areas.contains_key(*id)) {
-            let message = format!("path '{path_text}' names '{end_area_id}', which is not an area");
-            refuse(".path", message, "name an area from world/areas");
-        }
-        for id in path_def.collect_mentions().item_ids {
-            if !items.contains_key(id) {
-                let message = format!("path '{path_text}' names unknown item '{id}'");
-                refuse("", message, &format!("add world/items/{id}.yaml"));
-            }
-        }
+    for (file, key_path, mentions) in rules.chain(exits) {
+        let unknown_ids = (mentions.item_ids.into_iter()).filter(|id| !items.contains_key(*id));
+        diagnostics.extend(unknown_ids.map(|id| refuse_unknown_item(file, id, &key_path)));
     }
     diagnostics
 }
 
-pub(super) fn find_unknown_rule_items(
-    rules: &Rules,
-    items: &BTreeMap<String, pack_defs::item::Def>,
-) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
-    for rule in rules.iter() {
-        for id in rule.collect_mentions().item_ids {
-            if items.contains_key(id) {
-                continue;
-            }
-            diagnostics.push(refuse_unknown_item(
-                &rule.file,
-                id,
-                &format!("rules[{}]", rule.index),
-            ));
-        }
-    }
-    diagnostics
+/// Each area's exits, with the file and key path that hold them.
+fn list_exits(
+    areas: &BTreeMap<AreaId, pack_defs::area::Def>,
+) -> impl Iterator<Item = (&str, String, &pack_defs::exit::Def)> {
+    areas.values().flat_map(|area| {
+        (area.exits.iter().enumerate())
+            .map(|(index, exit)| (area.file.as_str(), format!("exits[{index}]"), exit))
+    })
 }
 
 /// Modifier effects naming a modifier `rules/modifiers.yaml` does not define.
@@ -124,8 +101,8 @@ pub(crate) fn run(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagn
     diagnostics
 }
 
-/// Each rule's and each path's conds, with the file and key path that hold them.
-fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, String, &[Cond])> {
+/// Each rule's and each exit's conds, with the file and key path that hold them.
+fn list_rule_and_exit_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, String, &[Cond])> {
     let rules = (defs.rules.iter()).map(|rule| {
         (
             rule.file.as_str(),
@@ -133,15 +110,14 @@ fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, Stri
             &rule.if_[..],
         )
     });
-    let paths = (defs.paths.iter().enumerate())
-        .map(|(index, path_def)| (map::FILE, format!("paths[{index}].if"), &path_def.if_[..]));
-    rules.chain(paths)
+    let exits = list_exits(&defs.areas)
+        .map(|(file, key_path, exit)| (file, format!("{key_path}.if"), &exit.if_[..]));
+    rules.chain(exits)
 }
 
-/// Flag conds, on a rule or a path, a change rule's flag watch and a path's `revealed_by`, that
+/// Flag conds, on a rule or an exit, a change rule's flag watch and an exit's `revealed_by`, that
 /// name an id no rule sets, no `flags:` list starts with and `saved_flag_ids` does not list, so its
-/// value never moves: most likely a misspelt id. `open` gets no warning here: the round sets it on
-/// paths, not through rules, and `find_missing_components` checks it in a cond.
+/// value never moves: most likely a misspelt id.
 fn find_unset_flags(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let start_flag_ids: BTreeSet<&str> = defs
@@ -156,13 +132,13 @@ fn find_unset_flags(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Dia
     let hint = "set the flag in a rule or a flags list, or name a flag that is set";
     let build_unset_message =
         |id: &str| format!("names flag '{id}', which no rule or flags list sets and no save holds");
-    for (file, key_path, conds) in list_rule_and_path_conds(defs) {
+    for (file, key_path, conds) in list_rule_and_exit_conds(defs) {
         for cond in conds {
             cond.visit(|cond| {
                 let Cond::Flag { id, .. } = cond else {
                     return;
                 };
-                if id == exit::OPEN_FLAG_ID || is_ever_set(id.as_str()) {
+                if is_ever_set(id.as_str()) {
                     return;
                 }
                 diagnostics.push(
@@ -176,7 +152,7 @@ fn find_unset_flags(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Dia
         let pack_defs::rule::Kind::Change(ChangeWatch::Flag { id, .. }) = &rule.kind else {
             continue;
         };
-        if id != exit::OPEN_FLAG_ID && !is_ever_set(id) {
+        if !is_ever_set(id) {
             let key_path = format!("rules[{}].when", rule.index);
             diagnostics.push(
                 Diagnostic::warning(&rule.file, &build_unset_message(id), hint)
@@ -184,18 +160,12 @@ fn find_unset_flags(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Dia
             );
         }
     }
-    for (index, path_def) in defs.paths.iter().enumerate() {
-        let Some(id) = path_def
-            .revealed_by_flag_id
-            .as_deref()
-            .filter(|id| !is_ever_set(id))
-        else {
-            continue;
-        };
-        let key_path = format!("paths[{index}].revealed_by");
-        diagnostics.push(
-            Diagnostic::warning(map::FILE, &build_unset_message(id), hint).at_key_path(key_path),
-        );
+    for (file, key_path, exit) in list_exits(&defs.areas) {
+        let flag_id = exit.revealed_by_flag_id.as_deref();
+        diagnostics.extend(flag_id.filter(|id| !is_ever_set(id)).map(|id| {
+            Diagnostic::warning(file, &build_unset_message(id), hint)
+                .at_key_path(format!("{key_path}.revealed_by"))
+        }));
     }
     diagnostics
 }
@@ -220,11 +190,11 @@ fn find_long_gm_brief(defs: &PackDefs) -> Option<Diagnostic> {
     })
 }
 
-/// `cycle` conds, on a rule or a path, that name no cycle in `world/world.yaml` or have a bound
+/// `cycle` conds, on a rule or an exit, that name no cycle in `world/world.yaml` or have a bound
 /// at or past the cycle's length.
 fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for (file, key_path, conds) in list_rule_and_path_conds(defs) {
+    for (file, key_path, conds) in list_rule_and_exit_conds(defs) {
         let mut cycles = Vec::new();
         for cond in conds {
             cond.visit(|cond| {
@@ -263,7 +233,8 @@ fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
     diagnostics
 }
 
-/// Areas no walk reaches from where a PC starts, including through hidden and locked exits.
+/// Areas no chain of exits reaches from where a PC starts, including through hidden and locked
+/// exits.
 fn find_unreachable_areas(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut seen_area_ids = BTreeSet::new();
     let pcs = (defs.cast.values()).filter(|def| def.control_type == ControlType::Pc);
@@ -272,8 +243,12 @@ fn find_unreachable_areas(defs: &PackDefs) -> Vec<Diagnostic> {
         if !seen_area_ids.insert(area_id) {
             continue;
         }
-        let exits = defs.paths.list_exits(area_id.as_str());
-        area_id_queue.extend(exits.map(|exit| exit.to_area_id()));
+        let exits = defs
+            .areas
+            .get(area_id)
+            .into_iter()
+            .flat_map(|area| &area.exits);
+        area_id_queue.extend(exits.map(|exit| &exit.to_area_id));
     }
     let mut diagnostics = Vec::new();
     for id in defs.areas.keys() {
@@ -283,8 +258,8 @@ fn find_unreachable_areas(defs: &PackDefs) -> Vec<Diagnostic> {
         diagnostics.push(
             Diagnostic::warning(
                 "world/areas",
-                &format!("area '{id}' has no path from any PC's area"),
-                "add a path in world/map.yaml that reaches it",
+                &format!("area '{id}' has no way in from any PC's area"),
+                "add an exit to it in an area a PC can reach",
             )
             .at_key_path(id.clone()),
         );
@@ -298,10 +273,9 @@ fn find_teleport_verbs(defs: &PackDefs) -> Vec<Diagnostic> {
         .iter()
         .filter(|rule| {
             rule.scope == Scope::Verb
-                && rule
-                    .collect_templates()
-                    .into_iter()
-                    .any(|effect| matches!(effect, EffectTemplate::Move { teleport: true, .. }))
+                && rule.collect_templates().into_iter().any(|effect| {
+                    matches!(effect, EffectTemplate::Move(MoveTemplate::Teleport { .. }))
+                })
         })
         .map(|rule| {
             Diagnostic::warning(

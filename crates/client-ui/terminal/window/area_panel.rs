@@ -19,7 +19,7 @@ pub(super) fn draw(
     is_tab_box_hidden: bool,
     palette: Palette,
 ) {
-    let title = view.map_or("Here", |view| view.position.name.as_str());
+    let title = view.map_or("Here", |view| view.area.name.as_str());
     let mut border = palette.build_titled_border(title, false);
     if is_tab_box_hidden {
         border = border.title_bottom(palette.span("F2 F3 F4 tabs", TANGERINE));
@@ -33,30 +33,28 @@ pub(super) fn draw(
         here_lines.push(Line::styled(view.busy.clone(), palette.style(ASH)));
     }
     let mut here_spans = vec![palette.span("Here: ", PARCHMENT)];
-    for (index, (id, name)) in text::list_actor_ids_and_names(view).enumerate() {
+    for (index, actor) in view.actors.iter().enumerate() {
         if index > 0 {
             here_spans.push(palette.span(", ", PARCHMENT));
         }
-        here_spans.push(if *id == view.viewer_id {
-            palette.span("You", AMBER)
-        } else {
-            palette.span(name.clone(), TANGERINE)
-        });
+        let is_viewer = actor.id == view.viewer_id;
+        let color = if is_viewer { AMBER } else { TANGERINE };
+        here_spans.push(palette.span(text::render_area_actor(&view.viewer_id, actor), color));
     }
     here_lines.push(Line::from(here_spans));
     let mut exit_lines = vec![Line::from(palette.span("Exits", ASH))];
-    for exit in &view.position.exits {
+    for exit in &view.area.exits {
         let color = if exit.locked { ROSE } else { ORANGE };
         exit_lines.push(Line::styled(text::render_exit(exit), palette.style(color)));
     }
-    if view.position.exits.is_empty() {
+    if view.area.exits.is_empty() {
         exit_lines.push(Line::styled("none", palette.style(ASH)));
     }
     let mut sections = vec![here_lines, exit_lines];
     if !view.nearby.is_empty() {
         let heading = Line::from(palette.span("Nearby", ASH));
         let nearby_lines = (view.nearby.iter())
-            .map(|nearby_area| render_nearby_area(nearby_area, &view.position.area_id, palette));
+            .map(|nearby_area| render_nearby_area(nearby_area, &view.area.area_id, palette));
         sections.push(std::iter::once(heading).chain(nearby_lines).collect());
     }
     if !view.items.is_empty() {

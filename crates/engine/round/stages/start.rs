@@ -6,12 +6,10 @@ use crate::game::pack_defs::rule::Rule;
 use crate::intent::{Intent, Source};
 use crate::rules::context::Context;
 use crate::rules::cost;
-use crate::rules::effect::{self, Effect};
+use crate::rules::effect;
 use crate::rules::expansion::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
-use crate::rules::travel;
-use crate::rules::travel::exit::Exit;
 use crate::storage::journal::line::Step;
 use crate::Reason;
 
@@ -57,31 +55,28 @@ pub(crate) fn run(
     }
 }
 
-/// Start an action at `at_ticks`: pay the start cost and the exit's, and count the act when the
-/// rule asks. An action that takes no time ends now. One that takes time is left pending
-/// until its ticks pass, and a walk puts the actor on the exit, in neither area.
+/// Start an action at `at_ticks`: pay the start cost, and count the act when the rule asks. An
+/// action that takes no time ends now. One that takes time is left pending until its ticks pass.
 fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
     let context = Context::new(round.defs, &round.world, round.presence, intent);
-    let exit = travel::find_exit(&context, rule).ok().flatten();
-    let ticks = match travel::read_span_ticks(&context, rule) {
+    let start_cost = rule.start_cost.as_ref();
+    let ticks = match start_cost.map_or(Ok(0), |cost| cost::read_ticks(&context, cost)) {
         Ok(ticks) => ticks,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));
             return Landing::Refused;
         }
     };
-    let mut costs = rule
-        .start_cost
-        .iter()
-        .chain(exit.map(|exit| &exit.path_def.cost));
-    let mut started = costs
-        .try_for_each(|cost| cost::pay(round.defs, &mut round.world, round.presence, intent, cost));
+    let mut started = match start_cost {
+        Some(cost) => cost::pay(round.defs, &mut round.world, round.presence, intent, cost),
+        None => Ok(()),
+    };
     if rule.start_counts_as_act {
         started = started.and_then(|()| count_act(round, intent));
     }
     if ticks > 0 {
         let until_ticks = at_ticks + ticks;
-        started = started.and_then(|()| pend(round, intent, rule, exit, until_ticks));
+        started = started.and_then(|()| pend(round, intent, rule, until_ticks));
     }
     if let Err(reason) = started {
         refuse(round, intent, gate::Refusal::new(intent, reason));
@@ -112,35 +107,22 @@ fn cancel(round: &mut round::Round<'_>, intent: &Intent) -> Landing {
     }
 }
 
-/// Leave `rule` pending until `until_ticks`. A walk first puts the actor on its path.
+/// Leave `rule` pending until `until_ticks`.
 fn pend(
     round: &mut round::Round<'_>,
     intent: &Intent,
     rule: &Rule,
-    exit: Option<Exit<'_>>,
     until_ticks: u64,
 ) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
     let entity_id = entity::Id::Actor(actor_id.clone());
-    if let Some(exit) = exit {
-        let from = (round.world.reader().get::<component::Position>(&entity_id)).get();
-        let kind = effect::Kind::Move {
-            actor_id: actor_id.clone(),
-            from: from.ok_or(Reason::UnknownId)?.clone(),
-            to: exit.build_walker_position(),
-            arrived_at: None,
-        };
-        let mut effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);
-        effect.rule_id = Some(rule.id.clone());
-        effect
-            .clone()
-            .apply(round.defs, &mut round.world, round.presence, intent)?;
-        round.ledger.effects.push(effect);
-    }
+    let area = round.world.reader().get::<component::Area>(&entity_id);
+    let area_id = area.get().ok_or(Reason::UnknownId)?.clone();
     let pending_action = PendingAction {
         verb_id: intent.verb_id.clone(),
         source: intent.source,
         target: intent.target.clone(),
+        area_id,
         rule_id: rule.id.clone(),
     };
     (round.world.get_mut::<component::Act>(&entity_id)).set_busy(until_ticks, Some(pending_action))
@@ -148,7 +130,7 @@ fn pend(
 
 /// End an action at `at_ticks`: pay the end cost, count the act when the rule asks, keep
 /// the actor busy through the rule's cooldown, then land every effect the rule expands to, a
-/// walk's arrival stamped `at_ticks`. A refusal is journaled and the round goes on.
+/// move's arrival stamped `at_ticks`. A refusal is journaled and the round goes on.
 pub(crate) fn end(
     round: &mut round::Round<'_>,
     intent: &Intent,

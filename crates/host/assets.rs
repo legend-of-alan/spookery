@@ -11,7 +11,7 @@ use serde::Serialize;
 use spookery_engine::loader::assets::{self, Assets};
 use spookery_engine::{compute_blake2s_hex, Session};
 
-use crate::protocol::{AssetBundle, ASSET_BUNDLE_CAP_BYTES};
+use crate::protocol::{AssetBundle, GridView, ASSET_BUNDLE_CAP_BYTES};
 use crate::ws::is_loopback;
 use crate::Error;
 
@@ -31,7 +31,12 @@ pub(super) fn build_bundle(session: &Session) -> Result<Bundle, Error> {
         .map(|file| Ok((file.to_string(), fs::read(root.join(file))?)))
         .collect::<Result<BTreeMap<_, _>, _>>()
         .map_err(Error::Io)?;
-    let content = encode(&pack_assets, &files);
+    let content = encode(
+        &pack_assets,
+        list_grids(session),
+        defs.world.max_climb,
+        &files,
+    );
     if content.len() as u64 > ASSET_BUNDLE_CAP_BYTES {
         let message = format!(
             "The asset bundle is {} bytes, over the {ASSET_BUNDLE_CAP_BYTES} a client downloads.",
@@ -50,11 +55,21 @@ pub(super) fn build_bundle(session: &Session) -> Result<Bundle, Error> {
     })
 }
 
-/// The start of a bundle, which says what the files after it are for.
+fn list_grids(session: &Session) -> BTreeMap<&str, &GridView> {
+    (session.defs().areas.iter())
+        .map(|(area_id, area)| (area_id.as_str(), area.grid.view()))
+        .collect()
+}
+
+/// The start of a bundle: each area's grid, how high an actor may step, and what the files after
+/// it are for.
 #[derive(Serialize)]
 struct Index<'m> {
     #[serde(flatten)]
     pack_assets: &'m Assets,
+    /// Each area's grid as its file paints it, by area id.
+    grids: BTreeMap<&'m str, &'m GridView>,
+    max_climb: u16,
     files: Vec<FileEntry<'m>>,
 }
 
@@ -66,13 +81,20 @@ struct FileEntry<'m> {
 
 /// A bundle: the length of its index as a big-endian u64, the index as JSON, then the bytes of each
 /// of `files`, by path, in the order the index lists them.
-fn encode(pack_assets: &Assets, files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+fn encode(
+    pack_assets: &Assets,
+    grids: BTreeMap<&str, &GridView>,
+    max_climb: u16,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Vec<u8> {
     let entries = (files.iter()).map(|(file, bytes)| FileEntry {
         file,
         bytes: bytes.len(),
     });
     let index = Index {
         pack_assets,
+        grids,
+        max_climb,
         files: entries.collect(),
     };
     let index_json = serde_json::to_vec(&index).expect("an index always serializes");
@@ -134,7 +156,7 @@ mod tests {
         ) {
             let hash = |files: Vec<(String, Vec<u8>)>| {
                 let files = files.into_iter().collect();
-                compute_blake2s_hex(&encode(&Assets::default(), &files))
+                compute_blake2s_hex(&encode(&Assets::default(), BTreeMap::new(), 1, &files))
             };
             let before = hash(files.clone());
             prop_assert_eq!(&hash(shuffled), &before);

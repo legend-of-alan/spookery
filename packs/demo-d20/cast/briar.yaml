@@ -2,6 +2,8 @@ schema: cast
 id: briar
 control_type: npc
 area: yard
+position: [5, 1]
+rotation: w
 flags:
   - warden
 meter_bases:

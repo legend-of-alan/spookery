@@ -311,7 +311,7 @@ fn rowans_perceive_holds_the_exits(world: &mut World, exits: String) {
     assert_eq!(render_exits(&result["exits"]), exits, "{result}");
 }
 
-/// Each exit as `path to area`, with ` locked` after a locked one, joined by `, `.
+/// Each exit as `id to area`, with ` locked` after a locked one, joined by `, `.
 fn render_exits(exits: &Value) -> String {
     let render_exit = |exit: &Value| {
         let locked = if exit["locked"] == true {
@@ -319,8 +319,8 @@ fn render_exits(exits: &Value) -> String {
         } else {
             ""
         };
-        let (path, area) = (&exit["path"], &exit["area"]);
-        format!("{path} to {area}{locked}").replace('"', "")
+        let (id, area) = (&exit["id"], &exit["area"]);
+        format!("{id} to {area}{locked}").replace('"', "")
     };
     let exits: Vec<String> = (exits.as_array().into_iter().flatten())
         .map(render_exit)
@@ -401,11 +401,24 @@ fn miras_perceive_holds_no_gm_notes(world: &mut World) {
     assert!(result.get("gm_notes").is_none(), "{result}");
 }
 
-/// `actor_ids` lists every actor in the shop, joined by `, `.
+/// `actors_text` lists every actor in the shop as `id position rotation`, joined by `, `.
 #[then(expr = "the perceive of the shop holds the actors {string} with the cast's prose")]
-fn the_shop_perceive_holds_the_actors(world: &mut World, actor_ids: String) {
+fn the_shop_perceive_holds_the_actors(world: &mut World, actors_text: String) {
     let result = read_shop_result(world);
-    assert_eq!(host::join_ids(&result["actors"]), actor_ids, "{result}");
+    let actors = result["actors"].as_array().unwrap();
+    let texts = actors.iter().map(|actor| {
+        let [id, position, rotation] = ["id", "position", "rotation"].map(|key| &actor[key]);
+        format!(
+            "{} {position} {}",
+            id.as_str().unwrap(),
+            rotation.as_str().unwrap()
+        )
+    });
+    assert_eq!(
+        texts.collect::<Vec<_>>().join(", "),
+        actors_text,
+        "{result}"
+    );
     assert_shop_prose(&result);
 }
 

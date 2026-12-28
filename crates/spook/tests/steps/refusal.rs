@@ -69,33 +69,12 @@ fn push_and_shove_cost_vigor(world: &mut World) {
     world.pack = Some(pack);
 }
 
-/// The loft is a door the tonic opens, and it stands open. Dropping an item in the yard bars
-/// it again.
-#[given(expr = "a docks session where dropping the tonic locks the loft")]
-fn dropping_the_tonic_locks_the_loft(world: &mut World) {
+#[given(expr = "a docks session where the loft opens only to whoever holds the tonic")]
+fn the_loft_opens_to_the_tonic(world: &mut World) {
     let pack = support::copy_pack("docks", "locked-loft");
-    let door = "    if:\n      - has_item: { subject: self, id: tonic }\n    locked_text: The loft door is locked.\n";
-    support::split_path(&pack, ["gate_yard", "loft"], [door, ""]);
-    let path = pack.join("world/areas/gate_yard.yaml");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read yard: {err}"));
-    let drop = "rules:
-  - id: drop
-    when: { verb: drop, target: item }
-    do:
-      - item: { of: self, id: target, add: -1 }
-      - item: { of: here, id: target, add: 1 }
-      - flag: { of: \"path:gate_yard.loft\", id: open, value: false }
-";
-    let next = text.replacen("rules:\n", drop, 1);
-    assert_ne!(text, next, "the loft exit was not locked");
-    fs::write(&path, next).unwrap_or_else(|err| panic!("write yard: {err}"));
-    edit_save(&pack, |now| {
-        (now.get_mut::<spookery_engine::component::Flag>(&spookery_engine::entity::Id::Path(
-            "gate_yard.loft".into(),
-        )))
-        .set("open", true)
-        .unwrap();
-    });
+    let lock = "    if:\n      - has_item: { subject: self, id: tonic }\n    locked_text: The loft door is locked.\n";
+    support::add_exit_fields(&pack, "gate_yard", "loft", lock);
+    edit_save(&pack, |_| {});
     world.pack = Some(pack);
 }
 

@@ -5,17 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, AreaId};
-use crate::game::pack_defs::grammar::Object;
-use crate::game::pack_defs::rule::TargetKind;
 use crate::game::pack_defs::start;
 use crate::loader::lint::entity_defs::EntityDefs;
 use crate::loader::lint::refuse_unknown_item;
 use crate::loader::rule_list::compiler;
-use crate::loader::{map, world};
+use crate::loader::world;
 use crate::rules::meter;
 
 /// The refusals of every start field in `entity_defs` and `world_def`, with `items` the pack's
-/// items. `files_by_entity_id` holds each actor's, area's and story's file, and
+/// items. `files_by_entity_id` holds each actor's and story's file, and
 /// `note_indexes_by_id` each note's index in `world/world.yaml`.
 pub(in crate::loader) fn run(
     entity_defs: &EntityDefs,
@@ -28,33 +26,40 @@ pub(in crate::loader) fn run(
     let EntityDefs {
         cast,
         areas,
-        paths,
         stories,
         ..
     } = entity_defs;
-    let all_start_values = start::list_values(cast, areas, paths, stories, world_def);
-    for start_values in all_start_values {
-        let (file, key_prefix) = match &start_values.entity_id {
-            entity::Id::World => (world::FILE, String::new()),
-            entity::Id::Path(id) => {
-                let index = paths.def_index_by_path_id[id];
-                (map::FILE, format!("paths[{index}]."))
-            }
-            entity_id => (files_by_entity_id[entity_id].as_str(), String::new()),
-        };
-        let pack_entry = PackEntry { file, key_prefix };
-        diagnostics.extend(find_unknown_area(
-            entity_defs,
-            start_values.area_id,
-            &pack_entry,
-        ));
-        diagnostics.extend(find_bad_items(items, &start_values, &pack_entry));
-        diagnostics.extend(find_bad_flags(entity_defs, &start_values, &pack_entry));
+    let build_pack_entry = |entity_id: &entity::Id| PackEntry {
+        file: match entity_id {
+            entity::Id::Area(area_id) => &areas[area_id].file,
+            _ => files_by_entity_id
+                .get(entity_id)
+                .map_or(world::FILE, String::as_str),
+        },
+        key_prefix: String::new(),
+    };
+    for start_values in start::list_values(cast, areas, stories, world_def) {
+        let pack_entry = build_pack_entry(&start_values.entity_id);
+        diagnostics.extend(find_bad_flags(start_values.flag_ids, &pack_entry));
         diagnostics.extend(find_bad_meter_bases(
             entity_defs,
             &start_values,
             &pack_entry,
         ));
+    }
+    for (id, actor) in *cast {
+        let pack_entry = build_pack_entry(&entity::Id::Actor(id.clone()));
+        diagnostics.extend(find_unknown_area(entity_defs, &actor.area_id, &pack_entry));
+        for (item_id, count) in &actor.item_counts {
+            let key = format!("items.{item_id}");
+            diagnostics.extend(find_bad_item(items, &key, item_id, *count, &pack_entry));
+        }
+    }
+    for (id, area) in *areas {
+        let pack_entry = build_pack_entry(&entity::Id::Area(id.clone()));
+        for ((_, item_id), count) in &area.floor_item_counts {
+            diagnostics.extend(find_bad_item(items, "items", item_id, *count, &pack_entry));
+        }
     }
     for (id, note) in &world_def.notes {
         let pack_entry = PackEntry {
@@ -62,8 +67,9 @@ pub(in crate::loader) fn run(
             key_prefix: format!("notes[{}].", note_indexes_by_id[id]),
         };
         diagnostics.extend(find_unknown_to_ids(entity_defs, note, &pack_entry));
-        let area_id = note.area_id.as_ref();
-        diagnostics.extend(find_unknown_area(entity_defs, area_id, &pack_entry));
+        let unknown_area = (note.area_id.as_ref())
+            .and_then(|area_id| find_unknown_area(entity_defs, area_id, &pack_entry));
+        diagnostics.extend(unknown_area);
     }
     diagnostics
 }
@@ -71,7 +77,7 @@ pub(in crate::loader) fn run(
 /// The entry of a pack file that holds the start fields under check.
 struct PackEntry<'d> {
     file: &'d str,
-    /// What a key path to one of its fields starts with, such as `paths[0].`.
+    /// What a key path to one of its fields starts with, such as `notes[0].`.
     key_prefix: String,
 }
 
@@ -88,58 +94,46 @@ impl PackEntry<'_> {
 /// An `area` that is not an area.
 fn find_unknown_area(
     entity_defs: &EntityDefs,
-    area_id: Option<&AreaId>,
+    area_id: &AreaId,
     pack_entry: &PackEntry,
 ) -> Option<Diagnostic> {
-    let area_id = area_id.filter(|id| !entity_defs.areas.contains_key(*id))?;
+    let is_unknown = !entity_defs.areas.contains_key(area_id);
     let message = format!("area names '{area_id}', which is not an area");
-    Some(pack_entry.refuse("area", message, "name an area from world/areas"))
+    is_unknown.then(|| pack_entry.refuse("area", message, "name an area from world/areas"))
 }
 
-/// Items that do not exist or have count 0.
-fn find_bad_items(
+/// What is wrong with starting with `count` of `item_id`: a count of 0, or no such item.
+fn find_bad_item(
     items: &BTreeMap<String, pack_defs::item::Def>,
-    start_values: &start::Values,
+    key: &str,
+    item_id: &str,
+    count: u32,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for (item_id, count) in start_values.item_counts.into_iter().flatten() {
-        let key = format!("items.{item_id}");
-        if *count == 0 {
-            let message = format!("item '{item_id}' has count 0");
-            let hint = "set the count to 1 or more, or drop the item";
-            diagnostics.push(pack_entry.refuse(&key, message, hint));
-        }
-        if !items.contains_key(item_id) {
-            let key_path = pack_entry.build_key_path(&key);
-            diagnostics.push(refuse_unknown_item(pack_entry.file, item_id, &key_path));
-        }
+    if count == 0 {
+        let message = format!("item '{item_id}' has count 0");
+        let hint = "set the count to 1 or more, or drop the item";
+        diagnostics.push(pack_entry.refuse(key, message, hint));
+    }
+    if !items.contains_key(item_id) {
+        let key_path = pack_entry.build_key_path(key);
+        diagnostics.push(refuse_unknown_item(pack_entry.file, item_id, &key_path));
     }
     diagnostics
 }
 
-/// `busy`, a flag listed twice, and a flag a path cannot carry.
-fn find_bad_flags(
-    entity_defs: &EntityDefs,
-    start_values: &start::Values,
-    pack_entry: &PackEntry,
-) -> Vec<Diagnostic> {
+/// `busy`, and a flag listed twice.
+fn find_bad_flags(flag_ids: &[String], pack_entry: &PackEntry) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut seen_flag_ids = BTreeSet::new();
-    for (index, flag_id) in start_values.flag_ids.iter().enumerate() {
+    for (index, flag_id) in flag_ids.iter().enumerate() {
         let key = format!("flags[{index}]");
         if !seen_flag_ids.insert(flag_id) {
             let message = format!("flag '{flag_id}' is listed twice");
             diagnostics.push(pack_entry.refuse(&key, message, "keep one"));
         } else if let Err(error) = compiler::check_flag_id(flag_id) {
             diagnostics.push(pack_entry.refuse(&key, error.message, "drop it"));
-        } else if let entity::Id::Path(path_id) = &start_values.entity_id {
-            let of = Object::Path(path_id.clone());
-            let reason = entity_defs.find_flag_not_carried_reason(&of, flag_id, TargetKind::None);
-            diagnostics.extend(reason.map(|reason| {
-                let message = format!("path:{path_id} names flag '{flag_id}', but {reason}");
-                pack_entry.refuse(&key, message, "list only open, on a path with an if")
-            }));
         }
     }
     diagnostics

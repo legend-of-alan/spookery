@@ -1,12 +1,11 @@
 use spookery_engine::testing::{is_busy, replay_world};
-use spookery_engine::{component, entity};
 use std::fs;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
 
 use super::host;
-use super::travel::start_walk;
+use super::travel::begin_timed_exit;
 use crate::support::edit_save;
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -17,8 +16,7 @@ use crate::World;
 #[given(expr = "a docks session with a GM and a travelling wren claimed")]
 async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
     let pack = copy_pack("docks", "round-output");
-    let cost_text = "    cost:\n      ticks: 10\n";
-    support::split_path(&pack, ["docks_shop", "docks_street"], [cost_text, ""]);
+    support::set_travel_cost(&pack, "{ ticks: 10 }");
     let verbs_path = pack.join("rules/verbs.yaml");
     let mut verbs_text =
         fs::read_to_string(&verbs_path).unwrap_or_else(|err| panic!("read verbs: {err}"));
@@ -27,10 +25,9 @@ async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
     );
     fs::write(&verbs_path, verbs_text).unwrap_or_else(|err| panic!("write verbs: {err}"));
     support::match_save_to_pack(&pack);
-    let defs = support::load_defs(&pack);
     edit_save(&pack, |writer| {
         let until_ticks = writer.world_time + 30;
-        start_walk(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
+        begin_timed_exit(writer, "wren", until_ticks, "docks_shop", "stairs");
     });
     host::listen(world, &pack).await;
     host::claim_gm(world).await;
@@ -41,24 +38,21 @@ async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
 #[given(expr = "a docks session with rowan and wren claimed and no GM")]
 async fn start_docks_with_rowan_and_wren_and_no_gm(world: &mut World) {
     let pack = copy_pack("docks", "round-output-busy");
-    let defs = support::load_defs(&pack);
     edit_save(&pack, |writer| {
         let until_ticks = writer.world_time + 10;
-        start_walk(
-            &defs,
+        begin_timed_exit(
             writer,
             "rowan",
             until_ticks,
             "docks_shop",
             "docks_shop.docks_street",
         );
-        start_walk(
-            &defs,
+        begin_timed_exit(
             writer,
             "wren",
             until_ticks,
             "docks_street",
-            "docks_shop.docks_street",
+            "docks_street.docks_shop",
         );
     });
     host::listen(world, &pack).await;
@@ -112,9 +106,7 @@ async fn start_docks_with_two_players_in_the_yard(world: &mut World) {
         "\n  - id: hail\n    when:\n      verb: hail\n    do:\n      - show:\n          to: here\n          text: A hail rings across the yard.\n",
     );
     edit_save(&pack, |now| {
-        (now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into())))
-            .set("gate_yard")
-            .unwrap();
+        support::set_area(now, "rowan", "gate_yard");
     });
     host::listen(world, &pack).await;
     host::claim_gm(world).await;
@@ -123,11 +115,12 @@ async fn start_docks_with_two_players_in_the_yard(world: &mut World) {
     world.pack = Some(pack);
 }
 
-/// Wren walks the stairs for two rounds while Briar, as her habit, whistles to her each round.
+/// Wren's travel up the stairs takes two rounds while Briar, as a habit, whistles to Wren each
+/// round.
 #[given(
-    expr = "a docks session with a GM and wren claimed on a two-round walk while Briar whistles to her"
+    expr = "a docks session with a GM and wren claimed on a two-round travel while Briar whistles to her"
 )]
-async fn start_docks_with_wren_walking_and_briar_whistling(world: &mut World) {
+async fn start_docks_with_wren_travelling_and_briar_whistling(world: &mut World) {
     let pack = copy_pack("docks", "fast-forward");
     let briar_path = pack.join("cast/briar.yaml");
     let briar_text =
@@ -137,10 +130,9 @@ async fn start_docks_with_wren_walking_and_briar_whistling(world: &mut World) {
     assert_ne!(briar_text, next_text, "the whistle was not added");
     fs::write(&briar_path, next_text).unwrap_or_else(|err| panic!("write briar: {err}"));
     support::match_save_to_pack(&pack);
-    let defs = support::load_defs(&pack);
     edit_save(&pack, |writer| {
         let until_ticks = writer.world_time + 10;
-        start_walk(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
+        begin_timed_exit(writer, "wren", until_ticks, "docks_shop", "stairs");
     });
     host::listen(world, &pack).await;
     host::claim_gm(world).await;

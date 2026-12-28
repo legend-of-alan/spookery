@@ -166,7 +166,7 @@ fn pick_values<T: Copy>(values: &[T], default: T) -> Vec<T> {
     }
 }
 
-/// `workload`, with no intents when its shape queues none, and at least Bram's walk on a cascade.
+/// `workload`, with no intents when its shape queues none, and at least Bram's travel on a cascade.
 fn fit_to_shape(workload: Workload) -> Workload {
     match workload.shape {
         Shape::Quiet => Workload {

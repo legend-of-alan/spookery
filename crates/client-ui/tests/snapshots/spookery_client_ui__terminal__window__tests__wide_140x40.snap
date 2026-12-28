@@ -5,21 +5,21 @@ expression: shown
  SPOOKERY                                                                                                       Rowan · round 2 · tick 1090
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ╭ Transcript ──────────────────────────────────────────────────────────╮╭ Docks Shop ────────────────────╮╭ Stats │ Carried │ Known ───────╮
-│▌ Docks Shop                                                          ││Here: Aldric, You               ││Assassination debt: 2/6 ━━──────│
+│▌ Docks Shop                                                          ││Here: Aldric at 4,1, You at 2,0 ││Assassination debt: 2/6 ━━──────│
 │The shop faces the water. Tins sit in a row. Oil is on the shelf.     ││Exits                           ││Health: 8/16            ━━━━────│
-│› look                                                                ││Docks Street — 0 ticks          ││Might: 1/45             ────────│
-│▌ Docks Shop                                                          ││stairs (locked) — 2 ticks       ││Rest: 3/5               ━━━━────│
+│› look                                                                ││Docks Street at 2,0             ││Might: 1/45             ────────│
+│▌ Docks Shop                                                          ││stairs at 2,0 (locked)          ││Rest: 3/5               ━━━━────│
 │The shop faces the water. Tins sit in a row. Oil is on the shelf.     ││Nearby                          ││Vigor: 1/110            ────────│
 │› say evening                                                         ││Docks Street → Gate Yard        ││The world                       │
 │GM: good evening                                                      ││Items here                      ││Tide: 3/10              ━━──────│
-│› exert                                                               ││Lamp oil: 3                     ││                                │
+│› exert                                                               ││Lamp oil: 3 at 2,0              ││                                │
 │Your action is queued.                                                ││                                ││                                │
 │── round 1 · tick 1085 ──                                             ││                                ││                                │
 │◆ Your roll succeeded.                                                ││                                ││                                │
 │› take lamp_oil                                                       ││                                ││                                │
 │Your action is queued.                                                ││                                ││                                │
 │── round 2 · tick 1090 ──                                             ││                                ││                                │
-│You picked up the Lamp oil.                                           ││                                ││                                │
+│You gained the Lamp oil.                                              ││                                ││                                │
 │› travel stairs                                                       ││                                ││                                │
 │The stair door is locked. [NO_EXIT]                                   ││                                ││                                │
 │› fly                                                                 ││                                ││                                │

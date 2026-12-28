@@ -103,7 +103,8 @@ impl TargetKind {
             TargetKind::None => "none",
             TargetKind::Actor => "actor",
             TargetKind::Area => "area",
-            TargetKind::Path => "path",
+            TargetKind::Exit => "exit",
+            TargetKind::Tile => "tile",
             TargetKind::Item => "item",
         }
     }

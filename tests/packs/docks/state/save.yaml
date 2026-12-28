@@ -1,7 +1,7 @@
 schema: save
 world: docks-001
-pack_rev: blake2s:b6987bffe52b6bbd9774ac4521cbc54b815388a33efe75d5e62945e846c295ae
-rules_rev: 42
+pack_rev: blake2s:72000be2645e0221bd887987242da3e70164d31f1ee7e5275c3e89bfa850a57f
+rules_rev: 43
 state_rev: 0
 round_index: 0
 world_time: 1080
@@ -21,13 +21,6 @@ entity_ids:
   - area:mill_lane
   - area:mira_rooms
   - area:wheel_shed
-  - path:docks_shop.docks_street
-  - path:docks_street.gate_yard
-  - path:gate_yard.loft
-  - path:gate_yard.mill_lane
-  - path:gate_yard.wheel_shed
-  - path:mill_lane.gate_yard
-  - path:stairs
   - story:ending
   - world
 control_types:
@@ -38,7 +31,7 @@ control_types:
   mira: npc
   rowan: pc
   wren: pc
-positions:
+actor_areas:
   aldric: docks_shop
   bram: docks_street
   briar: gate_yard
@@ -46,6 +39,42 @@ positions:
   mira: mira_rooms
   rowan: docks_shop
   wren: docks_street
+transforms:
+  aldric:
+    position:
+      - 4
+      - 1
+    rotation: s
+  bram:
+    position:
+      - 4
+      - 1
+    rotation: s
+  briar:
+    position:
+      - 3
+      - 0
+    rotation: s
+  harbormouse:
+    position:
+      - 2
+      - 0
+    rotation: s
+  mira:
+    position:
+      - 2
+      - 0
+    rotation: s
+  rowan:
+    position:
+      - 2
+      - 0
+    rotation: s
+  wren:
+    position:
+      - 2
+      - 0
+    rotation: s
 equipment: {}
 visits:
   harbormouse:
@@ -53,25 +82,38 @@ visits:
       - gate_yard.mill_lane
       - gate_yard.loft
       - gate_yard.wheel_shed
-      - docks_street.gate_yard
+      - gate_yard.docks_street
   rowan:
     docks_shop:
       - docks_shop.docks_street
       - stairs
   wren:
     docks_street:
-      - docks_shop.docks_street
+      - docks_street.docks_shop
       - docks_street.gate_yard
 acts: {}
 items:
   harbormouse:
     tonic: 1
+floor_items:
   "area:docks_shop":
-    lamp_oil: 4
+    - id: lamp_oil
+      tile:
+        - 2
+        - 0
+      count: 4
   "area:loft":
-    latch: 1
+    - id: latch
+      tile:
+        - 2
+        - 0
+      count: 1
   "area:wheel_shed":
-    chock: 1
+    - id: chock
+      tile:
+        - 2
+        - 0
+      count: 1
 meters:
   aldric:
     hp:

@@ -1,8 +1,15 @@
 schema: area
 id: wheel_shed
-items:
-  chock: 1
 name: Wheel Shed
 mesh: placeholder.glb
+grid:
+  size: [5, 4]
+items:
+  - id: chock
+    tile: [2, 0]
+exits:
+  - tile: [2, 0]
+    to_area: gate_yard
+    to_tile: [2, 0]
 description: |
   The shed smells of grease. A nail by the door holds a wooden chock.

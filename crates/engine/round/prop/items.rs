@@ -126,12 +126,21 @@ fn assert_no_stored_zero(world: &ecs::World<Save>) -> Result<(), TestCaseError> 
             return fail(format!("{entity_id} stores a zero count of {item_id}"));
         }
     }
+    let floor_items = world.reader().query::<&component::FloorItem>();
+    for (entity_id, counts) in floor_items.iter() {
+        if counts.iter().any(|(.., count)| count == 0) {
+            return fail(format!("{entity_id} stores a floor item with a zero count"));
+        }
+    }
     Ok(())
 }
 
 fn count_item(world: &ecs::World<Save>, entity_id: &entity::Id, id: &str) -> u32 {
-    let items = world.reader().get::<component::Item>(entity_id);
-    items.get(id).copied().unwrap_or(0)
+    let reader = world.reader();
+    let floor_items = reader.get::<component::FloorItem>(entity_id);
+    let on_floor = floor_items.iter().find(|(_, item_id, _)| *item_id == id);
+    let items = reader.get::<component::Item>(entity_id);
+    on_floor.map_or(items.get(id).copied().unwrap_or(0), |(.., count)| count)
 }
 
 fn takes_more_than_count(count: u32, delta: i64) -> bool {
@@ -158,6 +167,7 @@ fn build_item_effect(step: &ItemChange) -> Effect {
     Effect {
         kind: effect::Kind::Item {
             entity_id: step.entity_id.clone(),
+            position: matches!(step.entity_id, entity::Id::Area(_)).then_some([2, 0]),
             id: step.id.clone(),
             delta: step.delta,
             max: step.max,

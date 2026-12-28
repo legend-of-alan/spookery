@@ -4,6 +4,7 @@
 mod gm;
 mod message;
 mod player;
+mod tiles;
 
 use std::fmt;
 use std::str::FromStr;
@@ -32,9 +33,8 @@ impl Outcome {
 
 pub use gm::{
     parse_args, ActorSummary, AreaView, Audience, CommitArgs, CommitPayload, ControlType,
-    ExitSummary, HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, QueueArgs,
-    QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, WorldAreaSummary,
-    WorldView,
+    HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, QueueArgs, QueuedVerb,
+    RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, WorldAreaSummary, WorldView,
 };
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};
@@ -47,6 +47,7 @@ pub use player::{
     is_named, ActorView, AreaSummary, ChangeValue, ChangeView, CommandView, ExitView, ItemStack,
     MeterView, NoteView,
 };
+pub use tiles::{AreaActor, CollisionLayer, GridView, Rotation, TileRectView};
 
 /// Sent from a client to the host.
 pub type ClientMessage = Message<ClientPayload>;
@@ -100,6 +101,12 @@ pub enum Reason {
     Busy,
     TriggerLeak,
     AmbiguousName,
+    NotAtExit,
+    NotAdjacent,
+    OutOfBounds,
+    Blocked,
+    Occupied,
+    TooSteep,
 }
 
 impl Reason {
@@ -134,6 +141,12 @@ impl Reason {
             Reason::Busy => "BUSY",
             Reason::TriggerLeak => "TRIGGER_LEAK",
             Reason::AmbiguousName => "AMBIGUOUS_NAME",
+            Reason::NotAtExit => "NOT_AT_EXIT",
+            Reason::NotAdjacent => "NOT_ADJACENT",
+            Reason::OutOfBounds => "OUT_OF_BOUNDS",
+            Reason::Blocked => "BLOCKED",
+            Reason::Occupied => "OCCUPIED",
+            Reason::TooSteep => "TOO_STEEP",
         }
     }
 }
@@ -238,6 +251,15 @@ impl fmt::Display for Refusal {
                 Some(text) => return write!(f, "{text} [{code}]"),
                 None => "There is no exit that way.",
             },
+            Reason::NotAtExit => match named {
+                Some(tile) => return write!(f, "Stand on {tile} to go that way. [{code}]"),
+                None => "You are not at that exit.",
+            },
+            Reason::NotAdjacent => "That is more than one step away.",
+            Reason::OutOfBounds => "There is nothing there to stand on.",
+            Reason::Blocked => "Something is in the way.",
+            Reason::Occupied => "Someone is standing there.",
+            Reason::TooSteep => "That is too high to climb.",
             Reason::Busy => "You are busy.",
             Reason::AmbiguousName => match named {
                 Some(name) => {
@@ -313,7 +335,7 @@ impl From<Speaker> for String {
 mod tests {
     use super::*;
 
-    const ALL: [Reason; 29] = [
+    const ALL: [Reason; 35] = [
         Reason::OutOfRange,
         Reason::Budget,
         Reason::UnknownId,
@@ -343,6 +365,12 @@ mod tests {
         Reason::NoExit,
         Reason::Busy,
         Reason::AmbiguousName,
+        Reason::NotAtExit,
+        Reason::NotAdjacent,
+        Reason::OutOfBounds,
+        Reason::Blocked,
+        Reason::Occupied,
+        Reason::TooSteep,
     ];
 
     /// A new variant fails to compile here until it is added to `ALL`.
@@ -376,7 +404,13 @@ mod tests {
             | Reason::NotEquipment
             | Reason::NoExit
             | Reason::Busy
-            | Reason::AmbiguousName => ALL.contains(&reason),
+            | Reason::AmbiguousName
+            | Reason::NotAtExit
+            | Reason::NotAdjacent
+            | Reason::OutOfBounds
+            | Reason::Blocked
+            | Reason::Occupied
+            | Reason::TooSteep => ALL.contains(&reason),
         }
     }
 

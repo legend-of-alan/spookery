@@ -1,5 +1,7 @@
 //! What a rule is read against.
 
+use std::borrow::Cow;
+
 use crate::game::ecs;
 use crate::game::entity::component;
 use crate::game::pack_defs::entity::{self, AreaId};
@@ -50,21 +52,17 @@ impl<'d, 'a> Context<'d, 'a> {
     /// `id` itself.
     pub(crate) fn resolve_item_id(&self, id: &str) -> Result<String, Reason> {
         if id == "target" {
-            let token = self.intent.target.token();
-            return token.map(str::to_string).ok_or(Reason::Schema);
+            let token = self.intent.target.target_text();
+            return token.map(Cow::into_owned).ok_or(Reason::Schema);
         }
         Ok(id.to_string())
     }
 
-    /// The area the acting actor stands in, which `here` names. A walker is in no area, so it
-    /// is `UNKNOWN_ID`.
-    pub(crate) fn resolve_actor_area_id(&self) -> Result<&'a str, Reason> {
+    /// The area the acting actor is in, which `here` names.
+    pub(crate) fn resolve_actor_area_id(&self) -> Result<&'a AreaId, Reason> {
         let actor_id = self.intent.actor_id.as_ref().ok_or(Reason::Schema)?;
         let entity_id = entity::Id::Actor(actor_id.clone());
-        let position = self.world.reader().get::<component::Position>(&entity_id);
-        position
-            .area_id()
-            .map(AreaId::as_str)
-            .ok_or(Reason::UnknownId)
+        let area = self.world.reader().get::<component::Area>(&entity_id);
+        area.get().ok_or(Reason::UnknownId)
     }
 }

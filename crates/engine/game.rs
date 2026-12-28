@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::Reason;
 use ecs::{undo, Component as _, EntityRemoval as _, Rollback as _};
 use entity::component;
-use pack_defs::entity::ActorId;
+use pack_defs::entity::{ActorId, AreaId};
 use pack_defs::PackDefs;
 
 /// The ECS world of an open pack, which holds its save, and the pack's defs the world is read
@@ -71,27 +71,31 @@ pub struct Save {
     /// Ticks since the world started.
     pub world_time: u64,
     pub last_round_at: String,
-    #[serde(default, with = "entity::rows::ids")]
+    #[serde(default, with = "entity::save_serde::ids")]
     entity_ids: undo::Store<BTreeSet<pack_defs::entity::Id>>,
-    #[serde(default, with = "entity::rows::values")]
+    #[serde(default, with = "entity::save_serde::values")]
     control_types: undo::Store<BTreeMap<pack_defs::entity::Id, component::ControlType>>,
-    #[serde(default, with = "entity::rows::values")]
-    positions: undo::Store<BTreeMap<pack_defs::entity::Id, component::Position>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde::values")]
+    actor_areas: undo::Store<BTreeMap<pack_defs::entity::Id, AreaId>>,
+    #[serde(default, with = "entity::save_serde::values")]
+    transforms: undo::Store<BTreeMap<pack_defs::entity::Id, component::Transform>>,
+    #[serde(default, with = "entity::save_serde")]
     equipment: undo::Store<ecs::Map<pack_defs::entity::Id, component::Equipment>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     visits: undo::Store<ecs::Map<pack_defs::entity::Id, component::Visit>>,
-    #[serde(default, with = "entity::rows::values")]
+    #[serde(default, with = "entity::save_serde::values")]
     acts: undo::Store<BTreeMap<pack_defs::entity::Id, component::Act>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     items: undo::Store<ecs::Map<pack_defs::entity::Id, component::Item>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde::floor_items")]
+    floor_items: undo::Store<BTreeMap<pack_defs::entity::Id, pack_defs::grid::FloorItemCounts>>,
+    #[serde(default, with = "entity::save_serde")]
     meters: undo::Store<ecs::Map<pack_defs::entity::Id, component::Meter>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     modifiers: undo::Store<ecs::Map<pack_defs::entity::Id, component::Modifier>>,
-    #[serde(default, with = "entity::rows::lists")]
+    #[serde(default, with = "entity::save_serde::lists")]
     flags: undo::Store<ecs::Map<pack_defs::entity::Id, component::Flag>>,
-    #[serde(default, with = "entity::rows")]
+    #[serde(default, with = "entity::save_serde")]
     notes: undo::Store<ecs::Map<pack_defs::entity::Id, component::Note>>,
 }
 
@@ -110,11 +114,13 @@ impl Save {
             last_round_at,
             entity_ids: _,
             control_types: _,
-            positions: _,
+            actor_areas: _,
+            transforms: _,
             equipment: _,
             visits: _,
             acts: _,
             items: _,
+            floor_items: _,
             meters: _,
             modifiers: _,
             flags: _,
@@ -184,24 +190,28 @@ impl ecs::Rollback for Save {
             last_round_at: _,
             entity_ids,
             control_types,
-            positions,
+            actor_areas,
+            transforms,
             equipment,
             visits,
             acts,
             items,
+            floor_items,
             meters,
             modifiers,
             flags,
             notes,
         } = self;
-        let histories: [(&'static str, &mut dyn undo::History<pack_defs::entity::Id>); 11] = [
+        let histories: [(&'static str, &mut dyn undo::History<pack_defs::entity::Id>); 13] = [
             ("entity_ids", entity_ids),
             (component::ControlType::STORE_ID, control_types),
-            (component::Position::STORE_ID, positions),
+            (component::Area::STORE_ID, actor_areas),
+            (component::Transform::STORE_ID, transforms),
             (component::Equipment::STORE_ID, equipment),
             (component::Visit::STORE_ID, visits),
             (component::Act::STORE_ID, acts),
             (component::Item::STORE_ID, items),
+            (component::FloorItem::STORE_ID, floor_items),
             (component::Meter::STORE_ID, meters),
             (component::Modifier::STORE_ID, modifiers),
             (component::Flag::STORE_ID, flags),
@@ -241,20 +251,19 @@ impl ecs::World<Save> {
         ecs::Writer::new(self, WORLD_ACCESS)
     }
 
-    /// The actors at `position_text`, an area id or `path:<id>` for those walking that path, in
-    /// id order.
-    pub(crate) fn list_actor_ids_at(&self, position_text: &str) -> Vec<ActorId> {
-        (self.list_actor_positions())
-            .filter(|(_, position)| position.is_at(position_text))
+    /// The actors in `area_id`, in id order.
+    pub(crate) fn list_actor_ids_in(&self, area_id: &AreaId) -> Vec<ActorId> {
+        (self.list_actor_area_ids())
+            .filter(|(_, actor_area_id)| *actor_area_id == area_id)
             .map(|(actor_id, _)| actor_id.clone())
             .collect()
     }
 
-    /// Every actor that exists and its position, in id order.
-    pub fn list_actor_positions(&self) -> impl Iterator<Item = (&ActorId, &component::Position)> {
-        let positions = self.reader().query::<&component::Position>();
-        (positions.iter()).filter_map(|(entity_id, position)| match entity_id {
-            pack_defs::entity::Id::Actor(actor_id) => Some((actor_id, position.get()?)),
+    /// Every actor that exists and the area it is in, in id order.
+    pub fn list_actor_area_ids(&self) -> impl Iterator<Item = (&ActorId, &AreaId)> {
+        let areas = self.reader().query::<&component::Area>();
+        (areas.iter()).filter_map(|(entity_id, area)| match entity_id {
+            pack_defs::entity::Id::Actor(actor_id) => Some((actor_id, area.get()?)),
             _ => None,
         })
     }
@@ -302,22 +311,26 @@ impl ecs::Writer<'_, Save> {
             last_round_at: _,
             entity_ids,
             control_types,
-            positions,
+            actor_areas,
+            transforms,
             equipment,
             visits,
             acts,
             items,
+            floor_items,
             meters,
             modifiers,
             flags,
             notes,
         } = save;
         control_types.remove_entity(transaction, entity_id);
-        positions.remove_entity(transaction, entity_id);
+        actor_areas.remove_entity(transaction, entity_id);
+        transforms.remove_entity(transaction, entity_id);
         equipment.remove_entity(transaction, entity_id);
         visits.remove_entity(transaction, entity_id);
         acts.remove_entity(transaction, entity_id);
         items.remove_entity(transaction, entity_id);
+        floor_items.remove_entity(transaction, entity_id);
         meters.remove_entity(transaction, entity_id);
         modifiers.remove_entity(transaction, entity_id);
         flags.remove_entity(transaction, entity_id);

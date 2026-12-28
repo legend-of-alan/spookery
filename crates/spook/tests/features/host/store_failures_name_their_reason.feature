@@ -56,14 +56,14 @@ Feature: Store failures name their reason
     after it writes bundle 1.
 
     Given a docks session
-    And the two-way path between the shop and the street takes 10 ticks
+    And a travel takes 10 ticks
     And checkpoints are taken every 1 rounds
     And the host serves the pack in this process with a claimed PC
     When the next fsync of journal bundle 1 fails
     And the player travels to "docks_street"
     Then the player sees no refused message
     And round index is 1
-    And Rowan is at path:docks_shop.docks_street
+    And Rowan is at docks_shop
     When the player waits
     Then Rowan is at docks_street
     And spook verify passes

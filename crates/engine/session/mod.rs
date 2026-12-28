@@ -200,7 +200,7 @@ impl<Lock> Session<Lock> {
             actor_id: actor_id.to_string(),
             verb_id: verb_id.to_string(),
         };
-        let target = intent.target.token().map(String::from);
+        let target = intent.target.target_text().map(String::from);
         self.queue_intent(intent);
         Ok((queued, target))
     }
@@ -322,13 +322,13 @@ impl<Lock> Session<Lock> {
     }
 
     /// The area `area_id` as it is, for the GM.
-    pub fn perceive_area(&self, area_id: &str) -> Result<AreaView, Reason> {
-        view::build_area(self.defs(), self.world(), area_id)
+    pub fn perceive_area(&self, presence: &Presence, area_id: &str) -> Result<AreaView, Reason> {
+        view::build_area(self.defs(), self.world(), presence, area_id)
     }
 
     /// The world's meters and every area with its exits, for the GM.
-    pub fn perceive_world(&self) -> Result<WorldView, Reason> {
-        view::build_world(self.defs(), self.world())
+    pub fn perceive_world(&self, presence: &Presence) -> Result<WorldView, Reason> {
+        view::build_world(self.defs(), self.world(), presence)
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.
@@ -341,8 +341,12 @@ impl<Lock> Session<Lock> {
     }
 
     /// The `map` for `actor_id`: each area they visited, with the exits they saw there last.
-    pub fn build_map(&self, actor_id: &ActorId) -> Result<Vec<AreaSummary>, Reason> {
-        text::build_map(self.defs(), self.world(), actor_id, |_| true)
+    pub fn build_map(
+        &self,
+        presence: &Presence,
+        actor_id: &ActorId,
+    ) -> Result<Vec<AreaSummary>, Reason> {
+        text::build_map(self.defs(), self.world(), presence, actor_id, |_| true)
     }
 }
 
@@ -421,6 +425,6 @@ fn build_target(rule: &Rule, token: Option<&str>) -> Result<Target, Reason> {
     match (rule.kind.target_kind(), token) {
         (TargetKind::None, None) => Ok(Target::Empty),
         (TargetKind::None, Some(_)) | (_, None) => Err(Reason::Schema),
-        (kind, Some(id)) => Ok(Target::new(kind, id)),
+        (kind, Some(token)) => Target::new(kind, token),
     }
 }

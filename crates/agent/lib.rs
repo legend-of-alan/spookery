@@ -223,7 +223,7 @@ mod tests {
     use crate::protocol::HostMessage;
 
     const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"actors":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"areas":{},"cast":{}}}"#;
-    const VIEW: &str = r#"{"kind":"actor_view","viewer":"pc","position":{"area":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
+    const VIEW: &str = r#"{"kind":"actor_view","viewer":"pc","area":{"area":"docks","name":"Docks"},"position":[0,0,0],"rotation":"s","actors":[{"id":"pc","name":"Pc","position":[0,0,0],"rotation":"s"}],"notes":[],"items":[],"habits":[]}"#;
     const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
     const PLAYER_SAY: &str = r#"{"kind":"say","from":"player:pc","to":"session","text":"ok"}"#;

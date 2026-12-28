@@ -1,230 +1,231 @@
-//! Exits, admission, and the journeys that follow them.
-
-pub(crate) mod exit;
-
-use exit::Exit;
+//! Exits, whether an actor may move as a rule says, where the move lands, and the visits `map`
+//! reads.
 
 use crate::game::ecs;
-use crate::game::entity::component::{self, PendingAction};
-use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, ActorId, AreaId, PathId};
-use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
+use crate::game::entity::component::{self, Transform};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
+use crate::game::pack_defs::exit;
+use crate::game::pack_defs::grid::Position;
+use crate::game::pack_defs::rule::{EffectTemplate, MoveTemplate, Rule, TeleportDestination};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
-use crate::intent::{Intent, Source, Target};
+use crate::intent::Target;
 use crate::rules::cond;
 use crate::rules::context::Context;
-use crate::rules::cost;
-use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
-use crate::rules::view::text;
+use crate::rules::tiles;
 use crate::Reason;
-use spookery_protocol::{ExitSummary, ExitView};
+use spookery_protocol::ExitView;
 
-/// The exit this rule travels by: the one its first `move via` that is not a teleport
-/// names, in a nested attempt too. `None` when the rule does not travel.
-pub(crate) fn find_exit<'d>(
-    context: &Context<'d, '_>,
-    rule: &Rule,
-) -> Result<Option<Exit<'d>>, gate::Refusal> {
-    let via = (rule.collect_templates().into_iter()).find_map(|effect| match effect {
-        EffectTemplate::Move {
-            to: MoveDestination::Via(via),
-            teleport: false,
-        } => Some(via),
+/// Refuse `rule` when the actor cannot make its move now. The move checked is the first one through
+/// an exit, or else the first of any sort, nested attempts included. It is refused when its exit is
+/// missing, hidden, locked or on another tile, when the actor cannot step onto its tile, or when
+/// nobody can stand on its target tile.
+pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal> {
+    let intent = context.intent;
+    let refuse = |code| gate::Refusal::new(intent, code);
+    let templates = rule.collect_templates().into_iter();
+    let move_templates = templates.filter_map(|effect| match effect {
+        EffectTemplate::Move(template) => Some(template),
         _ => None,
     });
-    match via {
-        Some(via) => {
-            find_exit_via(context, via).map_err(|code| gate::Refusal::new(context.intent, code))
+    let move_template =
+        move_templates.min_by_key(|template| !matches!(template, MoveTemplate::Exit));
+    match (move_template, &intent.target) {
+        (Some(MoveTemplate::Exit), Target::Exit(_)) => admit_exit(context),
+        (Some(MoveTemplate::Step), Target::Tile(position)) => {
+            let actor_id = intent.actor_id.as_ref();
+            let actor_id = actor_id.ok_or_else(|| refuse(Reason::UnknownId))?;
+            let step = tiles::check_step(context, actor_id, *position);
+            step.map(|_| ()).map_err(refuse)
         }
-        None => Ok(None),
+        (
+            Some(MoveTemplate::Teleport {
+                to: TeleportDestination::Target,
+                ..
+            }),
+            Target::Tile(position),
+        ) => check_teleport_position(context, *position).map_err(refuse),
+        _ => Ok(()),
     }
 }
 
-/// The exit `via` names from the actor's area, or `NO_EXIT`. `via: target` is the intent's
-/// path target, and `None` when the target is not a path; any other word is a path id.
-pub(crate) fn find_exit_via<'d>(
-    context: &Context<'d, '_>,
-    via: &str,
-) -> Result<Option<Exit<'d>>, Reason> {
-    let path_id = match (via, &context.intent.target) {
-        ("target", Target::Path(path_id)) => path_id.clone(),
-        ("target", _) => return Ok(None),
-        (path_id, _) => PathId::from(path_id),
-    };
-    let entity_id = context.intent.actor_id.clone().map(entity::Id::Actor);
-    let reader = context.world.reader();
-    let position = (entity_id.as_ref()).and_then(|id| reader.get::<component::Position>(id).get());
-    let exit = position.and_then(|position| position.get_exit(context.defs, &path_id));
-    let exit = exit.filter(|exit| exit.exists(reader));
-    exit.map(Some).ok_or(Reason::NoExit)
-}
-
-/// Refuse a missing, hidden, locked, or unpaid exit. A clear exit is `Ok`.
-pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal> {
-    let Some(exit) = find_exit(context, rule)? else {
-        return Ok(());
-    };
+fn admit_exit(context: &Context) -> Result<(), gate::Refusal> {
     let (world, intent) = (context.world, context.intent);
-    let actor_id = intent
-        .actor_id
-        .as_ref()
-        .ok_or_else(|| gate::Refusal::new(intent, Reason::UnknownId))?;
+    let refuse = |code| gate::Refusal::new(intent, code);
+    let actor_id = intent.actor_id.as_ref();
+    let actor_id = actor_id.ok_or_else(|| refuse(Reason::UnknownId))?;
+    let exit = find_target_exit(context).map_err(refuse)?;
     if !is_revealed(world, actor_id, exit) {
-        return Err(gate::Refusal::new(intent, Reason::NoExit));
+        return Err(refuse(Reason::NoExit));
     }
-    if is_locked(world, exit.path_def) {
-        let detail = if exit.path_def.locked_text.is_empty() {
+    if is_locked(context.defs, world, context.presence, Some(actor_id), exit) {
+        let detail = if exit.locked_text.is_empty() {
             "The way is locked.".to_string()
         } else {
-            exit.path_def.locked_text.clone()
+            exit.locked_text.clone()
         };
         return Err(gate::Refusal {
-            id: intent.id.clone(),
-            code: Reason::NoExit,
             detail: Some(detail),
+            ..refuse(Reason::NoExit)
         });
     }
-    cost::afford(context, &exit.path_def.cost)
+    if !is_at_exit(world, actor_id, exit) {
+        let [x, y] = exit.position;
+        return Err(gate::Refusal {
+            detail: Some(format!("{x},{y}")),
+            ..refuse(Reason::NotAtExit)
+        });
+    }
+    Ok(())
 }
 
-fn is_revealed(world: &ecs::World<Save>, actor_id: &ActorId, exit: Exit<'_>) -> bool {
-    let Some(flag_id) = &exit.path_def.revealed_by_flag_id else {
+/// Whether `actor_id` stands on the exit's tile.
+fn is_at_exit(world: &ecs::World<Save>, actor_id: &ActorId, exit: &exit::Def) -> bool {
+    let area_position = tiles::get_area_position(world, actor_id);
+    area_position.is_some_and(|(_, position)| position == exit.position)
+}
+
+/// The exit of the actor's area that the intent's target names, or `NO_EXIT`.
+fn find_target_exit<'d>(context: &Context<'d, '_>) -> Result<&'d exit::Def, Reason> {
+    let Target::Exit(exit_id) = &context.intent.target else {
+        return Err(Reason::Schema);
+    };
+    let area = (context.defs.areas).get(context.resolve_actor_area_id()?);
+    let exit = area.and_then(|area| area.get_exit(exit_id));
+    exit.filter(|exit| leads_to_existing_area(context.world, exit))
+        .ok_or(Reason::NoExit)
+}
+
+/// Whether a teleport within the actor's area may land at `position`: a tile an actor can stand on.
+fn check_teleport_position(context: &Context, position: Position) -> Result<(), Reason> {
+    let area_id = context.resolve_actor_area_id()?;
+    tiles::check_walkable(tiles::get_grid(context.defs, area_id)?, position)
+}
+
+/// The area `template` takes `actor_id` to, and where they stand and face there. When someone
+/// else stands on the tile it names, they land on the nearest open one.
+pub(crate) fn find_destination(
+    context: &Context,
+    actor_id: &ActorId,
+    template: &MoveTemplate,
+) -> Result<(AreaId, Transform), Reason> {
+    let (defs, world) = (context.defs, context.world);
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let transform = world.reader().get::<Transform>(&entity_id).get();
+    let rotation = transform.ok_or(Reason::UnknownId)?.rotation;
+    let (area_id, near_position, rotation) = match template {
+        MoveTemplate::Exit => {
+            let exit = find_target_exit(context)?;
+            if !is_at_exit(world, actor_id, exit) {
+                return Err(Reason::NotAtExit);
+            }
+            let rotation = exit.to_rotation.unwrap_or(rotation);
+            (&exit.to_area_id, Some(exit.to_position), rotation)
+        }
+        MoveTemplate::Step => {
+            let Target::Tile(position) = context.intent.target else {
+                return Err(Reason::Schema);
+            };
+            let rotation = tiles::check_step(context, actor_id, position)?;
+            let area_id = context.resolve_actor_area_id()?.clone();
+            return Ok((area_id, Transform { position, rotation }));
+        }
+        MoveTemplate::Teleport {
+            to,
+            rotation: template_rotation,
+        } => {
+            let (area_id, near_position) = match (to, &context.intent.target) {
+                (TeleportDestination::Area(area_id, position), _) => {
+                    let area = defs.areas.get(area_id).ok_or(Reason::NoExit)?;
+                    (area_id, position.or(area.entry_position))
+                }
+                (TeleportDestination::Here(position), _)
+                | (TeleportDestination::Target, Target::Tile(position)) => {
+                    check_teleport_position(context, *position)?;
+                    (context.resolve_actor_area_id()?, Some(*position))
+                }
+                (TeleportDestination::Target, _) => return Err(Reason::Schema),
+            };
+            (
+                area_id,
+                near_position,
+                template_rotation.unwrap_or(rotation),
+            )
+        }
+    };
+    let position = tiles::find_open_position(defs, world, actor_id, area_id, near_position)?;
+    Ok((area_id.clone(), Transform { position, rotation }))
+}
+
+/// Whether the area the exit goes to exists.
+fn leads_to_existing_area(world: &ecs::World<Save>, exit: &exit::Def) -> bool {
+    (world.reader()).contains(&entity::Id::Area(exit.to_area_id.clone()))
+}
+
+fn is_revealed(world: &ecs::World<Save>, actor_id: &ActorId, exit: &exit::Def) -> bool {
+    let Some(flag_id) = &exit.revealed_by_flag_id else {
         return true;
     };
     let entity_ids = [entity::Id::Actor(actor_id.clone()), entity::Id::World];
     (entity_ids.iter()).any(|id| world.reader().get::<component::Flag>(id).contains(flag_id))
 }
 
-/// Locked: the path has an `if` and its `open` flag is not set.
-fn is_locked(world: &ecs::World<Save>, path_def: &pack_defs::path::Def) -> bool {
-    let open = world
-        .reader()
-        .get::<component::Flag>(&entity::Id::Path(path_def.id.clone()))
-        .contains(exit::OPEN_FLAG_ID);
-    path_def.is_conditional() && !open
+/// Whether the exit's `if` fails now for `actor_id`, or for the GM, who is no actor, when `None`.
+fn is_locked(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    presence: &Presence,
+    actor_id: Option<&ActorId>,
+    exit: &exit::Def,
+) -> bool {
+    let target = Target::Exit(exit.id.clone());
+    !cond::eval_if(defs, world, presence, actor_id, "travel", target, &exit.if_)
 }
 
-/// Open each locked path whose `if` an actor at an end it leaves from meets, with a flag effect
-/// written as no one, under the intent `open:<path>`. Runs at the end of each round, after
-/// triggers.
-pub(crate) fn open_conditional_paths(
+/// The exits of `area_id` that go to an area that exists, in file order.
+pub(crate) fn list_existing_exits<'d, 'w>(
+    defs: &'d PackDefs,
+    world: &'w ecs::World<Save>,
+    area_id: &str,
+) -> impl Iterator<Item = &'d exit::Def> + use<'d, 'w> {
+    let exits = (defs.areas.get(area_id).into_iter()).flat_map(|area| &area.exits);
+    exits.filter(|exit| leads_to_existing_area(world, exit))
+}
+
+/// `exit` as it is now for `actor_id`, or for the GM when `None`.
+pub(crate) fn build_exit_view(
     defs: &PackDefs,
-    world: &mut ecs::Writer<'_, Save>,
+    world: &ecs::World<Save>,
     presence: &Presence,
-    effects: &mut Vec<Effect>,
-    refusals: &mut Vec<gate::Refusal>,
-) {
-    let mut opens = Vec::new();
-    let path_defs = (world.reader().entity_ids().iter()).filter_map(|id| match id {
-        entity::Id::Path(path_id) => defs.paths.get(path_id),
-        _ => None,
-    });
-    for path_def in path_defs.filter(|path_def| is_locked(world, path_def)) {
-        let target = Target::Path(path_def.id.clone());
-        let mut from_area_ids = (path_def.end_area_ids.iter())
-            .filter(|area_id| path_def.get_exit_from(area_id.as_str()).is_some());
-        let meets_if = from_area_ids.any(|from_area_id| {
-            (world.list_actor_ids_at(from_area_id.as_str()).iter()).any(|actor_id| {
-                let (target, if_) = (target.clone(), &path_def.if_);
-                cond::eval_if(defs, world, presence, actor_id, "travel", target, if_)
-            })
-        });
-        if !meets_if {
-            continue;
-        }
-        let id = format!("open:{}", path_def.id);
-        let intent = Intent::new(id, world.round_index, None, Source::Engine, "open", target);
-        let kind = effect::Kind::Flag {
-            entity_id: entity::Id::Path(path_def.id.clone()),
-            flag_id: exit::OPEN_FLAG_ID.to_string(),
-            value: true,
-        };
-        opens.push((Effect::new(None, &intent.id, kind), intent));
-    }
-    for (effect, intent) in opens {
-        let savepoint = world.build_savepoint();
-        match effect.clone().apply(defs, world, presence, &intent) {
-            Ok(()) => effects.push(effect),
-            Err(reason) => {
-                world.rollback(savepoint);
-                refusals.push(gate::Refusal::new(&intent, reason));
-            }
-        }
+    actor_id: Option<&ActorId>,
+    exit: &exit::Def,
+) -> ExitView {
+    let to_area = defs.areas.get(&exit.to_area_id);
+    let area_name = to_area.map_or(String::new(), |area| area.name.clone());
+    ExitView {
+        id: exit.id.clone(),
+        name: exit.name.clone().unwrap_or_else(|| area_name.clone()),
+        tile: exit.position,
+        area_id: exit.to_area_id.to_string(),
+        area_name,
+        locked: is_locked(defs, world, presence, actor_id, exit),
     }
 }
 
 /// The exits of `area_id` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
-pub(crate) fn list_visible_exits_at(
+pub(crate) fn list_visible_exits(
     defs: &PackDefs,
     world: &ecs::World<Save>,
+    presence: &Presence,
     actor_id: &ActorId,
-    area_id: &str,
+    area_id: &AreaId,
 ) -> Vec<ExitView> {
-    exit::list_existing(defs, world.reader(), area_id)
-        .filter(|exit| is_revealed(world, actor_id, *exit))
-        .map(|exit| build_exit_view(defs, world, actor_id, exit))
+    list_existing_exits(defs, world, area_id.as_str())
+        .filter(|exit| is_revealed(world, actor_id, exit))
+        .map(|exit| build_exit_view(defs, world, presence, Some(actor_id), exit))
         .collect()
-}
-
-/// `exit` as `actor_id` sees it now: where it goes, its ticks read for their walk (0 when they
-/// cannot be read), and whether it is locked. The ticks are read against a travel intent with no
-/// id, with no player in the session, since a number reads no presence.
-pub(crate) fn build_exit_view(
-    defs: &PackDefs,
-    world: &ecs::World<Save>,
-    actor_id: &ActorId,
-    exit: Exit<'_>,
-) -> ExitView {
-    let travel_intent = Intent::new(
-        String::new(),
-        world.round_index,
-        Some(actor_id.clone()),
-        Source::Player,
-        "travel",
-        Target::Path(exit.path_def.id.clone()),
-    );
-    let presence = Presence::default();
-    let context = Context::new(defs, world, &presence, &travel_intent);
-    let ExitSummary {
-        path_id,
-        name,
-        area_id,
-        area_name,
-        locked,
-    } = build_exit_summary(defs, world, exit);
-    ExitView {
-        path_id,
-        name,
-        area_id,
-        area_name,
-        ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
-        locked,
-    }
-}
-
-/// Every exit of `area_id` that exists, revealed to anyone or not, for the GM.
-pub(crate) fn list_exit_summaries(
-    defs: &PackDefs,
-    world: &ecs::World<Save>,
-    area_id: &str,
-) -> Vec<ExitSummary> {
-    exit::list_existing(defs, world.reader(), area_id)
-        .map(|exit| build_exit_summary(defs, world, exit))
-        .collect()
-}
-
-/// `exit` as it is now, without its ticks: where it goes and whether it is locked.
-fn build_exit_summary(defs: &PackDefs, world: &ecs::World<Save>, exit: Exit<'_>) -> ExitSummary {
-    ExitSummary {
-        path_id: exit.path_def.id.to_string(),
-        name: exit.get_name(defs).to_string(),
-        area_id: exit.to_area_id().to_string(),
-        area_name: text::get_area_name(defs, exit.to_area_id().as_str()).unwrap_or_default(),
-        locked: is_locked(world, exit.path_def),
-    }
 }
 
 /// Write every actor's visit to the area they are in, with the exits they see, for `map`. Runs
@@ -234,97 +235,26 @@ pub(crate) fn write_visits(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
 ) -> Result<(), Reason> {
-    let mut visits: Vec<(entity::Id, AreaId, Vec<String>)> = Vec::new();
-    for (entity_id, position) in world.reader().query::<&component::Position>().iter() {
-        let entity::Id::Actor(actor_id) = entity_id else {
-            continue;
-        };
-        let position = position
-            .get()
-            .filter(|position| position.exists(defs, world.reader()));
-        if let Some(area_id) = position.and_then(component::Position::area_id) {
-            let path_ids = list_visible_path_ids(defs, world, actor_id);
-            visits.push((entity_id.clone(), area_id.clone(), path_ids));
-        }
-    }
-    for (entity_id, area_id, path_ids) in visits {
-        (world.get_mut::<component::Visit>(&entity_id)).set(area_id.as_str(), path_ids)?;
+    let actor_area_ids = world.list_actor_area_ids();
+    let actor_area_ids: Vec<_> = actor_area_ids
+        .map(|(id, area_id)| (id.clone(), area_id.clone()))
+        .collect();
+    for (actor_id, area_id) in actor_area_ids {
+        write_visit(defs, world, &actor_id, &area_id)?;
     }
     Ok(())
 }
 
-/// The paths of the exits this actor sees, as their visit to the area keeps them.
-pub(crate) fn list_visible_path_ids(
+/// Write `actor_id`'s visit to `area_id`, with the exits they see there.
+pub(crate) fn write_visit(
     defs: &PackDefs,
-    world: &ecs::World<Save>,
-    actor_id: &ActorId,
-) -> Vec<String> {
-    let exits = list_visible_exits(defs, world, actor_id).into_iter();
-    exits.map(|exit| exit.path_id).collect()
-}
-
-/// The exits of this actor's area that they are allowed to see.
-pub(crate) fn list_visible_exits(
-    defs: &PackDefs,
-    world: &ecs::World<Save>,
-    actor_id: &ActorId,
-) -> Vec<ExitView> {
-    let entity_id = entity::Id::Actor(actor_id.clone());
-    let area_id = world
-        .reader()
-        .get::<component::Position>(&entity_id)
-        .area_id();
-    area_id.map_or(Vec::new(), |area_id| {
-        list_visible_exits_at(defs, world, actor_id, area_id.as_str())
-    })
-}
-
-/// Ticks until the rule and its exit end, read for the acting actor. Zero means it
-/// ends now. A negative count is `OUT_OF_RANGE`.
-pub(crate) fn read_span_ticks(context: &Context, rule: &Rule) -> Result<u64, Reason> {
-    let start_cost = rule.start_cost.as_ref();
-    let mut ticks = start_cost.map_or(Ok(0), |cost| cost::read_ticks(context, cost))?;
-    if let Ok(Some(exit)) = find_exit(context, rule) {
-        ticks = ticks.saturating_add(cost::read_ticks(context, &exit.path_def.cost)?);
-    }
-    Ok(ticks)
-}
-
-/// One action whose end tick has been reached. The actor is no longer busy.
-pub(crate) struct DueAction {
-    pub actor_id: ActorId,
-    pub until: u64,
-    pub pending: PendingAction,
-}
-
-/// Clear every action that ends at or before `until`, earliest first.
-pub(crate) fn take_due_actions(
     world: &mut ecs::Writer<'_, Save>,
-    until: u64,
-) -> Result<Vec<DueAction>, Reason> {
-    let mut due_keys: Vec<(u64, ActorId)> = Vec::new();
-    for (entity_id, act) in world.reader().query::<&component::Act>().iter() {
-        let act = act.get();
-        if let (entity::Id::Actor(actor_id), Some(busy_until), Some(_)) =
-            (entity_id, act.busy_until, &act.pending)
-        {
-            if busy_until <= until {
-                due_keys.push((busy_until, actor_id.clone()));
-            }
-        }
-    }
-    due_keys.sort();
-    let mut due_actions = Vec::new();
-    for (busy_until, actor_id) in due_keys {
-        let entity_id = entity::Id::Actor(actor_id.clone());
-        let Some(pending) = world.get_mut::<component::Act>(&entity_id).take_pending()? else {
-            continue;
-        };
-        due_actions.push(DueAction {
-            actor_id,
-            until: busy_until,
-            pending,
-        });
-    }
-    Ok(due_actions)
+    actor_id: &ActorId,
+    area_id: &AreaId,
+) -> Result<(), Reason> {
+    let exits = list_existing_exits(defs, world, area_id.as_str());
+    let visible_exits = exits.filter(|exit| is_revealed(world, actor_id, exit));
+    let exit_ids = visible_exits.map(|exit| exit.id.clone()).collect();
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    (world.get_mut::<component::Visit>(&entity_id)).set(area_id.as_str(), exit_ids)
 }

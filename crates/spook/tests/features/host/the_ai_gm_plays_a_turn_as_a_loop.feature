@@ -19,23 +19,23 @@ Feature: The AI GM plays a turn as a loop
     And the perceive as Rowan holds "lamp_oil 4" lying in the area and carries nothing
 
   Scenario: A perceive of one area holds who and what is there, a perceive of the world holds every area and the world's meters, and each holds the exits, each key explained
-    Given a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world
+    Given a docks session with a claimed PC, the NPC Mira in the shop, Aldric on a tile two high, and a shown and a hidden meter on the shop and on the world
     And a scripted model that perceives the shop and the world, then ends the turn
     When the player says "evening" to the AI GM
     Then the perceive of the shop holds exactly "actors, area, area_description, area_items, cast, exits, meters"
-    And the perceive of the shop holds the actors "aldric, mira, rowan" with the cast's prose
+    And the perceive of the shop holds the actors "aldric [4,1,2] s, mira [2,0,0] s, rowan [2,0,0] s" with the cast's prose
     And the perceive of the shop holds "lamp_oil 4" lying in the area and the meter "comfort 2"
     And the perceive of the shop holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
     And the perceive of the world holds exactly "areas, kind, world_meters"
     And the perceive of the world holds the world meter "omen 1" and exactly these areas:
       | area         | name         | exits                                                                                                                                       |
       | docks_shop   | Docks Shop   | docks_shop.docks_street to docks_street, stairs to mira_rooms locked                                                                        |
-      | docks_street | Docks Street | docks_shop.docks_street to docks_shop, docks_street.gate_yard to gate_yard                                                                  |
-      | gate_yard    | Gate Yard    | gate_yard.mill_lane to mill_lane locked, gate_yard.loft to loft, gate_yard.wheel_shed to wheel_shed, docks_street.gate_yard to docks_street |
-      | loft         | Loft         | gate_yard.loft to gate_yard                                                                                                                 |
+      | docks_street | Docks Street | docks_street.docks_shop to docks_shop, docks_street.gate_yard to gate_yard                                                                  |
+      | gate_yard    | Gate Yard    | gate_yard.mill_lane to mill_lane locked, gate_yard.loft to loft, gate_yard.wheel_shed to wheel_shed, gate_yard.docks_street to docks_street |
+      | loft         | Loft         | loft.gate_yard to gate_yard                                                                                                                 |
       | mill_lane    | Mill Lane    | mill_lane.gate_yard to gate_yard                                                                                                            |
       | mira_rooms   | Mira's Rooms | stairs to docks_shop locked                                                                                                                 |
-      | wheel_shed   | Wheel Shed   | gate_yard.wheel_shed to gate_yard                                                                                                           |
+      | wheel_shed   | Wheel Shed   | wheel_shed.gate_yard to gate_yard                                                                                                           |
     And each tool's description names each key of its result
 
   Scenario: A perceive of an area holds the first 800 characters of its gm_notes, and one as an actor there or of an area without them holds none
@@ -61,7 +61,7 @@ Feature: The AI GM plays a turn as a loop
     And that observation's tape line "evening" from "player:harbormouse", heard by "harbormouse", holds only from, to, recipients and text
     And the model's tool results hold exactly these keys:
       | tool     | keys                                                                                                   |
-      | perceive | area, area_description, area_items, cast, exits, habits, items_carried, meters, viewer, visible_actors |
+      | perceive | actors, area, area_description, area_items, cast, exits, habits, items_carried, meters, position, rotation, viewer |
       | say      | from, kind, recipients, text, to                                                                       |
       | queue    | actor, kind, target, verb                                                                              |
       | end_turn | changed_keys, dice, kind, rolls, show_effects                                                          |
@@ -183,16 +183,16 @@ Feature: The AI GM plays a turn as a loop
     And round index is 0
     And that observation's queued verbs hold "briar wait"
 
-  Scenario: A model GM that connects while every PC is walking plays the walk to its end, and reads where the walker is before each turn
-    Given a docks session with Rowan claimed on a three-round walk to Mira's rooms, one round per fast-forward
+  Scenario: A model GM that connects while every PC is travelling plays the travel to its end, and reads where the PC is before each turn
+    Given a docks session with Rowan claimed on a three-round travel to Mira's rooms, one round per fast-forward
     When the AI GM connects
     Then Rowan arrives in Mira's rooms with no player input
     When the player then says "home"
     Then the model narrated 3 commits, each in a turn of its own
-    And those turns read Rowan at "path:stairs, path:stairs, mira_rooms"
+    And those turns read Rowan at "docks_shop, docks_shop, mira_rooms"
 
   Scenario: A turn that called end_turn does not commit again at its end
-    Given a docks session with Rowan claimed beside a two-round walk to the street, one round per fast-forward
+    Given a docks session with Rowan claimed where a travel takes two rounds, one round per fast-forward
     And a scripted model that ends the turn
     When the player queues "travel docks_shop.docks_street" for the AI GM
     And the player then says "thanks"

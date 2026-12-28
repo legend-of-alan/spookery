@@ -27,10 +27,6 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../templates/starter/world/areas/lane.glb"),
     ),
     (
-        "world/map.yaml",
-        include_bytes!("../templates/starter/world/map.yaml"),
-    ),
-    (
         "cast/keeper.yaml",
         include_bytes!("../templates/starter/cast/keeper.yaml"),
     ),

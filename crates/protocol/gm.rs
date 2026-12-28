@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{ItemStack, MeterView, Outcome, Refusal};
+use crate::{AreaActor, ExitView, ItemStack, MeterView, Outcome, Refusal};
 
 /// Deserialize a command's arguments. The argument types decide what is required.
 pub fn parse_args<T: DeserializeOwned>(args: &Map<String, Value>) -> Result<T, serde_json::Error> {
@@ -47,13 +47,11 @@ pub struct AreaView {
     /// The prose of the area, from its area file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    /// Every exit that exists, even one not yet revealed to any actor.
-    pub exits: Vec<ExitSummary>,
+    /// Every exit that exists, even one not yet revealed to any actor. An exit whose `if` asks about
+    /// the actor who takes it reads as locked.
+    pub exits: Vec<ExitView>,
     /// The actors in the area, in id order.
-    #[serde(rename = "actors")]
-    pub actor_ids: Vec<String>,
-    /// The name of each of `actors`, in the same order.
-    pub actor_names: Vec<String>,
+    pub actors: Vec<AreaActor>,
     /// The items lying in the area.
     pub items: Vec<ItemStack>,
     /// The area's own meters, without hidden ones.
@@ -81,22 +79,7 @@ pub struct WorldView {
 pub struct WorldAreaSummary {
     pub id: String,
     pub name: String,
-    pub exits: Vec<ExitSummary>,
-}
-
-/// An exit without its ticks, which are read for the actor who walks it, in `AreaView` and
-/// `WorldAreaSummary`, sent from the host to a GM client. Its fields mean what they do in an
-/// `ExitView`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct ExitSummary {
-    #[serde(rename = "path")]
-    pub path_id: String,
-    pub name: String,
-    #[serde(rename = "area")]
-    pub area_id: String,
-    pub area_name: String,
-    pub locked: bool,
+    pub exits: Vec<ExitView>,
 }
 
 /// The GM's `commit` command arguments, sent from a GM client to the host.
@@ -198,7 +181,7 @@ pub struct StatusPresence {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActorSummary {
     pub id: String,
-    /// The id of the area the actor is in, or `path:<id>` while it walks that path.
+    /// The id of the area the actor is in.
     #[serde(rename = "area")]
     pub area_id: String,
 }

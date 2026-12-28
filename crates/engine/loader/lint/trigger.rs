@@ -3,10 +3,9 @@
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
 use crate::game::pack_defs::rule::{
-    ChangeWatch, EffectTemplate, MoveDestination, Rule, ShowAudience,
+    ChangeWatch, EffectTemplate, MoveTemplate, Rule, ShowAudience, TeleportDestination,
 };
 use crate::game::pack_defs::PackDefs;
-use crate::rules::travel::exit;
 use crate::Reason;
 
 /// Change rules that set each other's watched values.
@@ -136,10 +135,10 @@ fn push_writes(defs: &PackDefs, effect: &EffectTemplate, writes: &mut Vec<Effect
                 }
             }
         }
-        EffectTemplate::Move {
-            to: MoveDestination::Area(area_id),
+        EffectTemplate::Move(MoveTemplate::Teleport {
+            to: TeleportDestination::Area(area_id, _),
             ..
-        } => writes.push(EffectWrite::Arrive(area_id.clone())),
+        }) => writes.push(EffectWrite::Arrive(area_id.to_string())),
         _ => {}
     }
 }
@@ -191,20 +190,15 @@ fn is_too_wide(recipients: &Recipients, audience: &Audience) -> bool {
 }
 
 /// Whether `watch` can match a change no actor holds, which has no subject: a meter the world,
-/// an area or a story carries, or a flag some rule sets on the world, an area, a story or an
-/// exit.
+/// an area or a story carries, or a flag some rule sets on the world, an area or a story.
 fn watches_world(defs: &PackDefs, watch: &ChangeWatch) -> bool {
     match watch {
         ChangeWatch::Meter { id, .. } => {
             defs.world_meters.contains_key(id)
                 || defs.meters.get(id).is_some_and(|def| !def.is_on_actor())
         }
-        ChangeWatch::Flag { id, .. } => {
-            (id == exit::OPEN_FLAG_ID
-                && defs.paths.iter().any(pack_defs::path::Def::is_conditional))
-                || super::find_flag_objects(defs, id)
-                    .any(|of| !matches!(of, pack_defs::grammar::Object::Actor(_)))
-        }
+        ChangeWatch::Flag { id, .. } => super::find_flag_objects(defs, id)
+            .any(|of| !matches!(of, pack_defs::grammar::Object::Actor(_))),
         _ => false,
     }
 }

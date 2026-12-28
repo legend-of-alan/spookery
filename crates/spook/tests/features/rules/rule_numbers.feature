@@ -49,7 +49,6 @@ Feature: Dice and arithmetic in rule numbers
       | self.nope     | expression reads meter 'nope', but no file declares meter 'nope'; declare the meter on that entity, or read one that exists (SCHEMA)       |
       | world.vigor   | expression reads meter 'vigor', but the world carries no meter 'vigor'; declare the meter on that entity, or read one that exists (SCHEMA) |
       | subject.vigor | 'subject' is not an entity; use self, or target for the verb's target (SCHEMA)                                                             |
-      | path:a.b.hp   | 'path:a.b' is a path, which has no meters (SCHEMA)                                                                                         |
       | 100000000d6   | expression '100000000d6' rolls more than 1000 dice (SCHEMA)                                                                                |
       | 0d6           | expression '0d6' rolls no dice (SCHEMA)                                                                                                    |
       | 10 / 0        | expression '10 / 0' divides by zero (SCHEMA)                                                                                               |
@@ -88,18 +87,15 @@ Feature: Dice and arithmetic in rule numbers
       | the hit's cost amount     | rules/verbs.yaml |
       | the hit's cost item count | rules/verbs.yaml |
       | the hit's cost ticks      | rules/verbs.yaml |
-      | the street exit's ticks   | world/map.yaml   |
 
-  Scenario: Every number in a rule line can read a meter, and an exit's ticks are read for each viewer
+  Scenario: Every number in a rule line can read a meter
     Given a docks session with Rowan and Wren present in the shop
     And the rule "stock" reads Rowan's rest of 3 in every number
-    And the pack has "self.assassination_debt + 3" as the street exit's ticks
     When Rowan plays "stock"
     Then Rowan's look shows "stocking until tick 1090"
     When rounds pass until tick 1090
     Then Rowan holds 4 chock
     And the fatigue has 5 ticks left
-    And the street exit shows 5 ticks to Rowan and 0 to Wren, who carries no assassination_debt
 
   Scenario Outline: A number read out of range at play refuses the verb OUT_OF_RANGE
     Given a docks session with Rowan and Wren present in the shop
@@ -108,7 +104,7 @@ Feature: Dice and arithmetic in rule numbers
 
     Examples:
       | field                       | number          | verb                |
-      | the street exit's ticks     | self.rest - 4   | travel docks_street |
+      | the travel rule's ticks     | self.rest - 4   | travel docks_street |
       | the strain's modifier ticks | self.rest - 3   | strain              |
       | the strain's cycle bound    | self.rest * 500 | strain              |
 

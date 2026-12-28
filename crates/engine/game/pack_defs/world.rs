@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use super::entity::{ActorId, AreaId};
 
-#[derive(Default)]
 pub struct Def {
     /// The flags it starts with.
     pub flag_ids: Vec<String>,
@@ -17,6 +16,21 @@ pub struct Def {
     pub time: Time,
     /// Each cycle's length in ticks, by its id. `cycle` conds read it.
     pub cycles: BTreeMap<String, u64>,
+    /// How much higher than its own tile an actor may step.
+    pub max_climb: u16,
+}
+
+impl Default for Def {
+    fn default() -> Self {
+        Self {
+            flag_ids: Vec::new(),
+            meter_bases: BTreeMap::new(),
+            notes: BTreeMap::new(),
+            time: Time::default(),
+            cycles: BTreeMap::new(),
+            max_climb: 1,
+        }
+    }
 }
 
 /// How game time runs against real time: when rounds play with no player present, and the ticks

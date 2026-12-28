@@ -15,9 +15,3 @@ Feature: A perceive names one scope
     Given the shop has an exit revealed by the found_trapdoor flag
     And Mira is standing in the shop
     Then the area scope and the world scope show the shop with the exits "docks_shop.docks_street, stairs locked, trapdoor"
-
-  Scenario: The world scope shows an exit locked after the round that locks it
-    Given Mira opened the stair door
-    Then the world scope shows the stairs open from both ends
-    When Aldric bolts the stairs, whose flag effect on its target sets open on path:stairs to false
-    Then the world scope shows the stairs locked from both ends

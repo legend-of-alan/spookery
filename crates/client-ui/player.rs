@@ -205,7 +205,7 @@ fn parse_command<'l>(line: &'l str, view: &protocol::ActorView) -> Option<(&'l s
     if command == "say" || command == "tell" {
         let (head, text) = rest.split_once(' ').unwrap_or((rest, ""));
         let args = if head == "area" && !text.is_empty() {
-            json!({ "to": { "area": view.position.area_id }, "text": text })
+            json!({ "to": { "area": view.area.area_id }, "text": text })
         } else if !text.is_empty() {
             json!({ "to": { "actor": head }, "text": text })
         } else {

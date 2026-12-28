@@ -1,5 +1,4 @@
 use spookery_engine::testing::replay_world;
-use spookery_engine::{component, entity};
 use std::fs;
 use std::path::Path;
 
@@ -146,9 +145,7 @@ async fn a_docks_session_where_miras_vigor_contests_a_mark(world: &mut World) {
     super::pack_copy::add_verb(&pack, CONTESTED_MARK_ROW);
     set_vigor(&pack, "mira", MIRA_VIGOR);
     crate::support::edit_save(&pack, |now| {
-        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
-            .set("docks_shop")
-            .unwrap();
+        support::set_area(now, "mira", "docks_shop");
     });
     listen_and_claim_both(world, &pack).await;
 }
@@ -553,9 +550,7 @@ async fn prepare_press(world: &mut World, base: i64, is_claimed: bool) {
     super::pack_copy::add_verb(&pack, PRESS_ROW);
     set_vigor(&pack, "rowan", base);
     crate::support::edit_save(&pack, |now| {
-        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
-            .set("docks_shop")
-            .unwrap();
+        support::set_area(now, "mira", "docks_shop");
     });
     if is_claimed {
         listen_and_claim_both(world, &pack).await;

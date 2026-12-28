@@ -1,4 +1,4 @@
-use spookery_engine::testing::{add_actor, read_position_text, remove_actor, replay_world};
+use spookery_engine::testing::{add_actor, read_area_id, remove_actor, replay_world};
 use spookery_engine::{component, entity, Modifier, Presence};
 use std::fs;
 use std::path::Path;
@@ -174,13 +174,10 @@ fn state_rev_is_2(world: &mut World) {
     let now = replay_world(host::find_pack(world));
     assert_eq!(now.state_rev, 2);
     assert_eq!(now.pack_rev, read_docks_pack_rev());
-    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
+    assert_eq!(read_area_id(&now, "rowan"), "docks_shop");
     assert_eq!(
-        now.reader()
-            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
-            .get("lamp_oil")
-            .copied(),
-        Some(4u32)
+        support::count_floor_items(&now, "docks_shop", "lamp_oil"),
+        4
     );
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
 }
@@ -196,7 +193,7 @@ fn keeps_the_headers_hand_edits(world: &mut World) {
     assert_eq!(now.world_time, 7);
     assert_eq!(now.round_index, 0);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
-    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
+    assert_eq!(read_area_id(&now, "rowan"), "docks_shop");
 }
 
 #[when(expr = "the shop's lamp oil is hand edited to {int}")]
@@ -204,7 +201,7 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
     let pack = host::find_pack(world);
     let path = pack.join("state/save.yaml");
     let text = fs::read_to_string(&path).unwrap();
-    let edited = text.replacen("    lamp_oil: 4\n", &format!("    lamp_oil: {count}\n"), 1);
+    let edited = text.replacen("      count: 4\n", &format!("      count: {count}\n"), 1);
     assert_ne!(edited, text, "the shop did not hold 4 lamp oil\n{text}");
     fs::write(&path, edited).unwrap();
     world.pack_files_before = support::read_files(pack);
@@ -242,9 +239,8 @@ fn the_save_lists_no_meters_on(world: &mut World, entity_text: String) {
 #[then(expr = "the shop has {int} lamp oil")]
 fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
     let now = replay_world(host::find_pack(world));
-    let shop = entity::Id::Area("docks_shop".into());
-    let stock = now.reader().get::<component::Item>(&shop);
-    assert_eq!(stock.get("lamp_oil").copied(), Some(count));
+    let oil = support::count_floor_items(&now, "docks_shop", "lamp_oil");
+    assert_eq!(oil, count);
 }
 
 #[when(regex = r"^the operator migrates a copy of (\S+)$")]
@@ -287,17 +283,11 @@ fn the_pack_sets_vigors_base(world: &mut World, base: i64) {
     replace_in_file(&path, from, &to);
 }
 
-#[when(expr = "the pack drops the path from mill_lane to gate_yard")]
-fn the_pack_drops_a_path(world: &mut World) {
-    let path = host::find_pack(world).join("world/map.yaml");
-    replace_in_file(&path, "  - path: mill_lane -> gate_yard\n", "");
-}
-
-#[when(expr = "the pack adds a store room with no path, a chock and a draught meter")]
+#[when(expr = "the pack adds a store room with no exit, a chock and a draught meter")]
 fn the_pack_adds_a_store_room(world: &mut World) {
     let path = host::find_pack(world).join("world/areas/store_room.yaml");
     let meters = "meters:\n  - id: draught\n    base: 2\n    min: 0\n    base_cap: 3\n    max: 3\n";
-    let head = "schema: area\nid: store_room\nitems:\n  chock: 2\nname: Store Room\nmesh: placeholder.glb\n";
+    let head = "schema: area\nid: store_room\nitems:\n  - id: chock\n    tile: [1, 0]\n    count: 2\nname: Store Room\nmesh: placeholder.glb\ngrid:\n  size: [5, 4]\n";
     fs::write(path, format!("{head}{meters}description: Crates.\n")).unwrap();
 }
 
@@ -306,7 +296,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
     let pack = host::find_pack(world);
     let modifiers_text = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
     fs::write(pack.join("rules/modifiers.yaml"), modifiers_text).unwrap();
-    let porter = "schema: cast\nid: porter\ncontrol_type: npc\narea: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
+    let porter = "schema: cast\nid: porter\ncontrol_type: npc\narea: docks_shop\nposition: [0, 0]\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
     add_actor(pack, "porter", porter);
     let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
@@ -331,8 +321,8 @@ fn the_pack_drops_the_porter(world: &mut World) {
     world.pack_files_before = support::read_files(pack);
 }
 
-#[when(expr = "harbormouse walks to {word}")]
-fn harbormouse_walks_to(world: &mut World, area_id: String) {
+#[when(expr = "harbormouse travels to {word}")]
+fn harbormouse_travels_to(world: &mut World, area_id: String) {
     let mut session = super::save::open(host::find_pack(world));
     let harbormouse = "harbormouse".into();
     let presence = Presence {
@@ -343,23 +333,28 @@ fn harbormouse_walks_to(world: &mut World, area_id: String) {
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for _ in 0..10 {
         session.commit_round(&presence).unwrap();
-        if read_position_text(session.world(), "harbormouse") == area_id {
+        if read_area_id(session.world(), "harbormouse") == area_id {
             return;
         }
     }
     panic!("harbormouse did not reach {area_id}");
 }
 
-#[when(expr = "the pack drops the area {word} and its paths")]
+#[when(expr = "the pack drops the area {word} and the exits to it")]
 fn the_pack_drops_an_area(world: &mut World, area_id: String) {
     let pack = host::find_pack(world);
     fs::remove_file(pack.join(format!("world/areas/{area_id}.yaml"))).unwrap();
-    let map_path = pack.join("world/map.yaml");
-    let map = fs::read_to_string(&map_path).unwrap();
-    let is_kept =
-        |line: &&str| !(line.starts_with("  - path: ") && line.ends_with(&format!(" {area_id}")));
-    let kept: Vec<&str> = map.lines().filter(is_kept).collect();
-    fs::write(&map_path, format!("{}\n", kept.join("\n"))).unwrap();
+    for (area_file, bytes) in support::read_files(&pack.join("world/areas")) {
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        let exit = format!("  - tile: [2, 0]\n    to_area: {area_id}\n    to_tile: [2, 0]\n");
+        fs::write(
+            pack.join("world/areas").join(area_file),
+            text.replace(&exit, ""),
+        )
+        .unwrap();
+    }
     world.pack_files_before = support::read_files(pack);
 }
 
@@ -371,7 +366,9 @@ fn harbormouses_map_and_help_answer(world: &mut World, area_id: String) {
     let visits = (session.world().reader()).get::<component::Visit>(&entity_id);
     let has_visit = visits.iter().any(|(visited_id, _)| visited_id == area_id);
     assert!(has_visit, "harbormouse never visited {area_id}");
-    let map = session.build_map(&harbormouse).expect("the map answers");
+    let map = session
+        .build_map(&Presence::default(), &harbormouse)
+        .expect("the map answers");
     let area_ids: Vec<&str> = map.iter().map(|area| area.area_id.as_str()).collect();
     assert!(area_ids.contains(&"gate_yard"), "{area_ids:?}");
     assert!(!area_ids.contains(&area_id.as_str()), "{area_ids:?}");

@@ -23,11 +23,10 @@ const FILES_CAP_BYTES: u64 = ASSET_BUNDLE_CAP_BYTES - (1 << 20);
 /// Each area whose mesh is not a usable file of the pack at `root`.
 pub(in crate::loader) fn find_bad_meshes(root: &Path, defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for mesh in defs.areas.values().map(|area| &area.mesh) {
-        let checked = header::read(root, &mesh.mesh_path).and_then(|header| header.check_glb());
+    for area in defs.areas.values() {
+        let checked = header::read(root, &area.mesh_path).and_then(|header| header.check_glb());
         diagnostics.extend(checked.err().map(|error| {
-            Diagnostic::schema_error(&mesh.area_file, &error.message, error.hint)
-                .at_key_path("mesh")
+            Diagnostic::schema_error(&area.file, &error.message, error.hint).at_key_path("mesh")
         }));
     }
     diagnostics

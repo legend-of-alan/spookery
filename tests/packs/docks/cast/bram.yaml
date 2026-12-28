@@ -2,6 +2,7 @@ schema: cast
 id: bram
 control_type: npc
 area: docks_street
+position: [4, 1]
 name: Bram
 examine_text: |
   Bram walks the night watch between the street and the shop.

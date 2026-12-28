@@ -6,7 +6,6 @@ use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
 use super::save::open;
-use super::travel::give_key_and_open_stairs;
 use super::triggers::read_world_flags;
 use crate::support::{
     self, append, copy_pack, edit_save, load_defs, match_save_to_pack, read_act, replay_world,
@@ -46,22 +45,15 @@ fn add_verb(world: &World, rule: &str) {
 fn rowan_and_wren_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "lifecycle");
     edit_save(&pack, |now| {
-        now.get_mut::<component::Position>(&entity::Id::Actor("wren".into()))
-            .set("docks_shop")
-            .unwrap();
+        support::set_area(now, "wren", "docks_shop");
     });
     world.pack = Some(pack);
 }
 
-#[given(expr = "the stairs take {int} ticks and Rowan holds the brass key")]
-fn the_stairs_take(world: &mut World, ticks: u64) {
-    let pack = world.pack.clone().unwrap();
-    super::pack_copy::replace_in_file(
-        &pack.join("world/map.yaml"),
-        "    name: stairs\n    cost:\n      ticks: 2\n",
-        &format!("    name: stairs\n    cost:\n      ticks: {ticks}\n"),
-    );
-    edit_save(&pack, give_key_and_open_stairs);
+#[given(expr = "Rowan holds the brass key")]
+fn rowan_holds_the_brass_key(world: &mut World) {
+    let pack = world.pack.as_ref().unwrap();
+    edit_save(pack, |now| support::give_item(now, "rowan", "brass_key"));
 }
 
 #[given(expr = "the rule {string} teleports Rowan to mira_rooms and takes {int} ticks")]
@@ -72,6 +64,30 @@ fn a_timed_teleport(world: &mut World, verb: String, ticks: u64) {
             "\n  - id: {verb}\n    when:\n      verb: {verb}\n    cost:\n      ticks: {ticks}\n    do:\n      - move:\n          to: mira_rooms\n          teleport: true\n"
         ),
     );
+}
+
+/// The verb sets the flag `shoved` on its target, and a story rule moves whoever gets that flag.
+/// `destination` is `1,1 of their area`, or the tile of a `stairs` exit this gives the street.
+#[given(regex = r#"^the rule "(\w+)" moves the actor it names to (.+)$"#)]
+fn a_rule_moves_its_target(world: &mut World, verb: String, destination: String) {
+    let pack = world.pack.as_ref().unwrap();
+    let move_yaml = match destination.as_str() {
+        "1,1 of their area" => "{ to: here, position: [1, 1], teleport: true }",
+        "the street's own stairs" => {
+            let street_path = pack.join("world/areas/docks_street.yaml");
+            let gate_exit = "  - tile: [2, 0]\n    to_area: gate_yard\n";
+            let stairs_exit = "  - id: stairs\n    tile: [2, 0]\n    to_area: gate_yard\n";
+            crate::pack_copy::replace_in_file(&street_path, gate_exit, stairs_exit);
+            "{ to: docks_street, position: [2, 0], teleport: true }"
+        }
+        _ => panic!("no such destination: {destination}"),
+    };
+    let rule = format!("\n  - id: {verb}\n    when: {{ verb: {verb}, target: actor }}\n    do:\n      - flag: {{ of: target, id: shoved, value: true }}\n");
+    let story = format!("schema: story\nid: shoves\nrules:\n  - id: move_shoved\n    when: {{ change: {{ flag: shoved, becomes: true }} }}\n    do:\n      - move: {move_yaml}\n");
+    let story_dir = pack.join("story");
+    fs::create_dir_all(&story_dir).unwrap();
+    fs::write(story_dir.join("shoves.yaml"), story).unwrap();
+    add_verb(world, &rule);
 }
 
 #[given(expr = "the rule {string} takes {int} ticks and has a cooldown of {int} ticks")]
@@ -124,29 +140,6 @@ fn a_cancellable_rule(world: &mut World, verb: String, ticks: u64, rest: u64) {
     add_verb(world, &build_timed_verb(&verb, ticks, &extra));
 }
 
-#[given(expr = "the rule \"travel\" is cancellable")]
-fn travel_is_cancellable(world: &mut World) {
-    let pack = world.pack.as_ref().unwrap();
-    let path = pack.join("rules/verbs.yaml");
-    let text = fs::read_to_string(&path).unwrap();
-    let next = text.replace(
-        "      target: path
-    do:
-      - move:
-          via: target
-",
-        "      target: path
-    cancellable: true
-    do:
-      - move:
-          via: target
-",
-    );
-    assert_ne!(next, text, "the travel rule moved");
-    fs::write(&path, next).unwrap();
-    match_save_to_pack(pack);
-}
-
 #[then(expr = "{string} never ended and Rowan paid {int} rest")]
 fn never_ended(world: &mut World, verb: String, rest: i64) {
     let now = replay_world(world.pack.as_ref().unwrap());
@@ -178,6 +171,7 @@ fn player_plays(world: &mut World, name: String, line: String) {
     let mut session = open(pack);
     queue(&mut session, &actor_id, &line);
     let output = commit_pair_round(&mut session);
+    world.refusals = support::list_refusals(&output.reports);
     let rowan_seen = output
         .seen
         .into_iter()
@@ -202,6 +196,11 @@ fn rounds_pass_until(world: &mut World, tick: u64) {
     assert_eq!(session.world().world_time, tick);
 }
 
+#[then(expr = "the round refused Rowan's action with {word}")]
+fn the_round_refused_rowan(world: &mut World, code: String) {
+    assert_eq!(world.refusals, format!("rowan {code}"));
+}
+
 #[then(expr = "Rowan holds {int} {word}")]
 fn rowan_holds(world: &mut World, count: u32, id: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
@@ -222,14 +221,14 @@ fn rowan_used_the_act(world: &mut World, round: u64) {
     assert_eq!(read_act(&now, "rowan").last_act_round, round);
 }
 
-#[then(expr = "Wren's look does not show Rowan")]
-fn wrens_look_does_not_show_rowan(world: &mut World) {
+#[then(expr = "Wren's look shows Rowan")]
+fn wrens_look_shows_rowan(world: &mut World) {
     let session = open(world.pack.as_ref().unwrap());
     let view = session.perceive(&build_presence(), "wren").unwrap();
     assert!(
-        !view.visible_actor_ids.iter().any(|id| id == "rowan"),
+        view.actors.iter().any(|actor| actor.id == "rowan"),
         "{:?}",
-        view.visible_actor_ids
+        view.actors
     );
 }
 
@@ -253,21 +252,6 @@ fn rowans_look_shows(world: &mut World, line: String) {
     let session = open(world.pack.as_ref().unwrap());
     let view = session.perceive(&build_presence(), "rowan").unwrap();
     assert_eq!(view.busy, line);
-}
-
-#[then(
-    expr = "the street exit shows {int} ticks to Rowan and {int} to Wren, who carries no assassination_debt"
-)]
-fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
-    let session = open(world.pack.as_ref().unwrap());
-    let street_ticks = |viewer_id| {
-        let view = session.perceive(&build_presence(), viewer_id).unwrap();
-        let street =
-            (view.area.exits.iter()).find(|exit| exit.path_id == "docks_shop.docks_street");
-        street.unwrap().ticks
-    };
-    assert_eq!(street_ticks("rowan"), rowan_ticks);
-    assert_eq!(street_ticks("wren"), wren_ticks);
 }
 
 #[then(expr = "Rowan's {string} is refused {word} at once")]
