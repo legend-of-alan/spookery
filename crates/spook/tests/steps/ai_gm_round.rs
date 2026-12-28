@@ -178,14 +178,27 @@ fn that_observation_holds_queued_verbs(world: &mut World, queued: String) {
 
 #[then(expr = "Rowan arrives in Mira's rooms with no player input")]
 async fn rowan_arrives_in_miras_rooms(world: &mut World) {
-    let needle = "\"area\":\"mira_rooms\"";
+    let needle = r#""area":{"area":"mira_rooms""#;
     host::wait_player_from(world, world.player_text_offset, needle).await;
 }
 
-/// Read once a later turn opened, so every commit before it has had its turn.
+/// Read once the commit turn that shows Rowan in Mira's rooms opened, so every commit of the
+/// travel has had its turn.
 #[then(expr = "the model narrated {int} commits, each in a turn of its own")]
-fn the_model_narrated_each_commit(world: &mut World, count: usize) {
-    let observations = list_commit_turn_observations(world);
+async fn the_model_narrated_each_commit(world: &mut World, count: usize) {
+    let observations = wait::until("a commit turn with Rowan in Mira's rooms", async || {
+        let observations = list_commit_turn_observations(world);
+        let shows_mira_rooms = (observations.iter()).any(|observation| {
+            (observation["actors"].as_array().into_iter().flatten())
+                .any(|actor| actor["id"] == "rowan" && actor["area"] == "mira_rooms")
+        });
+        if shows_mira_rooms {
+            Ok(observations)
+        } else {
+            Err(format!("{observations:?}"))
+        }
+    })
+    .await;
     assert_eq!(observations.len(), count, "{observations:?}");
     for (index, observation) in observations.iter().enumerate() {
         let commits = observation["recent_commits"].as_array();
