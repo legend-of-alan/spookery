@@ -1,4 +1,4 @@
-//! The change rules that fire on the changes since the last take, edge-triggered, to a fixpoint,
+//! The change rules that fire on the changes since the reports were last read, edge-triggered, to a fixpoint,
 //! after each start and each end lands.
 
 pub(crate) mod net_changes;
@@ -28,7 +28,7 @@ use crate::round::stages::triggers::net_changes::SpatialChange;
 /// `trigger_depth` step and does not run.
 pub(crate) const MAX_DEPTH: u64 = 4;
 
-/// Fire the change rules the changes since the last take match, then again on what they write,
+/// Fire the change rules the changes since the reports were last read match, then again on what they write,
 /// in at most `MAX_DEPTH` passes. Every change record goes on the ledger.
 pub(crate) fn run(round: &mut round::Round<'_>) {
     let rules = list_change_rules(round.defs, round.world.reader());

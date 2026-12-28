@@ -1,4 +1,4 @@
-//! The net changes since the last take: one per key, and one for each actor that stands somewhere
+//! The net changes since the reports were last read: one per key, and one for each actor that stands somewhere
 //! else.
 
 use std::collections::btree_map::Entry;
@@ -14,10 +14,10 @@ use crate::game::Save;
 use crate::rules::meter;
 use spookery_protocol::ChangeValue;
 
-/// The changes since the last take, one per key from its first value to its last, less the
-/// keys that came back to where they were, in key order. A meter reads as rules read it, at the
-/// last take and now, so a modifier's write also changes the meter it adds to. An actor that moved
-/// also gives a `SpatialChange`. A move within one area gives only that.
+/// The changes since the reports were last read, one per key from its first value to its last, less the
+/// keys that came back to where they were, in key order. A meter reads as rules read it, as it was
+/// when the reports were last read and as it is now, so a modifier's write also changes the meter it
+/// adds to. An actor that moved also gives a `SpatialChange`. A move within one area gives only that.
 pub(crate) fn run(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
@@ -86,7 +86,7 @@ pub(crate) fn run(
     (changes, spatial_changes)
 }
 
-/// Where an actor stood at the last take, and where it stands now: an area and a tile in it.
+/// Where an actor stood when the reports were last read, and where it stands now: an area and a tile in it.
 #[derive(Debug, PartialEq)]
 pub(crate) struct SpatialChange {
     pub(super) actor_id: ActorId,
@@ -94,7 +94,7 @@ pub(crate) struct SpatialChange {
     pub(super) after: Option<(AreaId, Position)>,
 }
 
-/// One change for each actor that stands somewhere else than at the last take, in id order. An
+/// One change for each actor that stands somewhere else than when the reports were last read, in id order. An
 /// area or a transform no write replaced reads as it is now.
 fn build_spatial_changes(
     world: &ecs::World<Save>,
@@ -128,8 +128,8 @@ fn build_spatial_changes(
 }
 
 /// Meter `key`'s change as rules read it. Before, from `previous_row` where a write handed it over
-/// and from the meter as it is where none did, plus the actor's modifiers as they were at the last
-/// take: the ones on it now, with each in `replaced_modifiers` put back. After, as it is now.
+/// and from the meter as it is where none did, plus the actor's modifiers as they were when the
+/// reports were last read: the ones on it now, with each in `replaced_modifiers` put back. After, as it is now.
 fn build_meter_change(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -171,7 +171,7 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_meter_that_comes_back_inside_one_take_is_not_taken() {
+    fn a_meter_that_comes_back_before_the_reports_are_read_is_not_reported() {
         let (mut defs, save) = testing::load_docks();
         let fatigue = pack_defs::modifier::Def {
             meter_id: "rest".to_string(),

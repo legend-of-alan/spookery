@@ -7,7 +7,7 @@
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
 //!     When random effects on every store, the actor's area and transform, floor items, equipment, visited areas and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
 //!     Then each rollback leaves the save, its world time included, as it was when its savepoint was taken
-//!     And each take reports every meter whose value moved since the last take
+//!     And each read of the net changes reports every meter whose value moved since the reports were last read
 //!     And rolling back to the first savepoint leaves no change to report
 //! ```
 //!
@@ -43,7 +43,7 @@ use proptest::test_runner::{TestCaseError, TestRunner};
 enum Step {
     Savepoint,
     Rollback,
-    Take,
+    NetChanges,
     Item(&'static str, &'static str, i64),
     FloorItem(Position, &'static str, i64),
     Meter(entity::Id, &'static str, i64),
@@ -156,7 +156,7 @@ fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), Te
         saved: save::emit(world).expect("the save writes"),
     };
     let mut open_savepoints = vec![build_open_savepoint(&world)];
-    let mut taken = parse_world(start_save);
+    let mut last_read = parse_world(start_save);
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Savepoint => open_savepoints.push(build_open_savepoint(&world)),
@@ -165,12 +165,12 @@ fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), Te
                 roll_back(&mut world, open_savepoint)?;
             }
             Step::Rollback => {}
-            Step::Take if open_savepoints.len() == 1 => {
+            Step::NetChanges if open_savepoints.len() == 1 => {
                 let (changes, _) = triggers::net_changes::run(defs, &mut world);
-                check_changed_meters_reported(defs, &taken, &world, &changes)?;
-                taken = parse_world(&save::emit(&world).expect("the save writes"));
+                check_changed_meters_reported(defs, &last_read, &world, &changes)?;
+                last_read = parse_world(&save::emit(&world).expect("the save writes"));
             }
-            Step::Take => {}
+            Step::NetChanges => {}
             Step::Expire => {
                 let _ = world.expire_modifiers(u64::MAX);
             }
@@ -231,11 +231,11 @@ fn roll_back(
     Ok(())
 }
 
-/// Every meter whose value differs between `taken` and `now` is in `changes`, with the
-/// value it had at the last take and the value it has now.
+/// Every meter whose value differs between `last_read` and `now` is in `changes`, with the
+/// value it had when the reports were last read and the value it has now.
 fn check_changed_meters_reported(
     defs: &PackDefs,
-    taken: &ecs::World<Save>,
+    last_read: &ecs::World<Save>,
     now: &ecs::World<Save>,
     changes: &[Change],
 ) -> Result<(), TestCaseError> {
@@ -246,7 +246,7 @@ fn check_changed_meters_reported(
     let meters = now.reader().query::<&Meter>();
     for (entity_id, meter_id, _) in meters.iter().flat_map(|(_, meters)| meters.iter_with_id()) {
         let (before, after) = (
-            read_value(taken, entity_id, meter_id),
+            read_value(last_read, entity_id, meter_id),
             read_value(now, entity_id, meter_id),
         );
         if before == after {
@@ -329,7 +329,7 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
         },
         Step::Savepoint
         | Step::Rollback
-        | Step::Take
+        | Step::NetChanges
         | Step::Expire
         | Step::Act(_)
         | Step::ResetIdleWindowCount
@@ -378,7 +378,7 @@ fn pick_step() -> impl Strategy<Value = Step> {
     prop_oneof![
         3 => Just(Step::Savepoint),
         3 => Just(Step::Rollback),
-        2 => Just(Step::Take),
+        2 => Just(Step::NetChanges),
         1 => (select(vec!["mira", "bram"]), select(vec!["lamp_oil", "brass_key"]), -3i64..=3)
             .prop_map(|(actor_id, id, delta)| Step::Item(actor_id, id, delta)),
         2 => (pick_position(), select(vec!["lamp_oil", "brass_key"]), -3i64..=3)
