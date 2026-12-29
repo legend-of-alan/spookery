@@ -79,7 +79,8 @@ pub(crate) async fn handle<M: Model, Conn: Connection>(
 }
 
 /// One reply as the model reads it in a tool result: an actor's view or an area as `perceive`
-/// shows it, the kept fields of a `say` or `queued` reply, a refusal, and any other reply, such as the world view, as sent.
+/// shows it, the kept fields of a `say` or `queued` reply, a refusal, and any other reply, such as
+/// the world view, as sent.
 pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
         HostPayload::ActorView(view) => return emit_json(&perceive::ActorReply::new(pack, *view)),

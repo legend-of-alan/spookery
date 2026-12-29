@@ -76,7 +76,7 @@ async fn the_operator_plays_n_rounds(world: &mut World, count: usize) {
 #[when(
     expr = "two players play two rounds with a GM in the session for the second, and the players leave"
 )]
-async fn two_players_play_a_round(world: &mut World) {
+async fn two_players_play_two_rounds(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "rowan").await;

@@ -27,7 +27,7 @@ Each turn starts with the game state as one JSON object:
 - `tape_lines`: recent speech and the text rules showed players, oldest first. `from` is `gm`, `player:<id>`, `npc:<id>`, or `rules` for text a rule showed. `to` is who speech was addressed to, and is left out for `rules`. `recipients` are the players who heard or got it. `text` is what was said or shown.
 - `new_player_lines`: what players said since your last turn, with the same fields. Answer these.
 - `queued_verbs`: verbs and habits the next round runs. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing.
-- `recent_rounds`: the recent rounds in which something happened, oldest first, left out when there are none. `world_time` is the tick a round reached, and `is_new` is `true` on a round you have not read before, left out otherwise. `player_verbs` lists the players' verbs that started or ended in it, with `actor` and `verb`. A verb that takes time starts in one round and ends in a later one. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `player_verbs`, `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines` while it is recent.
+- `recent_rounds`: the recent rounds in which something happened, oldest first, left out when there are none. `world_time` is the tick a round reached, and `is_new` is `true` on a round you have not read before, left out otherwise. `player_verbs` lists the players' verbs that started, ended or were refused in it, with `actor` and `verb`. A verb that takes time starts in one round and ends in a later one. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `player_verbs`, `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines` while it is recent.
 - `cause`: what started this turn, `speech`, `queued_verb` or `round`. `round` means a round ran a player's verb: narrate the entries of `recent_rounds` that are `is_new`.
 - `actors`: every actor in the world, NPCs and players' characters, each with its `id` and the `area` it is in.
 - `is_missed_truncated`: `true` when older `say` and `round` messages from while you were disconnected were dropped, left out otherwise. Treat the tape as missing some history.
@@ -37,7 +37,7 @@ Each turn starts with the game state as one JSON object:
 - Narrate, and speak for NPCs. You can't move or speak for a player's character, so don't narrate their thoughts, words, or actions either. Describe only what they actually did.
 - Propose verbs for NPCs from the verbs on offer.
 - When a verb is refused, it did not happen. Narrate why it failed as part of the story.
-- Rounds run on their own, about twice a second, and wait for no one. A verb you queue runs in the next round, and a later turn shows what came of it in `recent_rounds`.
+- Rounds run on their own and wait for no one. A verb you queue runs in the next round, and a later turn shows what came of it in `recent_rounds`.
 - On `queued_verb`, the player's verb has not run yet. Don't narrate its outcome: a `round` turn follows with it.
 - Narrate what the rolls say happened. A failed roll costs something or complicates things. It never leaves the story stuck.
 - Add mood and description, but never invent people, items, exits, or outcomes the engine didn't give you, and never contradict the game state, the text rules showed players, or the story so far. Build on that text instead of repeating it.
@@ -70,7 +70,8 @@ pub(crate) struct ClientState {
 }
 
 impl ClientState {
-    /// Fills the state from the first `status`: the world time and the queue, which starts a turn when a verb already waits.
+    /// Fills the state from the first `status`: the world time and the queue, which starts a turn
+    /// when a verb already waits.
     pub(crate) fn init(&mut self, status: HostStatus) {
         self.world_time_ticks = status.world_time;
         self.queued_verbs = status
@@ -85,8 +86,9 @@ impl ClientState {
     /// GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`. A queued
     /// verb joins the queued verbs and, unless it answers the agent's own `queue`, starts a turn.
     /// A round empties them, moves the world time, joins `recent_rounds`, adds the text its rules
-    /// showed players to `tape_lines`, and starts a turn when it ran a player's verb. A login sets
-    /// the pack. A status sets the world time and where every actor is, and says whether older
+    /// showed players to `tape_lines`, and starts a turn when it ran a player's verb. A refusal
+    /// that answers no command is of a failed round, whose queued verbs are gone. A login sets the
+    /// pack. A status sets the world time and where every actor is, and says whether older
     /// missed messages were dropped.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
@@ -124,13 +126,12 @@ impl ClientState {
                 world_time, report, ..
             } => {
                 self.world_time_ticks = *world_time;
-                self.queued_verbs.clear();
-                self.causes
-                    .retain(|cause| *cause != observation::TurnCause::QueuedVerb);
+                self.clear_queued_verbs();
                 if let Some(report) = report {
                     self.record_round_report(seq, *world_time, report.clone());
                 }
             }
+            HostPayload::Refused(_) if message.reply_to.is_none() => self.clear_queued_verbs(),
             HostPayload::Status(status) => {
                 self.world_time_ticks = status.world_time;
                 self.actors = status.actors.clone();
@@ -140,7 +141,8 @@ impl ClientState {
         }
     }
 
-    /// Records what the round at `world_time_ticks` did, from the `round` message with `seq`.
+    /// Records what the round at `world_time_ticks` did, from the `round` message with `seq`. Past
+    /// `RECENT_ROUNDS` the oldest round goes, but a new one that ran a player's verb goes last.
     fn record_round_report(&mut self, seq: u64, world_time_ticks: u64, mut report: RoundReport) {
         for effect in std::mem::take(&mut report.show_effects) {
             let line = observation::TapeLine::from_show_effect(seq, effect);
@@ -152,7 +154,21 @@ impl ClientState {
         }
         self.recent_rounds
             .push(observation::Round::new(world_time_ticks, report));
-        drop_oldest(&mut self.recent_rounds, RECENT_ROUNDS);
+        if self.recent_rounds.len() > RECENT_ROUNDS {
+            let is_unread = |round: &observation::Round| round.is_new && round.has_player_verb();
+            let droppable = self
+                .recent_rounds
+                .iter()
+                .position(|round| !is_unread(round));
+            self.recent_rounds.remove(droppable.unwrap_or(0));
+        }
+    }
+
+    /// Forgets the queued verbs and the turn they were to start.
+    fn clear_queued_verbs(&mut self) {
+        self.queued_verbs.clear();
+        self.causes
+            .retain(|cause| *cause != observation::TurnCause::QueuedVerb);
     }
 
     /// Adds the queued-verb turn cause with `push` when a verb is queued and no queued-verb
@@ -175,8 +191,8 @@ impl ClientState {
 
     /// The next turn's cause and its opening messages, when a turn cause waits: the system
     /// message, then the observation, which shows the new player lines. Those lines then join
-    /// `tape_lines` in `seq` order, the rounds are no longer new, and a speech or round the model has
-    /// now read starts no turn.
+    /// `tape_lines` in `seq` order, the rounds are no longer new, and a speech or round the model
+    /// has now read starts no turn.
     pub(crate) fn start_turn(&mut self) -> Option<(observation::TurnCause, Vec<model::Message>)> {
         let cause = self.causes.pop_front()?;
         let prompt = observation::Observation {
@@ -254,5 +270,23 @@ mod tests {
         assert_eq!(tape_lines.len(), RECENT_LINES);
         assert_eq!(tape_lines[0].seq, 4);
         assert_eq!(tape_lines[15].seq, 19);
+    }
+
+    #[test]
+    fn a_players_round_not_read_yet_outlasts_later_npc_rounds() {
+        let mut state = ClientState::default();
+        let player_report = RoundReport {
+            player_verbs: vec![crate::protocol::PlayerVerb {
+                actor_id: "rowan".to_string(),
+                verb_id: "wait".to_string(),
+            }],
+            ..RoundReport::default()
+        };
+        state.record_round_report(1, 1, player_report);
+        for index in 2..20 {
+            state.record_round_report(index, index, RoundReport::default());
+        }
+        assert_eq!(state.recent_rounds.len(), RECENT_ROUNDS);
+        assert!(state.recent_rounds[0].has_player_verb());
     }
 }

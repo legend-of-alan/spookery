@@ -16,11 +16,12 @@ Feature: Store failures name their reason
     And the host status still shows world_time 1081 and state_rev 1
 
   Scenario: A verb refused because the disk would not take the round is not left queued
-    Given a docks session with a claimed PC
+    Given a docks session with a GM and a claimed PC
     When the player waits
     And the open journal bundle cannot be written
     And the player waits
     Then the player is refused with "STORE_IO"
+    And the GM is refused with "STORE_IO"
     And the host status shows no queued verb
 
   Scenario: A round whose journal append fails is refused STORE_IO, and the pack reopens and verifies
@@ -50,3 +51,17 @@ Feature: Store failures name their reason
     And the last journal line is changed under the live session
     And the player waits
     Then the player is refused with "JOURNAL_DIVERGED"
+
+  Scenario: A round with nothing queued whose fsync fails runs again on the next heartbeat
+    Given a docks session
+    And a travel takes 2 ticks
+    And the host serves the pack in this process with a claimed PC
+    When the player travels to "docks_street"
+    And the next fsync of journal bundle 0 fails
+    And a heartbeat passes
+    Then the player sees no refused message
+    And the host console shows "round not committed: STORE_IO"
+    And Rowan is at docks_shop
+    When a heartbeat passes
+    Then Rowan is at docks_street
+    And spook verify passes

@@ -31,7 +31,7 @@ meters:
 
 `rules/verbs.yaml` has `wait`, `move`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `move` takes one step onto a tile next to yours, in any of eight directions: `move 3,2` goes to the tile with `x` 3 and `y` 2. `travel` follows an exit of the current area from the exit's tile: `travel lane` uses the exit to `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.yaml`, with `when: habit`.
 
-The starter has no `world/world.yaml`, so its game time runs at the defaults and the host still wakes with no PC claimed. [`world/world.yaml`](pack-reference.md) sets how game time runs and names the pack's cycles.
+The starter has no `world/world.yaml`, so its game time runs at the defaults and the host still runs idle rounds with no PC claimed. [`world/world.yaml`](pack-reference.md) sets how game time runs and names the pack's cycles.
 
 `state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `pack.yaml` and the `.yaml` files in `world/`, `cast/`, `rules/` and `story/`. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
 
@@ -72,7 +72,7 @@ An exit goes one way, so the porch is still out of reach, and `spook check` warn
 
 ## Add a player verb
 
-Append a yield to `rules/verbs.yaml`. A yield does nothing but take the turn.
+Append a yield to `rules/verbs.yaml`. A yield runs in a round and changes no numbers.
 
 ```yaml path=rules/verbs.yaml mode=append
   - id: listen

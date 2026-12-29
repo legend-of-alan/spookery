@@ -18,7 +18,7 @@ use crate::storage::save;
 use crate::storage::save::diff::{self, Rows};
 use crate::Reason;
 
-/// The line a session has not committed yet: the rounds committed since the last line, the rows they
+/// The line a session has not committed yet: the rounds played since the last line, the rows they
 /// changed, and the save's header, `state_rev` and `round_index` where the line starts.
 pub(crate) struct Pending {
     state_rev_before: u64,

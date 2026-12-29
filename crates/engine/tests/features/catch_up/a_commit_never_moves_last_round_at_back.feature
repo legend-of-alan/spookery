@@ -1,10 +1,10 @@
 Feature: A commit never moves last_round_at back
 
-  Scenario Outline: A commit stamps the later of the host clock and last_round_at, so the next wake plays no extra rounds
+  Scenario Outline: A commit stamps the later of the host clock and last_round_at, so no extra idle rounds are due
     Given a bare pack whose last round was at "2026-01-01T00:00:00Z"
     When a player verb commits at "<clock>"
     Then last_round_at is "<stamp>"
-    When the session wakes at "2026-01-01T00:00:30Z"
+    When idle rounds run at "2026-01-01T00:00:30Z"
     Then the save is at round 1 and state_rev 1, with world_time 1
 
     Examples:

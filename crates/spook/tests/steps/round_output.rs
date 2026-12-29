@@ -4,18 +4,14 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 
 use super::host;
-use super::travel::begin_timed_exit;
 use crate::support::edit_save;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-/// Wren is busy in Mira's rooms, so a commit fast-forwards, and Rowan's travel to the street
-/// touches no claimed PC, so his verbs keep queue order. Rowan has no player, so the GM
-/// drives him.
-#[given(expr = "a docks session with a GM and a travelling wren claimed")]
-async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
+/// Nobody claims Rowan, so the GM can queue verbs for him.
+#[given(expr = "a docks session with a GM where hit rolls 2d6")]
+async fn a_docks_session_where_hit_rolls(world: &mut World) {
     let pack = copy_pack("docks", "round-output");
-    support::set_travel_cost(&pack, "{ ticks: 10 }");
     let verbs_path = pack.join("rules/verbs.yaml");
     let mut verbs_text =
         fs::read_to_string(&verbs_path).unwrap_or_else(|err| panic!("read verbs: {err}"));
@@ -24,13 +20,8 @@ async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
     );
     fs::write(&verbs_path, verbs_text).unwrap_or_else(|err| panic!("write verbs: {err}"));
     support::match_save_to_pack(&pack);
-    edit_save(&pack, |writer| {
-        let until_ticks = writer.world_time + 30;
-        begin_timed_exit(writer, "wren", until_ticks, "docks_shop", "stairs");
-    });
     host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
-    host::claim_actor(world, &pack, "wren").await;
     world.pack = Some(pack);
 }
 
@@ -39,15 +30,10 @@ async fn the_gm_queues_a_verb(world: &mut World, verb_id: String, actor_id: Stri
     queue_verb(world, &actor_id, &verb_id, None).await;
 }
 
-#[when(expr = "the GM queues a 10-tick travel for {string}")]
-async fn the_gm_queues_a_ten_tick_travel(world: &mut World, actor_id: String) {
-    queue_verb(world, &actor_id, "travel", Some("docks_shop.docks_street")).await;
-}
-
 /// Rowan stands in the gate yard beside Harbormouse, and `hail` shows a text to everyone
 /// there.
 #[given(
-    expr = "a docks session with a stub GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone"
+    expr = "a docks session with a GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone"
 )]
 async fn start_docks_with_two_players_in_the_yard(world: &mut World) {
     let pack = copy_pack("docks", "shown-twice");

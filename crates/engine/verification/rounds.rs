@@ -107,8 +107,8 @@ pub(crate) fn run_with(
     Ok(())
 }
 
-/// Skip the empty ticks before `recorded`, play it again on `instance`, add it to `pending`, and compare the hash of what it
-/// showed. `Err` says what differed.
+/// Skip the empty ticks before `recorded`, play it again on `instance`, add it to `pending`, and
+/// compare the hash of what it showed. `Err` says what differed.
 fn verify_round(
     instance: &mut game::Instance,
     pending: &mut line::Pending,
@@ -116,10 +116,10 @@ fn verify_round(
     on_round: &mut dyn FnMut(&line::Round),
 ) -> Result<(), String> {
     let (defs, mut world) = instance.split_mut();
-    let empty_ticks = (recorded.round_index)
+    let empty_tick_count = (recorded.round_index)
         .checked_sub(world.round_index + 1)
         .ok_or("round_index differed")?;
-    advance::skip_empty_ticks(defs, &mut world, empty_ticks);
+    advance::skip_empty_ticks(defs, &mut world, empty_tick_count);
     let presence = Presence {
         players: recorded.presence_players,
         actors_present: recorded.actors_present.clone(),

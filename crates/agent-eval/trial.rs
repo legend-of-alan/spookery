@@ -173,7 +173,7 @@ async fn run_gm_turns(
     http_model: &Arc<HttpModel>,
     timeout: Duration,
 ) -> Result<Trial, String> {
-    let (ended_turn_count_tx, mut ended_turn_count) = watch::channel(0);
+    let (ended_turn_count_tx, mut ended_turn_count_rx) = watch::channel(0);
     let transcript = Arc::new(Mutex::new(Vec::new()));
     let gm_connection = gm::Connection::open(game_addr, Arc::clone(&transcript)).await?;
     let gm_model = gm::Model {
@@ -195,7 +195,7 @@ async fn run_gm_turns(
         for (_, mut connection) in send_player_lines(case, game_addr).await? {
             drains.spawn(async move { while let Some(Ok(_)) = connection.recv().await {} });
         }
-        (ended_turn_count
+        (ended_turn_count_rx
             .wait_for(|count| *count >= case.gm_turn_count.get())
             .await)
             .expect("the agent holds the turn count's sender");

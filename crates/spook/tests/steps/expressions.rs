@@ -46,8 +46,8 @@ fn insert_miras_habit(world: &World, lets: &str, add: &str) {
     crate::support::match_save_to_pack(&pack);
 }
 
-#[when(expr = "the GM queues Aldric's wait and a heartbeat runs it")]
-async fn a_heartbeat_runs_aldrics_wait(world: &mut World) {
+#[when(expr = "a GM joins, queues Aldric's wait and a heartbeat runs it")]
+async fn a_gm_joins_and_queues_aldrics_wait(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
@@ -250,7 +250,7 @@ fn rowans_vigor_rose_by_the_kept_face(world: &mut World, kept: String, dice: Str
 }
 
 #[then(expr = "the GM's round shows the 2d6 faces")]
-fn the_gm_commit_reply_shows_the_2d6_faces(world: &mut World) {
+fn the_gms_round_shows_the_2d6_faces(world: &mut World) {
     assert!(
         world.stdout.contains("2d6 →"),
         "missing dice\n{}",
@@ -270,9 +270,9 @@ fn rowans_and_miras_vigor_rose_by_the_boost_total(world: &mut World) {
 }
 
 #[then(expr = "the GM's round holds dice lines for {string}")]
-fn the_gm_commit_reply_holds_dice_lines(world: &mut World, expected: String) {
-    let reply = &host::read_reply(&world.stdout)["report"];
-    let dice = &reply["dice"];
+fn the_gms_round_holds_dice_lines(world: &mut World, expected: String) {
+    let report = &host::read_reply(&world.stdout)["report"];
+    let dice = &report["dice"];
     let lines = dice.as_array().unwrap_or_else(|| panic!("no dice\n{dice}"));
     let prefixes: Vec<&str> = expected.split(", ").collect();
     assert_eq!(lines.len(), prefixes.len(), "{dice}");
@@ -361,10 +361,10 @@ fn read_vigor(world: &World, actor_id: &str) -> i64 {
     meter.base + meter.offset
 }
 
-/// The first dice line in the GM's commit reply.
+/// The first dice line in the report of the GM's `round`.
 fn read_dice_line(world: &World) -> String {
-    let reply = &host::read_reply(&world.stdout)["report"];
-    let line = reply["dice"][0].as_str();
+    let report = &host::read_reply(&world.stdout)["report"];
+    let line = report["dice"][0].as_str();
     line.unwrap_or_else(|| panic!("no dice line\n{}", world.stdout))
         .to_string()
 }

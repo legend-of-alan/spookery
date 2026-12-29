@@ -134,13 +134,15 @@ async fn a_docks_session_where_heartbeat_ms_is(world: &mut World, heartbeat_ms: 
     world.pack = Some(pack);
 }
 
-/// Keeps the length of what the first player and the GM have read before the first heartbeat.
+/// Keeps the length of what the first player and the GM have read before the first heartbeat, once
+/// each has read the reply to its own `look` or `status`.
 #[when(expr = "{int} heartbeats pass with no verb queued")]
 async fn heartbeats_pass(world: &mut World, count: usize) {
-    host::settle(world).await;
+    host::send_player_line(world, "look", "\"kind\":\"actor_view\"").await;
     world.player_text_offset = host::read_player_text_offset(world);
-    if let Some(gm) = &host::find_live(world).gm {
-        world.gm_text_offset = gm.text_offset();
+    if host::find_live(world).gm.is_some() {
+        host::send_gm_command(world, "status", "{}").await;
+        world.gm_text_offset = host::read_gm_text(world).len();
     }
     for _ in 0..count {
         host::run_heartbeat(world).await;

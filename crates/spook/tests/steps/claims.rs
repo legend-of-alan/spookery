@@ -47,8 +47,8 @@ async fn rowan_looks_and_says(world: &mut World, text: String) {
 
 /// Serves a docks copy whose NPCs have no habits, so a heartbeat sends a message only for a queued
 /// verb, and claims the GM.
-#[given(expr = "a docks session with a GM, served in this process")]
-async fn a_docks_session_with_a_gm_served_in_this_process(world: &mut World) {
+#[given(expr = "a docks session with a GM where no habit acts")]
+async fn a_docks_session_with_a_gm_where_no_habit_acts(world: &mut World) {
     let pack = support::copy_pack("docks", "claim-reconnect");
     spookery_engine::testing::turn_off_habits(&pack);
     support::match_save_to_pack(&pack);

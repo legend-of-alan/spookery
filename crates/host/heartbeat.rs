@@ -11,7 +11,7 @@ use super::host::Request;
 /// How often a heartbeat comes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pace {
-    /// Every `heartbeat_ms`, while someone plays.
+    /// Every `heartbeat_ms`, while a PC is claimed or a verb is queued.
     Live,
     /// Every `round_every_real_seconds`, while nobody holds a claim.
     Idle,
@@ -51,14 +51,15 @@ impl Heartbeat {
         }
     }
 
-    /// Schedule the next heartbeat one period from now.
+    /// Schedule the next heartbeat one period from now. A period past what the clock holds never
+    /// ends.
     pub(super) fn schedule_next(&self) {
         let period = match self.pace {
             Pace::Live => Some(self.live_period),
             Pace::Idle => Some(self.idle_period),
             Pace::Stopped => None,
         };
-        let next_at = period.map(|period| Instant::now() + period);
+        let next_at = period.and_then(|period| Instant::now().checked_add(period));
         self.next_at_tx.send_replace(next_at);
     }
 }

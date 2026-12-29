@@ -127,7 +127,7 @@ pub enum HostPayload {
         target: Option<String>,
     },
     Say(Speech),
-    /// One round that changed something. Every claim gets it: each claimed PC's player and the GM.
+    /// One round that was not an empty tick. Every claim gets it: each claimed PC's player and the GM.
     /// An empty tick, which changes only the clock, sends nothing, so `round_index` may skip.
     Round {
         round_index: u64,

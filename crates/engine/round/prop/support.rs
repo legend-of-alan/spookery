@@ -45,8 +45,8 @@ pub(crate) struct Plan {
     pub heartbeats_after: u32,
 }
 
-/// What `commit_rounds` played.
-pub(crate) struct Played {
+/// What `commit_rounds` summary.
+pub(crate) struct PlaySummary {
     /// The rounds the journal holds.
     pub round_count: usize,
     pub empty_tick_count: usize,
@@ -98,7 +98,7 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
 
 /// Queue the verbs the gate accepts, then commit the round and run its heartbeats. Habits are
 /// gathered with them. Closing the session at the end commits the rounds its last line still holds.
-pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<Played, String> {
+pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<PlaySummary, String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
     let mut session = crate::startup::resume(pack, lock).map_err(|err| err.to_string())?;
@@ -106,11 +106,11 @@ pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<Played, Stri
         .iter()
         .position(|verb| *verb == "exert")
         .expect("exert");
-    let rowan_present = Presence {
+    let rowan_presence = Presence {
         players: 1,
         actors_present: vec!["rowan".into()],
     };
-    let mut played = Played {
+    let mut summary = PlaySummary {
         round_count: 0,
         empty_tick_count: 0,
         save_text: String::new(),
@@ -133,22 +133,22 @@ pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<Played, Stri
         session
             .commit_round(&Presence::default())
             .map_err(|err| format!("round {} refused to commit: {err}", index + 1))?;
-        played.round_count += 1;
-        played.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
+        summary.round_count += 1;
+        summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
         for _ in 0..round.heartbeats_after {
             let output = session
-                .run_heartbeat(&rowan_present, DOCKS_LAST_ROUND_UNIX_SECS)
+                .run_heartbeat(&rowan_presence, DOCKS_LAST_ROUND_UNIX_SECS)
                 .map_err(|err| format!("a heartbeat after round {}: {err}", index + 1))?;
             if output.is_some() {
-                played.round_count += 1;
-                played.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
+                summary.round_count += 1;
+                summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
             } else {
-                played.empty_tick_count += 1;
+                summary.empty_tick_count += 1;
             }
         }
     }
     match crate::startup::close(&mut session) {
-        Ok(None) => Ok(played),
+        Ok(None) => Ok(summary),
         Ok(Some(divergence)) => Err(divergence.to_string()),
         Err(err) => Err(err.to_string()),
     }
@@ -249,7 +249,7 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 /// Put the rows of each line in the pack's journal in from the base, checking each save hash,
 /// then play every round again from the base under the pack's defs through verification. Gives
 /// back each round verification played, with what it showed, which must be all `round_count`
-/// rounds played.
+/// rounds summary.
 pub(crate) fn verify_every_round(
     pack: &Path,
     round_count: usize,
@@ -262,15 +262,15 @@ pub(crate) fn verify_every_round(
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
-    let mut played = Vec::new();
-    let mut keep = |round: &line::Round| played.push(round.clone());
+    let mut summary = Vec::new();
+    let mut keep = |round: &line::Round| summary.push(round.clone());
     rounds::run_with(&lines, base, Arc::new(defs), &mut keep)
         .map_err(|divergence| fail(divergence.to_string()))?;
-    if played.len() != round_count {
+    if summary.len() != round_count {
         return Err(fail(format!(
             "played {round_count} rounds but verification played {} again",
-            played.len()
+            summary.len()
         )));
     }
-    Ok(played)
+    Ok(summary)
 }

@@ -20,8 +20,7 @@ fn main() {
     testing::match_save_to_pack(&pack_dir);
     let mut full_host = FullHost::new(testing::resume(&pack_dir));
     full_host.take_messages();
-    let (mut round_times, mut fan_out_times, mut total_times) =
-        (Vec::new(), Vec::new(), Vec::new());
+    let (mut round_times, mut notify_times, mut total_times) = (Vec::new(), Vec::new(), Vec::new());
     for round_number in 1..=ROUND_COUNT {
         full_host.queue_for_players(VERB_ID);
         full_host.take_messages();
@@ -33,7 +32,7 @@ fn main() {
         full_host.notify_after_round(&output);
         let total_time = start.elapsed();
         round_times.push(round_time);
-        fan_out_times.push(total_time - round_time);
+        notify_times.push(total_time - round_time);
         total_times.push(total_time);
         for messages in full_host.take_messages() {
             let is_round = |message: &String| message.contains(r#""kind":"round""#);
@@ -48,8 +47,8 @@ fn main() {
     println!("{ROUND_COUNT} rounds, 3 players and a GM (µs)");
     println!("{:<16}{:>10}{:>10}{:>10}", "", "median", "p95", "max");
     print_times("round", round_times);
-    print_times("fan-out", fan_out_times);
-    print_times("round + fan-out", total_times);
+    print_times("notify", notify_times);
+    print_times("round + notify", total_times);
 }
 
 /// Print the median, the 95th percentile and the longest of `times`, in microseconds.

@@ -10,12 +10,6 @@ Feature: Rounds run on the heartbeat
     And rowan is in docks_street
     And the player gets the round at tick 1081, then a view of docks_street
 
-  Scenario: An NPC's verb the GM queued runs on the next heartbeat
-    Given a docks session with a GM and a claimed PC
-    When the GM queues "wait" for "aldric"
-    And the next heartbeat runs a round
-    Then the GM's round changes "actor_last_act_round aldric"
-
   Scenario: An NPC's verb the GM queued runs with no player present
     Given a docks session with a GM
     When the GM queues "wait" for "aldric"

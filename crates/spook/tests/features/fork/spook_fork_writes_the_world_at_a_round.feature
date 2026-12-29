@@ -35,7 +35,7 @@ Feature: spook fork writes the world at a round into a new pack
     And the pack is moved aside and forked back to its path at round 1
     Then the command exits 0
     When the fork is served in this process
-    And the wake timer passes one interval with nobody in the session
+    And one idle interval passes with nobody in the session
     Then the fork is at round 1
     When rowan claims, waits and the round commits
     Then the fork is at round 2
@@ -43,7 +43,7 @@ Feature: spook fork writes the world at a round into a new pack
 
   Scenario: A fork beside a running host holds the rounds committed when it read, and the host commits on
     Given a docks session
-    When spook run serves the pack
+    When the host serves the pack
     And rowan claims, waits and the round commits
     And the operator forks the pack at round 1
     Then the command exits 0

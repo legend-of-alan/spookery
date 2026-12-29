@@ -467,15 +467,15 @@ fn a_player_verb_commits_at(world: &mut World, timestamp_utc: String) {
         .unwrap_or_else(|err| panic!("commit: {err}"));
 }
 
-#[when(expr = "the session wakes at {string}")]
-fn the_session_wakes_at(world: &mut World, timestamp_utc: String) {
+#[when(expr = "idle rounds run at {string}")]
+fn idle_rounds_run_at(world: &mut World, timestamp_utc: String) {
     resume(world.pack())
         .commit_due_idle_rounds(parse_utc(&timestamp_utc))
         .unwrap_or_else(|err| panic!("catch-up: {err}"));
 }
 
-#[then(expr = "a wake at {string} is refused {word}")]
-fn a_wake_is_refused(world: &mut World, timestamp_utc: String, code: String) {
+#[then(expr = "idle rounds at {string} are refused {word}")]
+fn idle_rounds_are_refused(world: &mut World, timestamp_utc: String, code: String) {
     let refusal = resume(world.pack()).commit_due_idle_rounds(parse_utc(&timestamp_utc));
     assert_eq!(
         refusal.err().map(|reason| reason.as_str()),

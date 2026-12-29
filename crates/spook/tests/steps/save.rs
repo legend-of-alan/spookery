@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use cucumber::{given, then};
-use spookery_engine::testing::{read_area_id, replay_world};
+use spookery_engine::testing::{read_act, read_area_id, replay_world};
 
 use super::host;
 use crate::support;
@@ -31,6 +31,12 @@ fn round_index_is(world: &mut World, round_index: u64) {
         replay_world(host::find_pack(world)).round_index,
         round_index
     );
+}
+
+#[then(expr = "{word} has run no verb")]
+fn an_actor_has_run_no_verb(world: &mut World, actor_id: String) {
+    let now = replay_world(host::find_pack(world));
+    assert_eq!(read_act(&now, &actor_id).last_act_round, 0);
 }
 
 #[then(expr = "world_time is {int}")]

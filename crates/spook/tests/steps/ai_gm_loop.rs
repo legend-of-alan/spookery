@@ -456,7 +456,7 @@ async fn the_player_sees_the_narration(world: &mut World) {
     assert!(!seen.contains("\"dice\""), "{seen}");
 }
 
-/// Heartbeats move the host's clock, which refills the rate allowance the model's calls use up.
+/// Runs heartbeats until the AI GM prints the warning.
 #[then(expr = "the GM reports that the model call limit stopped its turn after {int} calls")]
 async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");

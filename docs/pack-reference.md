@@ -61,7 +61,7 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 
 ## Pack
 
-`checkpoint_every` is optional. It is the number of journaled rounds and migrates between journal checkpoints. A round that changed nothing but the clock is not journaled and does not count. The default is 100. Zero is rejected.
+`checkpoint_every` is optional. It is the number of journaled rounds and migrates between journal checkpoints. A round with a player present that changed nothing but the clock is not journaled and does not count. A migrate writes no checkpoint, so when the count comes due on one, the next checkpoint is a whole count later. The default is 100. Zero is rejected.
 
 `commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 

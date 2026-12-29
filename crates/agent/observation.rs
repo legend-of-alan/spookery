@@ -174,4 +174,9 @@ impl Round {
             refused: report.refused,
         }
     }
+
+    /// Whether it ran or refused a player's verb.
+    pub(crate) fn has_player_verb(&self) -> bool {
+        !self.player_verbs.is_empty()
+    }
 }

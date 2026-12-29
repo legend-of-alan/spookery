@@ -128,11 +128,11 @@ The only unit of game time.
 _Avoid_: clock
 
 **Heartbeat**:
-The **host**'s one timer, which runs a round each time it fires: every `heartbeat_ms` while a player is present, and every `round_every_real_seconds` while nobody is.
+The **host**'s one timer for rounds. It fires every `heartbeat_ms` while a player holds a PC or a verb is queued, and every `round_every_real_seconds` while nobody holds a **claim**.
 _Avoid_: wake timer
 
 **Empty tick**:
-A round that ran nothing and changed nothing but the clock. It stays in memory, so nothing is journaled and no **message** is sent.
+A round with a player present that ran nothing and changed nothing but the clock. It stays in memory, so nothing is journaled and no **message** is sent.
 _Avoid_: no-op round
 
 ### Sessions and the wire

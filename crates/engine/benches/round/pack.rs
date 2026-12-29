@@ -50,8 +50,7 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
     pack_dir
 }
 
-/// Move `actor_id` from the tile `from` to the tile `to` in the save. Bram travels to and fro
-/// between the exit tiles, so he starts on one and nobody stands on the other.
+/// Move `actor_id` from the tile `from` to the tile `to` in the save.
 fn set_position(pack_dir: &Path, actor_id: &str, from: [i32; 2], to: [i32; 2]) {
     let save_path = pack_dir.join("state/save.yaml");
     let text = fs::read_to_string(&save_path).expect("the save reads");

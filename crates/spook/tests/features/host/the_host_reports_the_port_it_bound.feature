@@ -12,6 +12,6 @@ Feature: The host reports the port it bound
     When two hosts listen on port 0 at the same time
     Then the hosts report distinct addresses
     And the hosts name different log files
-    When each host plays a round
+    When each host runs its player's wait
     And the first host stops
-    Then the second host plays another round
+    Then the second host runs its player's next wait

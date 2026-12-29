@@ -65,7 +65,7 @@ Feature: Dice and arithmetic in rule numbers
   Scenario Outline: An NPC habit rolls its effect dice
     Given a docks session
     When Mira's habit <adds>
-    And the GM queues Aldric's wait and a heartbeat runs it
+    And a GM joins, queues Aldric's wait and a heartbeat runs it
     Then Mira's vigor rose by the 1d4 face
 
     Examples:

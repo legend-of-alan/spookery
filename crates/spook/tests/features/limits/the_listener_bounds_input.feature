@@ -29,7 +29,8 @@ Feature: The listener bounds input
     Given a docks session with two claimed PCs
     When one player sends 200 lines as fast as it can
     Then the answered lines stay within the rate allowance
-    And the next heartbeat runs both players' waits
+    When the next heartbeat runs a round
+    Then one round played both waits
 
   Scenario: A player who stops reading is dropped
     Given a docks session

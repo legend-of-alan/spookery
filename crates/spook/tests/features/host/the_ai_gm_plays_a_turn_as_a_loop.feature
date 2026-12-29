@@ -100,6 +100,8 @@ Feature: The AI GM plays a turn as a loop
     And the scripted model queues wait for Mira
     When the next heartbeat runs a round
     Then that round played the verbs of "Mira"
+    When the player then says "thanks"
+    Then the model's turns were caused by "speech, speech"
 
   Scenario: The GM runs several NPCs in one round and narrates it
     Given a docks session with a claimed PC and the NPCs Mira and Aldric in the shop

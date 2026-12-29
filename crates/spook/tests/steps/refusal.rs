@@ -78,14 +78,14 @@ fn the_loft_opens_to_the_tonic(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks session with a stub GM and Harbormouse claimed")]
+#[given(expr = "a docks session with a GM and Harbormouse claimed")]
 async fn a_docks_session_with_a_stub_gm_and_harbormouse_claimed(world: &mut World) {
     let pack = support::copy_pack("docks", "named-gap");
     claim_gm_and_harbormouse(world, pack).await;
 }
 
 #[given(
-    expr = "a docks session with a stub GM, Harbormouse claimed and a strike success_at of {string}"
+    expr = "a docks session with a GM, Harbormouse claimed and a strike success_at of {string}"
 )]
 async fn a_docks_session_with_a_strike_success_at_of(world: &mut World, success_at: String) {
     let pack = support::copy_pack("docks", "rolling-gap");

@@ -1,17 +1,16 @@
 Feature: A round returns its output
 
   Scenario: The GM's round lists its rolls, its dice and what it changed
-    Given a docks session with a GM and a travelling wren claimed
+    Given a docks session with a GM where hit rolls 2d6
     When the GM queues "exert" for "rowan"
     And the GM queues "hit" for "rowan"
-    And the GM queues a 10-tick travel for "rowan"
     And the next heartbeat runs a round
     Then the GM's round lists one roll
     And the GM's round lists the dice line
     And the GM's round changes "actor_last_act_round rowan"
 
   Scenario: A line shown to two players appears once in the GM's round
-    Given a docks session with a stub GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone
+    Given a docks session with a GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone
     When Harbormouse queues "hail"
     And the next heartbeat runs a round
     Then the GM's round shows "A hail rings across the yard." once to "harbormouse, rowan"

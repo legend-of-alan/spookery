@@ -1,9 +1,10 @@
-//! The host, the one owner of the session and its claims: connections, commands, say and rounds.
+//! The host, the one owner of the session and its claims: connections, commands and say.
 //! Every message it sends but a login takes the next `seq` from its one counter.
 
 mod claims;
 mod dispatch;
 mod player;
+mod rounds;
 mod verification;
 
 use std::collections::BTreeMap;
@@ -12,13 +13,12 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
-use spookery_engine::round::Output;
-use spookery_engine::{startup, ActorId, Presence, Reason, Source};
+use spookery_engine::{startup, ActorId, Presence, Reason};
 use tokio::sync::oneshot;
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
-use super::heartbeat::{Heartbeat, Pace};
+use super::heartbeat::Heartbeat;
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
@@ -95,6 +95,9 @@ pub(crate) struct Host {
     /// What each login says of the pack's assets.
     asset_bundle: AssetBundle,
     heartbeat: Heartbeat,
+    /// Whether the last round failed with nothing queued to refuse, which the host console shows
+    /// once until a round runs.
+    is_failure_reported: bool,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
     reconnect_timer_tx: Sender<Request>,
     out: Box<dyn Write>,
@@ -116,6 +119,7 @@ impl Host {
             verb_ids,
             asset_bundle,
             heartbeat,
+            is_failure_reported: false,
             reconnect_timer_tx,
             out,
         }
@@ -139,8 +143,8 @@ impl Host {
                     reply,
                 } => {
                     let opened = self.open(conn_id, role, messages_tx);
-                    let took = opened.is_ok();
-                    if reply.send(opened).is_err() && took {
+                    let is_open = opened.is_ok();
+                    if reply.send(opened).is_err() && is_open {
                         if self.claims.gm_conn_id() == Some(conn_id) {
                             self.release_gm();
                         }
@@ -310,125 +314,6 @@ impl Host {
         let _ = self.out.flush();
     }
 
-    /// The pace the claims and the queue call for. A claim whose connection dropped holds until the
-    /// host releases it.
-    fn choose_pace(&self) -> Pace {
-        let is_gm_claimed = self.claims.gm_claim.is_some();
-        let has_queue = !self.session.queued_intents().is_empty();
-        if !self.claims.pc_claims.is_empty() || (is_gm_claimed && has_queue) {
-            Pace::Live
-        } else if !is_gm_claimed && self.session.defs().world.time.idle_rounds {
-            Pace::Idle
-        } else {
-            Pace::Stopped
-        }
-    }
-
-    /// Runs the rounds a heartbeat calls for, then schedules the next heartbeat: one round while
-    /// someone plays, or the idle rounds due while nobody holds a claim.
-    fn run_due_rounds(&mut self) -> Result<(), Reason> {
-        match self.choose_pace() {
-            Pace::Live => self.run_live_round(),
-            Pace::Idle => self.commit_idle_rounds()?,
-            Pace::Stopped => {}
-        }
-        self.heartbeat.schedule_next();
-        Ok(())
-    }
-
-    fn commit_idle_rounds(&mut self) -> Result<(), Reason> {
-        let outputs = (self.session).commit_due_idle_rounds(read_clock_unix_secs())?;
-        if outputs.iter().any(Output::has_checkpoint) {
-            self.verify();
-        }
-        Ok(())
-    }
-
-    /// Runs the queue as one round. A round that fails refuses each verb it held, and the next
-    /// heartbeat tries again without them.
-    fn run_live_round(&mut self) {
-        match self.run_round() {
-            Ok(Some(output)) => self.notify_after_round(&output),
-            Ok(None) => {}
-            Err(code) => self.refuse_queue(code),
-        }
-    }
-
-    /// Run one round for the players present. `None` when it changed nothing.
-    pub(crate) fn run_round(&mut self) -> Result<Option<Output>, Reason> {
-        let presence = self.claims.build_presence();
-        (self.session).run_heartbeat(&presence, read_clock_unix_secs())
-    }
-
-    /// Empties the queue of a round that failed, telling each player whose verb it held and the GM.
-    fn refuse_queue(&mut self, code: Reason) {
-        tracing::warn!(code = code.as_str(), "round not committed");
-        let queue = self.session.take_queue();
-        if queue.is_empty() {
-            return;
-        }
-        for intent in queue
-            .iter()
-            .filter(|intent| intent.source == Source::Player)
-        {
-            if let Some(actor_id) = &intent.actor_id {
-                self.notify_pc(actor_id, HostPayload::Refused(code.into()));
-            }
-        }
-        let seq = self.next_seq();
-        let refused = HostPayload::Refused(code.into());
-        self.send_to_gm(dispatch::stamp_message(seq, None, refused));
-    }
-
-    /// The one order after a round: a `round` to every claim, the GM's with the report of what it
-    /// did, then each player's attempt outcomes, view and texts, then the digest, and a
-    /// verification runs when the round committed a checkpoint.
-    pub(crate) fn notify_after_round(&mut self, output: &Output) {
-        let presence = self.claims.build_presence();
-        let players = &presence.actors_present;
-        if let Some(commit) = &output.commit {
-            let seq = self.next_seq();
-            let build_round = |report| {
-                let payload = HostPayload::Round {
-                    round_index: commit.round_index,
-                    world_time: commit.world_time,
-                    report,
-                };
-                dispatch::stamp_message(seq, None, payload)
-            };
-            for actor_id in players {
-                self.send_to_pc(actor_id, build_round(None));
-            }
-            let report = message_payload::build_round_report(output, players);
-            self.send_to_gm(build_round(Some(report)));
-        }
-        for actor_id in players {
-            let mut payloads = message_payload::build_for_attempts(&output.reports, actor_id);
-            match perceive_view(&self.session, &presence, actor_id) {
-                Ok(view) => payloads.push(view),
-                Err(code) => payloads.push(HostPayload::Refused(code.into())),
-            }
-            for text in message_payload::list_viewer_texts(&output.texts, actor_id) {
-                payloads.push(HostPayload::Text { text });
-            }
-            for viewer_changes in &output.seen {
-                if viewer_changes.viewer_id == *actor_id && !viewer_changes.changes.is_empty() {
-                    payloads.push(HostPayload::Changes {
-                        viewer_id: actor_id.to_string(),
-                        changes: viewer_changes.changes.clone(),
-                    });
-                }
-            }
-            for payload in payloads {
-                self.notify_pc(actor_id, payload);
-            }
-        }
-        self.write_digest(Some(output));
-        if output.has_checkpoint() {
-            self.verify();
-        }
-    }
-
     /// Drops a connection. Dropping it cancels its socket. A claim it drove, the GM's or a PC's,
     /// is held for its token through the reconnect window, then released.
     fn drop_connection(&mut self, conn_id: ConnId) {
@@ -449,14 +334,6 @@ impl Host {
             });
         }
         self.claims.take_connection(conn_id);
-    }
-
-    fn write_digest(&mut self, output: Option<&Output>) {
-        let text = self.session.render_digest(output);
-        if !text.is_empty() {
-            let _ = self.out.write_all(text.as_bytes());
-            let _ = self.out.flush();
-        }
     }
 }
 

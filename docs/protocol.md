@@ -301,7 +301,7 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 
 ### Rounds
 
-While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message. A GM that holds the claim with a verb queued gets heartbeats too, with no player there.
+While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message. A verb that is queued with no player there, by the GM or by a player who has left, runs on the next heartbeat too.
 
 Every other round sends each claim one `round` under one `seq`, and the GM's copy carries `report`, what the round did:
 
@@ -315,9 +315,9 @@ Every other round sends each claim one `round` under one `seq`, and the GM's cop
 {"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1081,"report":{"player_verbs":[{"actor":"rowan","verb":"exert"}],"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}}
 ```
 
-`round_index` and `world_time` count the empty ticks too, so they can jump between two `round` messages. When a round fails, the host sends one `refused` with no `reply_to` to each player whose verb was queued and to the GM, and the queue is dropped.
+`round_index` and `world_time` count the empty ticks too, so they can jump between two `round` messages. When a round fails, the host drops the queue. It sends a player one `refused` with no `reply_to` for each verb they had queued, and the GM one.
 
-`player_verbs` lists each player's verb the round ran, by `actor` and `verb`. A verb that takes time is in the round that starts it and in the round that ends it. Each list in `report` is left out when it is empty.
+`player_verbs` lists each player's verb the round ran or refused, by `actor` and `verb`. A verb that takes time is in the round that starts it and in the round that ends it. Each list in `report` is left out when it is empty.
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `area`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and an item on a floor is `area_floor_item <area> <item> <x>,<y>`. The keys are:
 

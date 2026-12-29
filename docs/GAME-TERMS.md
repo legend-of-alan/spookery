@@ -14,7 +14,7 @@ Game terms for players and pack authors. Code and docs use these words in this s
 | **Exit** | A way out of an area, one way, from one of its tiles to a tile of another area. It reads as its `name`, or else as the name of the area it goes to. A door is an exit with an `if`, open to whoever meets it. |
 | **Tick** | The only unit of game time. The engine counts world time in ticks. A pack names its own cycles, such as a day or a tide, in `world/world.yaml`. Talking takes no ticks. Moving and acting do. Players and the GM see plain ticks. |
 | **Speech** | One spoken line on the session tape. The command that writes it is `say`. Talking takes no ticks. |
-| **Round** | One batch of work, in which queued intents are settled together and the results are journaled. A round writes some ticks, but it is not a unit of time. |
+| **Round** | One batch of work, in which queued intents are settled together. Its results are journaled, unless a player is present and it changed nothing but the clock. A round writes some ticks, but it is not a unit of time. |
 | **Intent** | A queued verb or habit, from a player, the GM or the engine's scheduler. |
 | **Effect** | A checked edit to the world, produced from an intent. |
 | **Expression** | A number in a rule. An integer, dice such as `2d6` or `2d20kh1`, a meter read such as `self.might`, and `+`, `-`, `*`, `/`, `min`, and `max`. A condition's value does not roll dice. |

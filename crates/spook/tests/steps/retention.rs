@@ -127,8 +127,7 @@ fn the_journal_holds_rounds(world: &mut World, first: u64, last: u64, bundle_cou
     );
 }
 
-/// `spook run` keeps real time, so a heartbeat may run a round before the first wait or between
-/// two. The save file is the latest checkpoint.
+/// The save file is the latest checkpoint.
 #[then(
     expr = "the journal is trimmed to one closed bundle, and verification has passed through the latest checkpoint"
 )]

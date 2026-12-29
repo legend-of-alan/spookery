@@ -484,6 +484,7 @@ fn break_pack(pack: &Path, breakage: &str) {
         "idle maybe" => support::add_time_key(pack, "idle", "maybe"),
         "empty idle" => support::add_time_key(pack, "idle", ""),
         "zero round interval" => support::add_time_key(pack, "round_every_real_seconds", "0"),
+        "zero heartbeat" => support::add_time_key(pack, "heartbeat_ms", "0"),
         "zero idle ticks" => support::add_time_key(pack, "idle_ticks_per_round", "0"),
         "a zero-tick cycle" => replace_in_file(
             &pack.join("world/world.yaml"),

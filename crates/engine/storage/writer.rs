@@ -187,7 +187,7 @@ pub(crate) fn write_verified_ref(
 }
 
 /// Whether the round that moved the save to `state_rev` ends with a checkpoint. `state_rev` counts
-/// what the journal holds, its rounds and migrations, and `round_index` the empty ticks too.
+/// only what the journal holds, its rounds and migrates. `round_index` also counts empty ticks.
 fn is_checkpoint_due(every: u64, state_rev: u64) -> bool {
     every > 0 && state_rev > 0 && state_rev.is_multiple_of(every)
 }

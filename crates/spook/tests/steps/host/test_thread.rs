@@ -112,8 +112,8 @@ pub(crate) async fn advance(world: &World, by: Duration) {
 /// The docks pack's `heartbeat_ms`.
 pub(crate) const HEARTBEAT: Duration = Duration::from_millis(600);
 
-/// Waits until the host has handled everything sent to it before this. It opens a connection that
-/// claims nothing, because the host sends its login only after that.
+/// Waits until the host has handled everything sent to it before this, by opening a connection
+/// that claims nothing and reading its login.
 pub(crate) async fn settle(world: &World) {
     let connection = Connection::open(find_live(world).game_port, "player").await;
     wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;

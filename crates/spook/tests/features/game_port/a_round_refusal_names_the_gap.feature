@@ -18,14 +18,14 @@ Feature: A round refusal names the gap
     Then play's error shows "The loft door is locked. [NO_EXIT]" once
 
   Scenario: A missing item refused during the round sends no missing field
-    Given a docks session with a stub GM and Harbormouse claimed
+    Given a docks session with a GM and Harbormouse claimed
     When Harbormouse queues "drop tonic"
     And Harbormouse queues "use tonic"
     And the next heartbeat runs a round
     Then Harbormouse's refused message for "MISSING_ITEM" has no missing field
 
   Scenario: A strike on someone who is out of sight when the round applies is refused
-    Given a docks session with a stub GM, Harbormouse claimed and a strike success_at of "1d20 + 18"
+    Given a docks session with a GM, Harbormouse claimed and a strike success_at of "1d20 + 18"
     When Harbormouse queues "travel wheel_shed"
     And Harbormouse queues "strike briar"
     And the next heartbeat runs a round

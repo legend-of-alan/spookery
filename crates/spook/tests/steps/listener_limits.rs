@@ -1,10 +1,8 @@
 use std::net::TcpStream;
-use std::path::Path;
 use std::time::Duration;
 
 use cucumber::{then, when};
-use serde_json::{json, Value};
-use spookery_engine::testing::journal::list_round_keys;
+use serde_json::json;
 use tungstenite::Message;
 
 use spookery::protocol::{Audience, HostMessage, HostPayload, Speaker, Speech};
@@ -98,7 +96,7 @@ async fn one_player_sends_200_lines(world: &mut World) {
     host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "rowan").await;
     host::claim_actor(world, &pack, "harbormouse").await;
-    for (actor_id, count) in [("harbormouse", 1), ("rowan", 200)] {
+    for (actor_id, count) in [("rowan", 200), ("harbormouse", 1)] {
         let player = host::find_player_client(world, actor_id);
         for _ in 0..count {
             player.connection.send("wait", json!({}));
@@ -139,40 +137,6 @@ fn answered_lines_stay_within_the_allowance(world: &mut World) {
         [world.flood_paced, world.flood_refilled],
         [BURST - 1, BURST]
     );
-}
-
-#[then(expr = "the next heartbeat runs both players' waits")]
-async fn the_next_heartbeat_runs_both_players_waits(world: &mut World) {
-    host::run_heartbeat(world).await;
-    let pack = host::find_pack(world);
-    let round_keys = list_round_keys(pack);
-    let mut actor_ids = list_player_waits(pack, &round_keys[0]);
-    actor_ids.dedup();
-    actor_ids.sort();
-    assert_eq!(actor_ids, ["harbormouse", "rowan"]);
-}
-
-/// The actors whose player `wait` is in that round.
-fn list_player_waits(pack: &Path, key: &str) -> Vec<String> {
-    let text = spookery_engine::testing::journal::read_line_text(pack, key)
-        .unwrap_or_else(|err| panic!("read {key}: {}", err.detail));
-    let line: Value =
-        serde_json::from_str(text.trim_end()).unwrap_or_else(|err| panic!("{key}: {err}"));
-    let rounds = line["rounds"]
-        .as_array()
-        .unwrap_or_else(|| panic!("rounds"));
-    rounds.last().unwrap_or_else(|| panic!("no round"))["intents"]
-        .as_array()
-        .unwrap_or_else(|| panic!("intents"))
-        .iter()
-        .filter(|intent| intent["verb"] == "wait" && intent["source"] == "player")
-        .map(|intent| {
-            intent["actor"]
-                .as_str()
-                .unwrap_or_else(|| panic!("actor"))
-                .to_string()
-        })
-        .collect()
 }
 
 #[when(expr = "one player stops reading and the GM says many lines")]

@@ -110,24 +110,6 @@ async fn the_gm_sees_the_exert_faces(world: &mut World) {
     assert_dice_line_total(&read_round_report(&text), "", 1, 0, "success");
 }
 
-#[then(expr = "the player sees a roll result without faces")]
-async fn the_player_sees_an_outcome_without_faces(world: &mut World) {
-    let added = host::wait_player_from(
-        world,
-        world.player_text_offset,
-        "{\"kind\":\"attempt_outcome\",\"outcome\":",
-    )
-    .await;
-    assert!(
-        added.contains("{\"kind\":\"attempt_outcome\",\"outcome\":\"success\"}")
-            || added.contains("{\"kind\":\"attempt_outcome\",\"outcome\":\"partial\"}")
-            || added.contains("{\"kind\":\"attempt_outcome\",\"outcome\":\"miss\"}"),
-        "{added}"
-    );
-    assert!(!added.contains("\"success\":"), "{added}");
-    assert!(!added.contains("\"dice\""), "{added}");
-}
-
 #[given(expr = "a docks session where Mira can notice")]
 async fn a_docks_session_where_mira_can_notice(world: &mut World) {
     let pack = copy_pack("docks", "npc-notice");
@@ -356,7 +338,7 @@ fn read_dice_line_total(line: &str) -> i64 {
         .sum()
 }
 
-/// The `committed` payload in a GM tool result: the first object whose `rolls` is not empty.
+/// The first round report in `text` whose `rolls` is not empty.
 fn read_round_report(text: &str) -> Value {
     for line in text.lines() {
         let Ok(value) = serde_json::from_str::<Value>(line) else {

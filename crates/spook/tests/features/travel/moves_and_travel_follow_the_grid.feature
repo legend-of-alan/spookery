@@ -108,11 +108,11 @@ Feature: Moves and travel follow the grid
     And Bram has flag tolled
     And spook verify passes
 
-  Scenario: A player map lists the areas rowan visited, across sittings, and takes no round
+  Scenario: A player map lists the areas rowan visited, across sittings, and runs no verb
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the session again
     Then play's map lists the shop and mira_rooms and not the trapdoor
-    And round index is 0
+    And rowan has run no verb
 
   Scenario: After a move, the view carries the areas past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session

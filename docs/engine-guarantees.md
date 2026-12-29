@@ -15,10 +15,13 @@ A round commit and a migrate each bump `state_rev`. Migrate stores a new hash of
 the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
 `story/`. Claiming or leaving writes nothing. A GM `say` is speech. A round
 runs the queued intents in queue order. While a player holds a PC, rounds run on
-a heartbeat of real time and wait for no one. A round that ran nothing and changed
-nothing but the clock is an empty tick: it stays in memory, with no journal line,
-no checkpoint, no message and no write lock. The next round that is not empty
-carries the clock past it, and a restart resumes from the last journaled round. A call off the GM menu is refused, so a connection cannot
+a heartbeat of real time and wait for no one. A round with a player present
+that ran nothing and changed nothing but the clock is an empty tick: it stays
+in memory, with no journal line, no checkpoint, no message and no write lock.
+The next round that is not empty carries the clock past it. A round with no
+player present is always journaled. A restart resumes from the last journaled
+round, and idle catch-up counts real time from there. A call off the GM menu is
+refused, so a connection cannot
 patch the save by naming a tool. No GM command writes a row or a roll: the GM
 queues verbs, and the engine checks each intent and rolls
 every die, so the GM cannot set a roll. Speech goes on the tape and leaves the

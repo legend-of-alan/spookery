@@ -102,3 +102,14 @@ async fn the_host_status_shows_no_queued_verb(world: &mut World) {
     let payload = host::read_status(world).await;
     assert_eq!(payload["queued"], serde_json::json!([]), "{payload}");
 }
+
+#[when(expr = "a heartbeat passes")]
+async fn a_heartbeat_passes(world: &mut World) {
+    host::run_heartbeat(world).await;
+}
+
+/// A `refused` that answers no command of the GM's.
+#[then(expr = "the GM is refused with {string}")]
+async fn the_gm_is_refused_with(world: &mut World, code: String) {
+    host::wait_gm_text(world, &format!("\"kind\":\"refused\",\"code\":\"{code}\"")).await;
+}

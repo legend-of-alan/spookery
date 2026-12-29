@@ -4,8 +4,7 @@
 //! follow from the line before it, so the first line of a bundle states where the bundle starts,
 //! and every later line adds its rounds. A round keeps its intents, how many empty ticks the journal
 //! left out before it, and its presence and time only where they differ from the round before it in
-//! the bundle. What a round showed is kept as a
-//! hash.
+//! the bundle. What a round showed is kept as a hash.
 
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
@@ -73,7 +72,7 @@ struct StoredCheckpoint {
 #[derive(Default, Serialize)]
 struct EncodedRound {
     #[serde(skip_serializing_if = "is_zero")]
-    empty_ticks_before: u64,
+    empty_tick_count_before: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     presence_players: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -169,7 +168,7 @@ impl Depth for HeaderDepth {
 #[serde(deny_unknown_fields, bound = "")]
 struct DecodedRound<D: Depth> {
     #[serde(default)]
-    empty_ticks_before: u64,
+    empty_tick_count_before: u64,
     presence_players: Option<u32>,
     actors_present: Option<Vec<ActorId>>,
     last_round_at: Option<String>,
@@ -412,11 +411,11 @@ fn encode_round(
     round: &line::Round,
     position: &mut BundlePosition,
 ) -> Result<EncodedRound, Reason> {
-    let rounds_past = round.round_index.checked_sub(position.round_index);
-    let empty_ticks_before = rounds_past.and_then(|past| past.checked_sub(1));
+    let round_index_step = round.round_index.checked_sub(position.round_index);
+    let empty_tick_count_before = round_index_step.and_then(|past| past.checked_sub(1));
     position.round_index = round.round_index;
     let mut stored = EncodedRound {
-        empty_ticks_before: empty_ticks_before.ok_or(Reason::Schema)?,
+        empty_tick_count_before: empty_tick_count_before.ok_or(Reason::Schema)?,
         intents: round.intents.clone(),
         shown_hash: round.shown_hash.clone(),
         ..EncodedRound::default()
@@ -437,8 +436,8 @@ fn encode_round(
 }
 
 fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut BundlePosition) -> line::Round {
-    let rounds_past = stored.empty_ticks_before.saturating_add(1);
-    position.round_index = position.round_index.saturating_add(rounds_past);
+    let round_index_step = stored.empty_tick_count_before.saturating_add(1);
+    position.round_index = position.round_index.saturating_add(round_index_step);
     if let Some(players) = stored.presence_players {
         position.presence_players = players;
     }

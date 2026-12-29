@@ -13,9 +13,9 @@ use crate::Reason;
 
 use super::Session;
 
-/// Whether a round that changes nothing but the clock commits.
+/// What becomes of a round that changes nothing but the clock.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum EmptyRound {
+enum EmptyTickPolicy {
     Commit,
     Skip,
 }
@@ -40,17 +40,17 @@ impl Session {
     ) -> Result<Option<round::Output>, Reason> {
         let last_round_unix_secs = utc::parse(&self.world().last_round_at).unwrap_or(0);
         let timestamp_utc = utc::format(now_unix_secs.max(last_round_unix_secs))?;
-        let empty_round = if presence.players > 0 {
-            EmptyRound::Skip
+        let empty_tick_policy = if presence.players > 0 {
+            EmptyTickPolicy::Skip
         } else {
-            EmptyRound::Commit
+            EmptyTickPolicy::Commit
         };
-        self.run_round_at(presence, &timestamp_utc, empty_round)
+        self.run_round_at(presence, &timestamp_utc, empty_tick_policy)
     }
 
     /// Commit the idle rounds due at `now_unix_secs`, with no player present, each with
-    /// `last_round_at` set to that time. None are due until `round_every_real_seconds` have passed since
-    /// `last_round_at`. Then a downtime under an hour commits one round, and a longer one the
+    /// `last_round_at` set to that time. None are due until `round_every_real_seconds` have passed
+    /// since `last_round_at`. Then a downtime under an hour commits one round, and a longer one the
     /// rounds its whole hours earn. The first round commits any intents still queued. `SCHEMA` when
     /// `last_round_at` is not a time at or after the epoch in exactly the form a round writes.
     pub fn commit_due_idle_rounds(
@@ -82,7 +82,7 @@ impl Session {
         presence: &Presence,
         timestamp_utc: &str,
     ) -> Result<round::Output, Reason> {
-        let output = self.run_round_at(presence, timestamp_utc, EmptyRound::Commit)?;
+        let output = self.run_round_at(presence, timestamp_utc, EmptyTickPolicy::Commit)?;
         Ok(output.expect("a round that is not skipped commits"))
     }
 
@@ -94,7 +94,7 @@ impl Session {
         &mut self,
         presence: &Presence,
         timestamp_utc: &str,
-        empty_round: EmptyRound,
+        empty_tick_policy: EmptyTickPolicy,
     ) -> Result<Option<round::Output>, Reason> {
         if self.pending.is_checkpoint_unwritten {
             let write_guard = storage::lock::take_write(&self.root, self.lock())?;
@@ -110,7 +110,10 @@ impl Session {
             timestamp_utc,
             &self.queue,
             |round, time, queue| {
-                if empty_round == EmptyRound::Skip && queue.is_empty() && round.is_empty() {
+                if empty_tick_policy == EmptyTickPolicy::Skip
+                    && queue.is_empty()
+                    && round.is_empty()
+                {
                     return Ok(None);
                 }
                 let write_guard = storage::lock::take_write(&self.root, &self.lock)?;

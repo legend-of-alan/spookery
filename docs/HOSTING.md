@@ -89,7 +89,7 @@ A session with no GM is not a way to play. It covers zero-token idle and downtim
 
 ### Rounds while someone plays
 
-While a player holds a PC, the host runs a round every `heartbeat_ms`, 600 milliseconds when the pack leaves it out, and a queued verb runs in the next one. A round that changes nothing but the clock writes no file and sends no message, so a quiet host costs no disk. With nobody present, a round runs every `round_every_real_seconds` instead. [Pack reference](pack-reference.md) gives both keys.
+While a player holds a PC, the host runs a round every `heartbeat_ms`, 600 milliseconds when the pack leaves it out, and a queued verb runs in the next one. A round that changes nothing but the clock writes no file and sends no message, so a quiet host costs no disk. With no claim held, a round runs every `round_every_real_seconds` instead. [Pack reference](pack-reference.md) gives both keys.
 
 ### Model GM
 
@@ -144,7 +144,7 @@ Each model call is one `info` line in the `spook ai-gm` log file: the try count,
 
 Each call is one chat-completions POST. The body has the model name, `"stream": false`, the three tools and the turn's conversation so far.
 
-The conversation starts with a system message that says how to be the GM, explains each key of the prompt and ends with the pack's `gm_brief` when it has one, then one user message, a bounded JSON prompt. The prompt holds the last 16 lines of speech and of text rules showed players that this process has handled, each with who heard it, the new player lines, the menu, the queued verbs and what each is aimed at, what started the turn (`cause`), every actor and where it is (`actors`), the world time in ticks (`world_time`), and the last 8 rounds this process has read (`recent_rounds`), with their rolls, dice lines, changed keys and refusals. Then come the model's tool calls and the result of each, which its tool description explains: the actors, areas and world it perceived, the speech, and the queue replies and refusals. The prompt and results keep only the fields the GM uses, so they drop intent ids and the changed keys that only count acts. The conversation lasts one turn. The next turn starts again from a new prompt.
+The conversation starts with a system message that says how to be the GM, explains each key of the prompt and ends with the pack's `gm_brief` when it has one, then one user message, a bounded JSON prompt. The prompt holds the last 16 lines of speech and of text rules showed players that this process has handled, each with who heard it, the new player lines, the menu, the queued verbs and what each is aimed at, what started the turn (`cause`), every actor and where it is (`actors`), the world time in ticks (`world_time`), and the last 8 rounds this process has read (`recent_rounds`), with the players' verbs they ran, their rolls, dice lines, changed keys and refusals. Then come the model's tool calls and the result of each, which its tool description explains: the actors, areas and world it perceived, the speech, and the queue replies and refusals. The prompt and results keep only the fields the GM uses, so they drop intent ids and the changed keys that only count acts. The conversation lasts one turn. The next turn starts again from a new prompt.
 
 The views are trimmed on purpose. Each holds the exits, the items lying in the area, what the viewer carries and has equipped, and what keeps it busy. A player's view is only a census of the area: it drops notes. An NPC's view keeps its notes.
 
