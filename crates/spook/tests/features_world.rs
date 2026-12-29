@@ -78,8 +78,8 @@ mod stories_and_areas;
 #[path = "steps/modifiers.rs"]
 mod modifiers;
 
-#[path = "steps/idle.rs"]
-mod idle;
+#[path = "steps/idle_session.rs"]
+mod idle_session;
 
 #[path = "steps/fork.rs"]
 mod fork;

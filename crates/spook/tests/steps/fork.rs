@@ -10,7 +10,7 @@ use crate::support;
 use crate::World;
 
 use super::host;
-use super::idle;
+use super::idle_session;
 use super::migrate::append_newline;
 
 #[when(expr = "the world after round {int} is remembered")]
@@ -164,7 +164,7 @@ async fn the_new_pack_is_served_in_this_process(world: &mut World) {
 #[when(expr = "one idle interval passes with nobody in the session")]
 async fn one_idle_interval_passes(world: &mut World) {
     host::release_probe_gm(world).await;
-    idle::advance_and_read_status(world, idle::INTERVAL).await;
+    idle_session::advance_and_read_status(world, idle_session::INTERVAL).await;
     host::release_probe_gm(world).await;
 }
 
