@@ -134,25 +134,20 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
     ));
     let mut bucket = TokenBucket::new(RATE_PER_SEC, BURST);
     let mut spoke = false;
+    let first_message_deadline = tokio::time::Instant::now() + acceptor.first_message_timeout;
     loop {
         if !wait_for_token(&mut bucket, &mut cancel_rx).await {
             break;
         }
-        let first_message_deadline = async {
-            if spoke {
-                std::future::pending::<()>().await;
-            }
-            tokio::time::sleep(acceptor.first_message_timeout).await;
-        };
         let received = tokio::select! {
             biased;
             _ = cancel_rx.changed() => break,
-            received = stream.next() => received,
-            () = first_message_deadline => {
-                tracing::debug!(conn_id = %conn_id, "closed a connection that sent nothing");
+            () = tokio::time::sleep_until(first_message_deadline), if !spoke => {
+                tracing::debug!(conn_id = %conn_id, "closed a connection that sent no message");
                 report_close(&acceptor.tx, conn_id).await;
                 break;
             }
+            received = stream.next() => received,
         };
         let message = match received {
             Some(Ok(Message::Text(text))) => read_message(&text),

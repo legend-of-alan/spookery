@@ -11,7 +11,7 @@ use super::wait;
 use crate::support;
 
 /// One WebSocket connection to the game port's `/player` or `/gm`. A reader thread
-/// appends each message the host sends to `text`, one line each.
+/// appends each message the host sends to `text`, one line each, and `pong` for each pong.
 pub struct Connection {
     writer: Mutex<WebSocket<TcpStream>>,
     /// A connection that stops reading keeps its reading socket here, unread.
@@ -71,6 +71,7 @@ impl Connection {
             loop {
                 match reader.read() {
                     Ok(Message::Text(line)) => push_line(&reader_text, &line),
+                    Ok(Message::Pong(_)) => push_line(&reader_text, "pong"),
                     Ok(Message::Close(_)) | Err(_) => break,
                     Ok(_) => {}
                 }
