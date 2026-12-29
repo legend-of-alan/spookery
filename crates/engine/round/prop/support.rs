@@ -96,8 +96,9 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
     })
 }
 
-/// Queue the verbs the gate accepts, then commit the round and run its heartbeats. Habits are
-/// gathered with them. Closing the session at the end commits the rounds its last line still holds.
+/// Queue the verbs the gate accepts, then run them and the heartbeats after them. The first round
+/// and every other one after it run their verbs on a heartbeat with Rowan present, the rest with
+/// nobody present. Habits are gathered with them. Closing the session at the end commits the rounds its last line still holds.
 pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<PlaySummary, String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
@@ -130,15 +131,20 @@ pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<PlaySummary,
                 },
             );
         }
-        session
-            .commit_round(&Presence::default())
-            .map_err(|err| format!("round {} refused to commit: {err}", index + 1))?;
-        summary.round_count += 1;
-        summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
-        for _ in 0..round.heartbeats_after {
+        let mut heartbeat_count = round.heartbeats_after;
+        if index % 2 == 0 {
+            heartbeat_count += 1;
+        } else {
+            session
+                .commit_round(&Presence::default())
+                .map_err(|err| format!("round {} refused to commit: {err}", index + 1))?;
+            summary.round_count += 1;
+            summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
+        }
+        for _ in 0..heartbeat_count {
             let output = session
-                .run_heartbeat(&rowan_presence, DOCKS_LAST_ROUND_UNIX_SECS)
-                .map_err(|err| format!("a heartbeat after round {}: {err}", index + 1))?;
+                .run_round(&rowan_presence, DOCKS_LAST_ROUND_UNIX_SECS)
+                .map_err(|err| format!("a heartbeat of round {}: {err}", index + 1))?;
             if output.is_some() {
                 summary.round_count += 1;
                 summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;

@@ -21,7 +21,7 @@ The `Agent eval` workflow runs the same steps for two git refs on demand. [CONTR
 
 ## The cases
 
-Each folder in `crates/agent-eval/cases` is one case: a `case.json` that starts from the docks pack's save (`tests/packs/docks`) for one GM turn, and a `seats.jsonl` with one player's claim and one line for the GM to answer. The format is in `crates/agent-eval/lib.rs`.
+Each folder in `crates/agent-eval/cases` is one case: a `case.json` that starts from the docks pack's save (`tests/packs/docks`) and says how many GM turns end a trial, and a `seats.jsonl` with one player's claim and one line for the GM to answer. The format is in `crates/agent-eval/lib.rs`.
 
 Each trial is judged on coherence, fun and immersion, and challenge. A case's group says which of the three it leans on:
 
@@ -34,7 +34,7 @@ The variety set is four cases that run with 3 trials each, so a case's trials ca
 ## Adding a case
 
 1. Copy a case's two files into a new folder named with a short form of the start area, the actor's id, then what they do, such as `street_wren_mends_nets`.
-2. Change the actor in both lines and the second line's payload. Keep exactly one line that starts a GM turn: one `say` or one verb after the claim.
+2. Change the actor in both lines and the second line's payload. Keep exactly one line that starts a GM turn: one `say` or one verb after the claim. Set `gm_turns` in `case.json` to 1 for a `say`, and to 2 for a verb, which starts a turn when it is queued and another when its round has run.
 3. Use only lines the host accepts, since a refused line stops `spook agent-eval run` with an error (`crates/agent-eval/trial.rs`). To try a locked exit, the player says they take it, since a `travel` through it is refused.
 4. Run the one case with `spook agent-eval run <CASE> --out <DIR> --trials 1`, and add it to a group above.
 

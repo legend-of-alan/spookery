@@ -455,14 +455,9 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 
 ### After a round
 
-Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `actor_view`, a `text` for each text a rule shows them, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same area, and never a flag change. They are also told the items, area and equipment of each actor in their area and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
+Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `actor_view`, a `text` for each text a rule shows them, and a last `changes` with every change that player may know. The `round` reads as in [Rounds](#rounds). A player is told their own meter changes and the world's shown ones, not another actor's, even in the same area, and never a flag change. They are also told the items, area and equipment of each actor in their area and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
 
 `changes` holds one object per change, in key order, not the order the round made them, and the client writes the sentence. `component` names what changed, as an open set: `meter`, `item`, `area`, `equipment` and `note` today, and a client ignores one it does not know. `entity` is whose it is as a rule's `of` names it: an actor id, `area:<id>`, `story:<id>` or `world`. `entity_name` is that actor's, area's or story's name, and is left out for the world. `entry` is which one of the entity's, such as the meter or item id, or the slot for `equipment`, and is left out when the entity holds one, as with `area`. `entry_name` is the item's name for `item`, the meter's name for a `meter` whose row gives one, or for `area` the name of the area moved to, and is left out otherwise. `before` and `after` are the values as JSON writes them: a number for a meter or an item count, text for an area or the item in a slot and `true` for a note. Either is left out when there was none, as with a meter that did not read. What lies on a floor and where an actor stands in their area are not in `changes`, since the `actor_view` before it shows both, so `spook play` reads the take below as `You gained the Lamp oil.` `spook play` words only meters, items and areas, so a move reads like `Your area is now Docks Street.`, and prints nothing for the rest. An NPC's roll or refused habit sends no player message.
-
-<!-- example: player-round -->
-```json
-{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1085}}
-```
 
 <!-- example: player-roll -->
 ```json

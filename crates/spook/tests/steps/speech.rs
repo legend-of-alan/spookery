@@ -205,19 +205,19 @@ fn save_matches_the_bytes_from_before_the_line(world: &mut World) {
 
 #[given(regex = r#"^a docks session with "(\w+)" claimed$"#)]
 async fn a_docks_session_with_one_claimed(world: &mut World, actor: String) {
-    let pack = serve_speech_pack(world).await;
+    let pack = serve_docks_copy(world).await;
     host::claim_actor(world, &pack, &actor).await;
 }
 
 #[given(regex = r#"^a docks session with "(\w+)" and "(\w+)" claimed$"#)]
 async fn a_docks_session_with_two_claimed(world: &mut World, first: String, second: String) {
-    let pack = serve_speech_pack(world).await;
+    let pack = serve_docks_copy(world).await;
     host::claim_actor(world, &pack, &first).await;
     host::claim_actor(world, &pack, &second).await;
 }
 
 /// Serves a docks copy in this process on a paused clock.
-async fn serve_speech_pack(world: &mut World) -> PathBuf {
+async fn serve_docks_copy(world: &mut World) -> PathBuf {
     let pack = copy_pack("docks", "speech");
     host::serve_in_process(world, &pack).await;
     world.pack = Some(pack.clone());

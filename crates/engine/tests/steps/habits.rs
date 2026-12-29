@@ -463,7 +463,7 @@ fn a_player_verb_commits_at(world: &mut World, timestamp_utc: String) {
         .queue_player_verb(&presence, &"rowan".into(), "wait", None)
         .unwrap_or_else(|err| panic!("wait: {}", err.code.as_str()));
     session
-        .run_heartbeat(&presence, parse_utc(&timestamp_utc))
+        .run_round(&presence, parse_utc(&timestamp_utc))
         .unwrap_or_else(|err| panic!("commit: {err}"));
 }
 

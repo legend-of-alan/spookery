@@ -33,7 +33,7 @@ impl Session {
     /// A `last_round_at` not in the form a round writes counts as the epoch. An empty tick, a round
     /// with a player present that changes nothing but the clock, stays in memory and is `None`: it
     /// writes nothing and takes no write lock. `Err` leaves the world and the queue as they were.
-    pub fn run_heartbeat(
+    pub fn run_round(
         &mut self,
         presence: &Presence,
         now_unix_secs: u64,

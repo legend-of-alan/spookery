@@ -64,7 +64,7 @@ impl Host {
     /// Run one round for the players present. `None` when it changed nothing.
     pub(crate) fn run_round(&mut self) -> Result<Option<Output>, Reason> {
         let presence = self.claims.build_presence();
-        (self.session).run_heartbeat(&presence, read_clock_unix_secs())
+        (self.session).run_round(&presence, read_clock_unix_secs())
     }
 
     /// Empties the queue of a round that failed, telling each player whose verb it held and the GM.

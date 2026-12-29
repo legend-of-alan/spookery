@@ -412,7 +412,7 @@ fn encode_round(
     position: &mut BundlePosition,
 ) -> Result<EncodedRound, Reason> {
     let round_index_step = round.round_index.checked_sub(position.round_index);
-    let empty_tick_count_before = round_index_step.and_then(|past| past.checked_sub(1));
+    let empty_tick_count_before = round_index_step.and_then(|step| step.checked_sub(1));
     position.round_index = round.round_index;
     let mut stored = EncodedRound {
         empty_tick_count_before: empty_tick_count_before.ok_or(Reason::Schema)?,

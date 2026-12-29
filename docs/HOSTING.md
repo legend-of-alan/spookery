@@ -85,7 +85,7 @@ A journal line holds `commit_every` rounds, so the range widens to whole lines, 
 
 ### No GM
 
-A session with no GM is not a way to play. It covers zero-token idle and downtime ticks when nobody is online, local pack authoring and testing without an API key, and a graceful fallback if the model GM disconnects or is rate limited. Nobody narrates and no model gets called. Rounds run the same with or without a GM.
+A session with no GM is not a way to play. It covers zero-token idle and downtime ticks when nobody is online, local pack authoring and testing without an API key, and a graceful fallback if the model GM disconnects or is rate limited. Nobody narrates and no model gets called. While a player holds a PC, rounds run the same with or without a GM.
 
 ### Rounds while someone plays
 
