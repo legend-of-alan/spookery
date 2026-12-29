@@ -168,12 +168,6 @@ async fn one_idle_interval_passes(world: &mut World) {
     host::release_probe_gm(world).await;
 }
 
-#[when(expr = "the host serves the pack")]
-async fn the_host_serves_the_pack(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    host::serve_in_process(world, &pack).await;
-}
-
 #[when(expr = "rowan claims, waits and the round commits")]
 async fn rowan_claims_waits_and_the_round_commits(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();

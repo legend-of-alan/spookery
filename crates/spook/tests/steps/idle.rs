@@ -29,7 +29,7 @@ async fn serve_docks(world: &mut World, label: &str, idle: Option<&str>) -> Path
     pack
 }
 
-/// Advance one interval, then read status, which waits for the idle rounds it ran.
+/// Advance the host's clock `by`, then read status, which waits for the idle rounds it ran.
 pub(crate) async fn advance_and_read_status(world: &mut World, by: Duration) {
     host::settle(world).await;
     host::advance(world, by).await;
@@ -70,10 +70,9 @@ async fn a_player_queues_a_wait_and_leaves(world: &mut World, idle: String) {
     assert_eq!(read_act(&now, "rowan").last_act_round, 1);
 }
 
-/// With idle off no timer is armed, so an empty host writes nothing however
-/// long it stays idle. The docks save's stamp is already past due.
+/// The save stays as the host opened it, though its `last_round_at` is long past due.
 #[when(expr = "idle is off and an empty session sits for {int} seconds")]
-async fn idle_is_off_and_an_empty_session_passes(world: &mut World, seconds: u64) {
+async fn idle_is_off_and_an_empty_session_sits(world: &mut World, seconds: u64) {
     let pack = serve_docks(world, "idle-off-empty", Some("off")).await;
     advance_and_read_status(world, Duration::from_secs(seconds)).await;
     let opened = host::find_live_mut(world).opened_save.clone();

@@ -31,8 +31,9 @@ pub struct Report {
 /// `step`, `row`, `entry` or `note`. Each round is played again under the pack version it ran
 /// under: the pack files when they hash to it, else its stored version. Rounds whose version is not
 /// stored or does not load print their intents and a `note` that they were not played again.
-/// `None` when the journal holds no round of the range, does not hold `from`, or `from` is after `to`. It reads the journal and
-/// the stored versions under the read lock and plays the rounds after dropping it.
+/// `None` when `from` is after `to`, when `from` is outside the rounds the journal spans, or when
+/// every round of the range was an empty tick. It reads the journal and the stored versions under
+/// the read lock and plays the rounds after dropping it.
 pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence::Error> {
     let read_guard = lock::take_read(pack)?;
     let lines = bundle::read_lines(pack)?;

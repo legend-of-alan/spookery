@@ -34,5 +34,5 @@ Feature: An NPC rolls its own attempt
   Scenario: A command line with a player prefix plays no round
     Given a docks session with a claimed PC
     When the player sends a line with a player prefix
-    Then world_time is 1080
+    Then the host status shows no queued verb
     And round index is 0

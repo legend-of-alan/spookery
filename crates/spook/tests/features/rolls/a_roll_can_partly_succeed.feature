@@ -38,7 +38,7 @@ Feature: A roll can partly succeed
     When the player rolls exert
     Then the player sees outcome "success" and no faces
     And the GM sees outcome "success" and the faces
-    And the GM sees the exert faces
+    And the GM's dice line adds up to the exert's total
     And the roll outcome is not "partial"
 
   Scenario: An NPC roll on a three-band row can be partial

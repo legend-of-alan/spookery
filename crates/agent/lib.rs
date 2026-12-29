@@ -370,19 +370,22 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_round_drops_the_queued_verb_cause() {
-        let model = ScriptedModel::new(vec![vec![SAY]]);
-        let connection = ScriptedConnection::new(vec![
-            build_status_then_player_say(),
-            build_reply("status", &[STATUS]),
-            build_reply("say", &[QUEUED, ROUND, GM_SAY]),
-        ]);
-        assert_eq!(
-            run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
-            Ok(())
-        );
-        assert_eq!(model.calls().len(), 2);
-        assert_eq!(connection.list_command_ids(), ["say"]);
+    async fn a_round_or_its_failure_drops_the_queued_verb_cause() {
+        let round_failed = r#"{"kind":"refused","code":"STORE_IO"}"#;
+        for after_queued in [ROUND, round_failed] {
+            let model = ScriptedModel::new(vec![vec![SAY]]);
+            let connection = ScriptedConnection::new(vec![
+                build_status_then_player_say(),
+                build_reply("status", &[STATUS]),
+                build_reply("say", &[QUEUED, after_queued, GM_SAY]),
+            ]);
+            assert_eq!(
+                run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
+                Ok(())
+            );
+            assert_eq!(model.calls().len(), 2);
+            assert_eq!(connection.list_command_ids(), ["say"]);
+        }
     }
 
     /// A read that fails, and a read the turn's step timeout cuts off.

@@ -112,6 +112,7 @@ Feature: Moves and travel follow the grid
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the session again
     Then play's map lists the shop and mira_rooms and not the trapdoor
+    And the host status shows no queued verb
     And rowan has run no verb
 
   Scenario: After a move, the view carries the areas past its exits that the map knows

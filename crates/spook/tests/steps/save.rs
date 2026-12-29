@@ -65,3 +65,9 @@ fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
     let flags = support::read_flags(&now, &actor_id);
     assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
 }
+
+#[then(expr = "the host status shows no queued verb")]
+async fn the_host_status_shows_no_queued_verb(world: &mut World) {
+    let payload = host::read_status(world).await;
+    assert_eq!(payload["queued"], serde_json::json!([]), "{payload}");
+}

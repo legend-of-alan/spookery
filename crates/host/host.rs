@@ -95,8 +95,8 @@ pub(crate) struct Host {
     /// What each login says of the pack's assets.
     asset_bundle: AssetBundle,
     heartbeat: Heartbeat,
-    /// Whether the last round failed with nothing queued to refuse, which the host console shows
-    /// once until a round runs.
+    /// Whether the host console already shows that rounds fail. The next round that does not fail
+    /// clears it.
     is_failure_reported: bool,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
     reconnect_timer_tx: Sender<Request>,

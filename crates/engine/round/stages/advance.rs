@@ -44,8 +44,8 @@ pub(crate) fn run(
     })
 }
 
-/// Move `world`'s clock past `empty_tick_count` empty ticks, each a round with a player present that changed
-/// nothing else.
+/// Move `world`'s clock past `empty_tick_count` empty ticks, each a round with a player present
+/// that changed nothing else.
 pub(crate) fn skip_empty_ticks(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,

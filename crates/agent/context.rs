@@ -142,7 +142,8 @@ impl ClientState {
     }
 
     /// Records what the round at `world_time_ticks` did, from the `round` message with `seq`. Past
-    /// `RECENT_ROUNDS` the oldest round goes, but a new one that ran a player's verb goes last.
+    /// `RECENT_ROUNDS` it drops the oldest round that is not a new one with a player's verb, or the
+    /// oldest of all when every round is.
     fn record_round_report(&mut self, seq: u64, world_time_ticks: u64, mut report: RoundReport) {
         for effect in std::mem::take(&mut report.show_effects) {
             let line = observation::TapeLine::from_show_effect(seq, effect);
@@ -155,12 +156,13 @@ impl ClientState {
         self.recent_rounds
             .push(observation::Round::new(world_time_ticks, report));
         if self.recent_rounds.len() > RECENT_ROUNDS {
-            let is_unread = |round: &observation::Round| round.is_new && round.has_player_verb();
-            let droppable = self
+            let is_unread_player_round =
+                |round: &observation::Round| round.is_new && round.has_player_verb();
+            let droppable_index = self
                 .recent_rounds
                 .iter()
-                .position(|round| !is_unread(round));
-            self.recent_rounds.remove(droppable.unwrap_or(0));
+                .position(|round| !is_unread_player_round(round));
+            self.recent_rounds.remove(droppable_index.unwrap_or(0));
         }
     }
 
@@ -249,7 +251,7 @@ fn drop_oldest<T>(entries: &mut Vec<T>, cap: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::{Audience, Speech};
+    use crate::protocol::{Audience, PlayerVerb, Speech};
 
     #[test]
     fn the_tape_lines_keep_sixteen_and_drop_the_oldest() {
@@ -272,21 +274,50 @@ mod tests {
         assert_eq!(tape_lines[15].seq, 19);
     }
 
-    #[test]
-    fn a_players_round_not_read_yet_outlasts_later_npc_rounds() {
-        let mut state = ClientState::default();
-        let player_report = RoundReport {
-            player_verbs: vec![crate::protocol::PlayerVerb {
-                actor_id: "rowan".to_string(),
-                verb_id: "wait".to_string(),
-            }],
-            ..RoundReport::default()
-        };
-        state.record_round_report(1, 1, player_report);
-        for index in 2..20 {
-            state.record_round_report(index, index, RoundReport::default());
+    fn build_round_message(world_time: u64, player_verbs: Vec<PlayerVerb>) -> HostMessage {
+        HostMessage {
+            seq: Some(world_time),
+            id: None,
+            reply_to: None,
+            payload: HostPayload::Round {
+                round_index: world_time,
+                world_time,
+                report: Some(RoundReport {
+                    player_verbs,
+                    ..RoundReport::default()
+                }),
+            },
         }
-        assert_eq!(state.recent_rounds.len(), RECENT_ROUNDS);
-        assert!(state.recent_rounds[0].has_player_verb());
+    }
+
+    /// The world times of the rounds the next turn shows the model.
+    fn start_turn_and_list_rounds(state: &mut ClientState) -> Vec<u64> {
+        let (_, conversation) = state.start_turn().expect("a turn is due");
+        let model::Message::User { content } = &conversation[1] else {
+            panic!("no observation");
+        };
+        let observation: serde_json::Value = serde_json::from_str(content).unwrap();
+        let rounds = observation["recent_rounds"].as_array().expect("rounds");
+        (rounds.iter())
+            .map(|round| round["world_time"].as_u64().expect("a world time"))
+            .collect()
+    }
+
+    #[test]
+    fn a_players_round_outlasts_later_npc_rounds_until_a_turn_shows_it() {
+        let wait = || PlayerVerb {
+            actor_id: "rowan".to_string(),
+            verb_id: "wait".to_string(),
+        };
+        let mut state = ClientState::default();
+        state.record_message(&build_round_message(1, vec![wait()]));
+        for world_time in 2..20 {
+            state.record_message(&build_round_message(world_time, Vec::new()));
+        }
+        let shown = start_turn_and_list_rounds(&mut state);
+        assert_eq!(shown, [1, 13, 14, 15, 16, 17, 18, 19]);
+        state.record_message(&build_round_message(20, vec![wait()]));
+        let shown = start_turn_and_list_rounds(&mut state);
+        assert_eq!(shown, [13, 14, 15, 16, 17, 18, 19, 20]);
     }
 }

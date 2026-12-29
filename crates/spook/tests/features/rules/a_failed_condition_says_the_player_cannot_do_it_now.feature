@@ -5,6 +5,7 @@ Feature: A failed condition says the player cannot do it now
     When play joins the session as "harbormouse"
     And play types "pry"
     Then play's error shows "[INELIGIBLE]"
+    And the host status shows no queued verb
     And harbormouse has run no verb
 
   Scenario Outline: A verb whose `if` joins conditions with all, any or not queues only when it holds

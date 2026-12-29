@@ -7,6 +7,7 @@ Feature: Speech appends to the tape and does not play a round
     And the tape line is said to <audience>
     And save.yaml is unchanged since the session opened
     And state_rev is unchanged
+    And the host status shows no queued verb
     And round index is 0
 
     Examples:
@@ -21,6 +22,7 @@ Feature: Speech appends to the tape and does not play a round
     Then the tape contains the text "the lamp is lit"
     And the tape line is said to the area "docks_shop"
     And save.yaml is unchanged since the session opened
+    And the host status shows no queued verb
     And round index is 0
 
   Scenario: Say to aldric while no PC is claimed

@@ -45,7 +45,7 @@ pub(crate) struct Plan {
     pub heartbeats_after: u32,
 }
 
-/// What `commit_rounds` summary.
+/// What `commit_rounds` played.
 pub(crate) struct PlaySummary {
     /// The rounds the journal holds.
     pub round_count: usize,
@@ -249,7 +249,7 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 /// Put the rows of each line in the pack's journal in from the base, checking each save hash,
 /// then play every round again from the base under the pack's defs through verification. Gives
 /// back each round verification played, with what it showed, which must be all `round_count`
-/// rounds summary.
+/// rounds played.
 pub(crate) fn verify_every_round(
     pack: &Path,
     round_count: usize,
@@ -262,15 +262,15 @@ pub(crate) fn verify_every_round(
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
-    let mut summary = Vec::new();
-    let mut keep = |round: &line::Round| summary.push(round.clone());
+    let mut played_rounds = Vec::new();
+    let mut keep = |round: &line::Round| played_rounds.push(round.clone());
     rounds::run_with(&lines, base, Arc::new(defs), &mut keep)
         .map_err(|divergence| fail(divergence.to_string()))?;
-    if summary.len() != round_count {
+    if played_rounds.len() != round_count {
         return Err(fail(format!(
             "played {round_count} rounds but verification played {} again",
-            summary.len()
+            played_rounds.len()
         )));
     }
-    Ok(summary)
+    Ok(played_rounds)
 }

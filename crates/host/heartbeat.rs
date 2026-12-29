@@ -51,8 +51,8 @@ impl Heartbeat {
         }
     }
 
-    /// Schedule the next heartbeat one period from now. A period past what the clock holds never
-    /// ends.
+    /// Schedule the next heartbeat one period from now. None is scheduled when the
+    /// period is too long for an `Instant` to hold.
     pub(super) fn schedule_next(&self) {
         let period = match self.pace {
             Pace::Live => Some(self.live_period),

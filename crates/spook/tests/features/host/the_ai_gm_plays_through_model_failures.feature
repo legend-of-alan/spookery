@@ -59,6 +59,8 @@ Feature: The AI GM plays through model failures
     When the player says "bye"
     Then the tape contains the text "bye"
     And world_time is 1080
+    When a heartbeat passes
+    Then rowan has run no verb
 
   Scenario: Travel still runs in one round after a model transport error
     Given a docks session with the scripted AI GM and a claimed PC

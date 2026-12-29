@@ -184,3 +184,9 @@ async fn the_player_gets_the_round_then_a_view(world: &mut World, world_time: u6
     let round_at = text.find(&round_start).unwrap_or_else(|| panic!("{text}"));
     assert!(round_at < text.find(&view_start).unwrap(), "{text}");
 }
+
+#[when(expr = "the host serves the pack")]
+async fn the_host_serves_the_pack(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::serve_in_process(world, &pack).await;
+}

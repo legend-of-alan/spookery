@@ -38,6 +38,9 @@ impl Host {
 
     fn commit_idle_rounds(&mut self) -> Result<(), Reason> {
         let outputs = (self.session).commit_due_idle_rounds(read_clock_unix_secs())?;
+        if !outputs.is_empty() {
+            self.is_failure_reported = false;
+        }
         if outputs.iter().any(Output::has_checkpoint) {
             self.verify();
         }
@@ -65,15 +68,15 @@ impl Host {
     }
 
     /// Empties the queue of a round that failed, telling each player whose verb it held and the GM.
-    /// With nothing queued, the host console says so once, until a round runs.
+    /// The host console shows the failure once, until a round runs.
     fn refuse_queue(&mut self, code: Reason) {
+        if !self.is_failure_reported {
+            self.is_failure_reported = true;
+            let _ = writeln!(self.out, "round not committed: {}", code.as_str());
+            let _ = self.out.flush();
+        }
         let queue = self.session.take_queue();
         if queue.is_empty() {
-            if !self.is_failure_reported {
-                self.is_failure_reported = true;
-                let _ = writeln!(self.out, "round not committed: {}", code.as_str());
-                let _ = self.out.flush();
-            }
             return;
         }
         for intent in queue

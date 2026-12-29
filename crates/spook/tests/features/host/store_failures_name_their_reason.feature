@@ -52,16 +52,18 @@ Feature: Store failures name their reason
     And the player waits
     Then the player is refused with "JOURNAL_DIVERGED"
 
-  Scenario: A round with nothing queued whose fsync fails runs again on the next heartbeat
+  Scenario: A round with nothing queued that the disk will not take runs once the disk is back
     Given a docks session
     And a travel takes 2 ticks
     And the host serves the pack in this process with a claimed PC
     When the player travels to "docks_street"
-    And the next fsync of journal bundle 0 fails
+    And the open journal bundle cannot be written
+    And a heartbeat passes
     And a heartbeat passes
     Then the player sees no refused message
-    And the host console shows "round not committed: STORE_IO"
-    And Rowan is at docks_shop
+    And the host console shows "round not committed: STORE_IO" once
+    When the open journal bundle can be written again
+    Then Rowan is at docks_shop
     When a heartbeat passes
     Then Rowan is at docks_street
     And spook verify passes

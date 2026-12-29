@@ -79,7 +79,7 @@ fn the_loft_opens_to_the_tonic(world: &mut World) {
 }
 
 #[given(expr = "a docks session with a GM and Harbormouse claimed")]
-async fn a_docks_session_with_a_stub_gm_and_harbormouse_claimed(world: &mut World) {
+async fn a_docks_session_with_a_gm_and_harbormouse_claimed(world: &mut World) {
     let pack = support::copy_pack("docks", "named-gap");
     claim_gm_and_harbormouse(world, pack).await;
 }

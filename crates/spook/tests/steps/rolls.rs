@@ -104,8 +104,8 @@ async fn the_player_sees_a_success(world: &mut World) {
     );
 }
 
-#[then(expr = "the GM sees the exert faces")]
-async fn the_gm_sees_the_exert_faces(world: &mut World) {
+#[then(expr = "the GM's dice line adds up to the exert's total")]
+async fn the_gms_dice_line_adds_up(world: &mut World) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
     assert_dice_line_total(&read_round_report(&text), "", 1, 0, "success");
 }

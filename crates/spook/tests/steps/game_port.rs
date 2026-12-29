@@ -90,11 +90,6 @@ fn the_state_directory_is_unchanged(world: &mut World) {
     );
 }
 
-#[when(expr = "the host serves the pack")]
-async fn the_host_serves_the_pack(world: &mut World) {
-    listen_pack(world).await;
-}
-
 #[when(expr = "a player claims a PC")]
 async fn a_player_claims_a_pc(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();

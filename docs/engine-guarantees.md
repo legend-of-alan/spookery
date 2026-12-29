@@ -21,11 +21,10 @@ in memory, with no journal line, no checkpoint, no message and no write lock.
 The next round that is not empty carries the clock past it. A round with no
 player present is always journaled. A restart resumes from the last journaled
 round, and idle catch-up counts real time from there. A call off the GM menu is
-refused, so a connection cannot
-patch the save by naming a tool. No GM command writes a row or a roll: the GM
-queues verbs, and the engine checks each intent and rolls
-every die, so the GM cannot set a roll. Speech goes on the tape and leaves the
-journal, the clock and the notes alone. When a pack file no longer
+refused, so a connection cannot patch the save by naming a tool. No GM command
+writes a row or a roll: the GM queues verbs, and the engine checks each intent
+and rolls every die, so the GM cannot set a roll. Speech goes on the tape and
+leaves the journal, the clock and the notes alone. When a pack file no longer
 matches the save, a round is refused and writes nothing until migrate stores
 the new hash. `save.yaml` is written at a checkpoint, not on every commit. One
 process writes a pack at a time.

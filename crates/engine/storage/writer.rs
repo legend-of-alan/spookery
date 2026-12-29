@@ -186,8 +186,8 @@ pub(crate) fn write_verified_ref(
     write_atomic(&root.join(journal::refs::VERIFIED_FILE), json.as_bytes())
 }
 
-/// Whether the round that moved the save to `state_rev` ends with a checkpoint. `state_rev` counts
-/// only what the journal holds, its rounds and migrates. `round_index` also counts empty ticks.
+/// Whether the round that moved the save to `state_rev` ends with a checkpoint, one coming
+/// `every` journaled rounds and migrates. Empty ticks do not move `state_rev`.
 fn is_checkpoint_due(every: u64, state_rev: u64) -> bool {
     every > 0 && state_rev > 0 && state_rev.is_multiple_of(every)
 }
