@@ -44,8 +44,7 @@ fn the_state_is_unchanged(world: &mut World) {
 async fn a_claimed_pc_plays_a_verb(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::claim_rowan(world, &pack).await;
-    host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
-    host::wait_committed_wait(&pack, "rowan", 0).await;
+    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"round\"").await;
 }
 
 #[when(expr = "spook run stops")]
@@ -53,9 +52,9 @@ fn spook_run_stops(world: &mut World) {
     host::find_live_mut(world).process.take();
 }
 
-#[when(expr = "spook run is stopped while the GM is in the session")]
-fn spook_run_is_stopped_while_the_gm_is_in_the_session(world: &mut World) {
-    assert!(host::find_live_mut(world).gm.is_some(), "no GM claim");
+#[when(expr = "spook run is stopped while a GM is in the session")]
+async fn spook_run_is_stopped_while_a_gm_is_in_the_session(world: &mut World) {
+    host::claim_gm(world).await;
     let (status, stderr) = host::interrupt(world).expect("no spook run child");
     world.exit_code = status.code();
     world.stderr = stderr;

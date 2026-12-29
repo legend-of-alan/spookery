@@ -31,7 +31,7 @@ Feature: One GM and up to three players
   Scenario: A one-player pack plays
     Given a one-player docks session
     When the player waits
-    Then world_time reaches 1085
+    Then world_time reaches 1081
     And round index is 1
     When a second player connects
     Then the claim is refused with "PC_TAKEN"
@@ -48,10 +48,10 @@ Feature: One GM and up to three players
     When three players claim
     Then only that PC's perceive shows the private note
 
-  Scenario: With no GM each player line commits its own round
+  Scenario: Two players' lines sent before a heartbeat run in one round
     Given a docks session with two claimed PCs
     When both players wait
-    Then each wait committed its own round
+    Then one round played both waits
 
   Scenario: An area say reaches only the players in that area
     Given a docks session with two PCs in the shop

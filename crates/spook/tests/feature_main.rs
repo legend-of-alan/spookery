@@ -92,6 +92,8 @@ pub struct World {
     pub stderr: String,
     /// A byte offset into a player's text: a later step reads what came after it.
     pub player_text_offset: usize,
+    /// The length of the GM's text when a step last kept it.
+    pub gm_text_offset: usize,
     /// The `seq` of the last message a claim saw, sent back as `last_seq`.
     pub last_seq: u64,
     pub host_text_offset: usize,
@@ -103,7 +105,6 @@ pub struct World {
     pub silent_closed: bool,
     pub flood_paced: usize,
     pub flood_refilled: usize,
-    pub flood_other_at: usize,
     pub now_bytes: Vec<u8>,
     pub state_files: Vec<(PathBuf, Vec<u8>)>,
     pub(crate) play: Option<support::Process>,

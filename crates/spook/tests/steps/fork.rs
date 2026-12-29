@@ -171,20 +171,19 @@ async fn the_wake_timer_passes_one_interval(world: &mut World) {
 #[when(expr = "spook run serves the pack")]
 async fn spook_run_serves_the_pack(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
 }
 
 #[when(expr = "rowan claims, waits and the round commits")]
 async fn rowan_claims_waits_and_the_round_commits(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::claim_rowan(world, &pack).await;
-    wake::commit_rowan_wait(world, &pack).await;
+    host::run_actor_line(world, "rowan", "wait").await;
 }
 
 #[when(expr = "rowan waits and the round commits")]
 async fn rowan_waits_and_the_round_commits(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    wake::commit_rowan_wait(world, &pack).await;
+    host::run_actor_line(world, "rowan", "wait").await;
 }
 
 #[then(expr = "the moved-aside pack still opens at round {int}")]

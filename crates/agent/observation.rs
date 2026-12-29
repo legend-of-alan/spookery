@@ -4,11 +4,11 @@
 use serde::{Serialize, Serializer};
 
 use crate::protocol::{
-    self, ActorSummary, Audience, CommitPayload, MenuRow, RefusedVerb, Roll, ShowEffect, Speaker,
-    Speech,
+    self, ActorSummary, Audience, MenuRow, PlayerVerb, RefusedVerb, Roll, RoundReport, ShowEffect,
+    Speaker, Speech,
 };
 
-/// The starts of the changed keys that only count acts, which a commit result leaves out.
+/// The starts of the changed keys that only count acts, which `recent_rounds` leaves out.
 const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
     "actor_last_act_round ",
     "actor_idle_acts_this_window ",
@@ -17,20 +17,18 @@ const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
-/// recent commits, what started the turn, every actor and where it is, the PCs the round
-/// waits for, whether older missed messages were dropped and the world time. Sent from the
-/// agent to the model.
+/// recent rounds, what started the turn, every actor and where it is, whether older missed
+/// messages were dropped and the world time. Sent from the agent to the model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'c> {
     pub(crate) menu: &'c [MenuRow],
     pub(crate) tape_lines: &'c [TapeLine],
     pub(crate) new_player_lines: &'c [TapeLine],
     pub(crate) queued_verbs: &'c [QueuedVerb],
-    #[serde(skip_serializing_if = "<[Commit]>::is_empty")]
-    pub(crate) recent_commits: &'c [Commit],
+    #[serde(skip_serializing_if = "<[Round]>::is_empty")]
+    pub(crate) recent_rounds: &'c [Round],
     pub(crate) cause: &'c TurnCause,
     pub(crate) actors: &'c [ActorSummary],
-    pub(crate) waiting_on: &'c [String],
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_missed_truncated: bool,
     #[serde(rename = "world_time")]
@@ -45,14 +43,14 @@ impl Observation<'_> {
 }
 
 /// What started a turn: a player's speech, which the observation shows in
-/// `new_player_lines`, a queued verb, or a commit the agent made without `end_turn` that moved
-/// the world time, which the observation shows in `recent_commits`.
+/// `new_player_lines`, a queued verb, or a round that ran a player's verb, which the observation
+/// shows in `recent_rounds`.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
     Speech,
     QueuedVerb,
-    Commit,
+    Round,
 }
 
 /// One line the model reads in the observation's `tape_lines` and `new_player_lines`: a line
@@ -83,7 +81,7 @@ impl TapeLine {
         }
     }
 
-    /// The text a rule showed, carried by the `committed` reply with `seq`.
+    /// The text a rule showed, carried by the `round` message with `seq`.
     pub(crate) fn from_show_effect(seq: u64, effect: ShowEffect) -> Self {
         Self {
             seq,
@@ -141,46 +139,39 @@ impl From<protocol::QueuedVerb> for QueuedVerb {
     }
 }
 
-/// A commit as the model reads it in the `end_turn` result and the observation's
-/// `recent_commits`: the changed keys that are not act counts, the rolls and their dice, the
-/// text rules showed players, and the refused verbs. `recent_commits` leaves `show_effects`
-/// empty, since `tape_lines` already holds them.
+/// A round as the model reads it in the observation's `recent_rounds`: its `world_time`, whether no
+/// turn has shown it yet, the players' verbs it ran, the changed keys that are not act counts, the
+/// rolls and their dice, and the refused verbs. The text its rules showed is in `tape_lines`.
 #[derive(Serialize)]
-pub(crate) struct Commit {
+pub(crate) struct Round {
+    #[serde(rename = "world_time")]
+    world_time_ticks: u64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_new: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    player_verbs: Vec<PlayerVerb>,
     changed_keys: Vec<String>,
     rolls: Vec<Roll>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dice: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    show_effects: Vec<ShowEffect>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     refused: Vec<RefusedVerb>,
 }
 
-impl Commit {
-    /// `commit` as `recent_commits` shows it, without the text its rules showed.
-    pub(crate) fn from_recent_commit(commit: CommitPayload) -> Self {
-        Self {
-            show_effects: Vec::new(),
-            ..Self::from(commit)
-        }
-    }
-}
-
-impl From<CommitPayload> for Commit {
-    fn from(commit: CommitPayload) -> Self {
+impl Round {
+    /// The round at `world_time_ticks` that `report` tells of, new to the model.
+    pub(crate) fn new(world_time_ticks: u64, report: RoundReport) -> Self {
         let is_act_count =
             |key: &String| (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix));
+        let changed_keys = report.changed_keys.into_iter();
         Self {
-            changed_keys: commit
-                .changed_keys
-                .into_iter()
-                .filter(|key| !is_act_count(key))
-                .collect(),
-            rolls: commit.rolls,
-            dice: commit.dice,
-            show_effects: commit.show_effects,
-            refused: commit.refused,
+            world_time_ticks,
+            is_new: true,
+            player_verbs: report.player_verbs,
+            changed_keys: changed_keys.filter(|key| !is_act_count(key)).collect(),
+            rolls: report.rolls,
+            dice: report.dice,
+            refused: report.refused,
         }
     }
 }

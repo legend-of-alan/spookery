@@ -25,11 +25,11 @@ Feature: The listener bounds input
     Then the socket is closed
     And save.yaml is unchanged since the session opened
 
-  Scenario: A flood is limited and another player still commits
+  Scenario: A flood is limited and another player still plays
     Given a docks session with two claimed PCs
     When one player sends 200 lines as fast as it can
-    Then the committed rounds stay within the rate allowance
-    And the other player's line commits before the flood's burst is spent
+    Then the answered lines stay within the rate allowance
+    And the next heartbeat runs both players' waits
 
   Scenario: A player who stops reading is dropped
     Given a docks session

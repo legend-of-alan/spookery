@@ -247,25 +247,6 @@
         "verb"
       ]
     },
-    "CommitArgs": {
-      "description": "The GM's `commit` command arguments, sent from a GM client to the host.",
-      "type": "object",
-      "properties": {
-        "include_round": {
-          "type": "boolean"
-        },
-        "session": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "include_round"
-      ]
-    },
     "ClientPayload": {
       "description": "Sent from a client to the host: one command, named by `kind`, and its arguments. Each\ncommand reads `args` as its own argument type.",
       "type": "object",

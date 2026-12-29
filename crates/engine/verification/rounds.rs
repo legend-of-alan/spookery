@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{self, Presence, Save};
 use crate::round;
-use crate::round::stages::record;
+use crate::round::stages::{advance, record};
 use crate::storage::journal;
 use crate::storage::journal::divergence::{self, Divergence};
 use crate::storage::journal::line;
@@ -107,7 +107,7 @@ pub(crate) fn run_with(
     Ok(())
 }
 
-/// Play `recorded` again on `instance`, add it to `pending`, and compare the hash of what it
+/// Skip the empty ticks before `recorded`, play it again on `instance`, add it to `pending`, and compare the hash of what it
 /// showed. `Err` says what differed.
 fn verify_round(
     instance: &mut game::Instance,
@@ -116,9 +116,10 @@ fn verify_round(
     on_round: &mut dyn FnMut(&line::Round),
 ) -> Result<(), String> {
     let (defs, mut world) = instance.split_mut();
-    if world.round_index + 1 != recorded.round_index {
-        return Err("round_index differed".to_string());
-    }
+    let empty_ticks = (recorded.round_index)
+        .checked_sub(world.round_index + 1)
+        .ok_or("round_index differed")?;
+    advance::skip_empty_ticks(defs, &mut world, empty_ticks);
     let presence = Presence {
         players: recorded.presence_players,
         actors_present: recorded.actors_present.clone(),
@@ -132,7 +133,7 @@ fn verify_round(
         last_round_at,
         &recorded.intents,
         |round, time, queue| {
-            let replayed = record::take(round, time, queue, recorded.fast_forward);
+            let replayed = record::take(round, time, queue);
             (effect_count, refusal_count) = (replayed.effects.len(), replayed.refused.len());
             on_round(&replayed);
             pending.push(&mut round.world, replayed)

@@ -27,16 +27,11 @@ impl<Lock> Session<Lock> {
             .collect()
     }
 
-    /// Effect rows for `outputs`, which end at this world's `round_index`, then the meter rows.
-    pub fn render_digest(&self, outputs: &[round::Output]) -> String {
-        let start = self.world().round_index + 1 - outputs.len() as u64;
-        let mut effects = Vec::new();
-        for (offset, output) in outputs.iter().enumerate() {
-            let round_index = start + offset as u64;
-            for effect in &output.effects {
-                effects.push((round_index, effect));
-            }
-        }
+    /// Effect rows for `output`, the round this session just committed, then the meter rows.
+    pub fn render_digest(&self, output: Option<&round::Output>) -> String {
+        let round_index = self.world().round_index;
+        let effects = output.iter().flat_map(|output| &output.effects);
+        let effects: Vec<_> = effects.map(|effect| (round_index, effect)).collect();
         self.render_effects_and_meters(&effects)
     }
 

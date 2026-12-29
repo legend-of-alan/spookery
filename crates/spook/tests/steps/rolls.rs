@@ -79,7 +79,7 @@ const MIRA_VIGOR: i64 = 100;
 
 #[when(expr = "the player rolls exert")]
 async fn the_player_exerts(world: &mut World) {
-    let (offset, text_since_offset) = host::send_player_line(world, "exert", "\"kind\":").await;
+    let (offset, text_since_offset) = host::run_player_line(world, "exert").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
@@ -107,7 +107,7 @@ async fn the_player_sees_a_success(world: &mut World) {
 #[then(expr = "the GM sees the exert faces")]
 async fn the_gm_sees_the_exert_faces(world: &mut World) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
-    assert_dice_line_total(&read_committed(&text), "", 1, 0, "success");
+    assert_dice_line_total(&read_round_report(&text), "", 1, 0, "success");
 }
 
 #[then(expr = "the player sees a roll result without faces")]
@@ -237,7 +237,7 @@ async fn the_player_sees_only_their_own_outcome(world: &mut World) {
 
 #[then(expr = "the GM sees one roll read from the attack and dodge dice lines")]
 fn the_gm_sees_attack_against_dodge(world: &mut World) {
-    let payload = host::read_reply(&world.last_reply);
+    let payload = read_round_report(&host::read_gm_text(world));
     let dice = payload["dice"]
         .as_array()
         .unwrap_or_else(|| panic!("{payload}"));
@@ -278,7 +278,7 @@ async fn hp_is(world: &mut World, actor_id: String, expected: i64) {
 }
 
 async fn listen_and_claim_both(world: &mut World, pack: &Path) {
-    host::listen(world, pack).await;
+    host::serve_in_process(world, pack).await;
     host::claim_gm(world).await;
     host::claim_rowan(world, pack).await;
 }
@@ -311,7 +311,7 @@ fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
 
 async fn assert_gm_dice_line_total(world: &mut World, vigor: i64, success_at: i64, outcome: &str) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
-    assert_dice_line_total(&read_committed(&text), "", vigor, success_at, outcome);
+    assert_dice_line_total(&read_round_report(&text), "", vigor, success_at, outcome);
 }
 
 /// `payload` holds one 2d6 roll: its first dice line reads `<label>2d6 → a, b = a+b + vigor`, and
@@ -357,26 +357,26 @@ fn read_dice_line_total(line: &str) -> i64 {
 }
 
 /// The `committed` payload in a GM tool result: the first object whose `rolls` is not empty.
-fn read_committed(text: &str) -> Value {
+fn read_round_report(text: &str) -> Value {
     for line in text.lines() {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
-        if let Some(payload) = find_committed(&value) {
+        if let Some(payload) = find_round_report(&value) {
             return payload;
         }
     }
-    panic!("tool result has no rolls\n{text}");
+    panic!("no round report has rolls\n{text}");
 }
 
-fn find_committed(value: &Value) -> Option<Value> {
+fn find_round_report(value: &Value) -> Option<Value> {
     let rolls = value.get("rolls").and_then(Value::as_array);
     if rolls.is_some_and(|rolls| !rolls.is_empty()) {
         return Some(value.clone());
     }
     match value {
-        Value::Object(map) => map.values().find_map(find_committed),
-        Value::Array(items) => items.iter().find_map(find_committed),
+        Value::Object(map) => map.values().find_map(find_round_report),
+        Value::Array(items) => items.iter().find_map(find_round_report),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
@@ -465,8 +465,7 @@ async fn a_docks_session_where_mira_can_partly_notice(world: &mut World) {
 
 #[when(expr = "the player presses Mira")]
 async fn the_player_presses_mira(world: &mut World) {
-    let (offset, text_since_offset) =
-        host::send_player_line(world, "press mira", "\"kind\":").await;
+    let (offset, text_since_offset) = host::run_player_line(world, "press mira").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
@@ -529,7 +528,7 @@ async fn the_player_sees_outcome_and_no_faces(world: &mut World, outcome: String
 #[then(expr = "the GM sees outcome {string} and the faces")]
 async fn the_gm_sees_outcome_and_the_faces(world: &mut World, outcome: String) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
-    assert_outcome_dice(&read_committed(&text), &outcome);
+    assert_outcome_dice(&read_round_report(&text), &outcome);
 }
 
 #[then(expr = "the roll outcome is not {string}")]
@@ -584,7 +583,7 @@ fn assert_outcome_dice(payload: &Value, outcome: &str) {
 async fn the_player_marks(world: &mut World, actor: String) {
     let defs = support::load_defs(host::find_pack(world));
     let line = format!("mark {}", support::resolve_id(&defs, &actor));
-    let (offset, text_since_offset) = host::send_player_line(world, &line, "\"kind\":").await;
+    let (offset, text_since_offset) = host::run_player_line(world, &line).await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }

@@ -71,7 +71,7 @@ async fn the_trapdoor_is_hidden(world: &mut World) {
     let pack = copy_pack("docks", "trapdoor");
     add_trapdoor(&pack);
     edit_save(&pack, |_| {});
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
     world.player_text_since_offset = host::read_player_text(world);
@@ -85,7 +85,7 @@ async fn a_second_exit_to_the_street(world: &mut World) {
     let fields = "    id: alley\n    name: back door\n";
     support::add_exit(&pack, "docks_shop", "docks_street", fields);
     edit_save(&pack, |_| {});
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -96,7 +96,7 @@ async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
     edit_save(&pack, |now| {
         support::set_area(now, "rowan", "docks_street");
     });
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -160,7 +160,7 @@ async fn stairs_need_a_key(world: &mut World, area_id: String, timing: String) {
         );
         support::match_save_to_pack(&pack);
     }
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -171,8 +171,7 @@ async fn rowan_goes_via_stairs(world: &mut World) {
     (world.world_time_before_ticks, world.round_index_before) =
         (before.world_time, before.round_index);
     world.area_id_before = read_area_id(&before, "rowan");
-    let (offset, text_since_offset) =
-        host::send_player_line(world, "travel stairs", "\"kind\":").await;
+    let (offset, text_since_offset) = host::run_player_line(world, "travel stairs").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
@@ -291,7 +290,7 @@ fn the_try_is_refused(world: &mut World, code: String) {
 )]
 async fn the_gms_login_lists_only_what_exists(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
     let login = host::read_gm_text(world);
     let login = login.lines().next().unwrap_or_default();
@@ -317,15 +316,16 @@ async fn rowans_line_shows(world: &mut World, area_id: String) {
     assert!(added.contains(&needle), "{added}");
 }
 
-#[given(expr = "rounds are 5 ticks while a PC is claimed and a travel costs 2 ticks")]
-async fn claimed_rounds_are_five_ticks(world: &mut World) {
+#[given(expr = "a heartbeat runs a round of 5 ticks and a travel costs 2 ticks")]
+async fn rounds_are_five_ticks(world: &mut World) {
     let pack = copy_pack("docks", "exact-tick");
+    support::add_time_key(&pack, "live_ticks_per_round", "5");
     support::set_travel_cost(&pack, "{ ticks: 2 }");
     edit_save(&pack, |now| {
         support::give_item(now, "rowan", "brass_key");
         now.set_world_time(EVENING_TICKS);
     });
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -340,16 +340,16 @@ fn the_round_still_ends_at_tick_1295(world: &mut World) {
 
 #[then(expr = "a verb from rowan is accepted from the round starting at tick 1295")]
 async fn the_next_round_accepts_a_verb(world: &mut World) {
-    let (_, text_since_offset) = host::send_player_line(world, "wait", "\"kind\":").await;
+    let (_, text_since_offset) = host::run_player_line(world, "wait").await;
     assert!(!text_since_offset.contains("BUSY"), "{text_since_offset}");
     let now = replay_world(host::find_pack(world));
     assert_eq!(now.world_time, EVENING_TICKS + 10);
     assert!(!is_busy(&now, "rowan"));
 }
 
-#[given(expr = "rowan and nell are claimed and both busy, with no GM")]
-async fn both_busy_without_a_gm(world: &mut World) {
-    let pack = copy_pack("docks", "fast-forward");
+#[given(expr = "rowan arrives at tick 1300 and nell at tick 1295, both claimed")]
+async fn rowan_and_nell_are_travelling(world: &mut World) {
+    let pack = copy_pack("docks", "both-busy");
     add_toll(&pack);
     edit_save(&pack, |now| {
         now.set_world_time(EVENING_TICKS);
@@ -369,80 +369,20 @@ async fn both_busy_without_a_gm(world: &mut World) {
             "docks_shop.docks_street",
         );
     });
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     host::claim_actor(world, &pack, "nell").await;
     world.pack = Some(pack);
 }
 
-#[then(
-    expr = "the session plays rounds to tick 1295 then tick 1300 without waiting on the wall clock"
-)]
-async fn the_session_plays_rounds_through_both_arrivals(world: &mut World) {
-    let (offset, _) = host::send_player_line(world, "wait", "BUSY").await;
-    let rounds = host::wait_rounds_to_view(world, offset).await;
-    assert_eq!(rounds, [EVENING_TICKS + 5, EVENING_TICKS + 10]);
+/// World time is read from the host, whose clock runs through empty ticks.
+#[then(expr = "the world is at tick {int}, nell is in docks_street and rowan is in {word}")]
+async fn both_travellers_are_at(world: &mut World, world_time: u64, rowan_area_id: String) {
+    let status = host::read_status(world).await;
+    assert_eq!(status["world_time"], world_time, "{status}");
     let now = replay_world(host::find_pack(world));
     assert_eq!(read_area_id(&now, "nell"), "docks_street");
-    assert_eq!(read_area_id(&now, "rowan"), "mira_rooms");
-}
-
-#[given(expr = "a GM is in the session and both PCs are busy")]
-async fn a_gm_and_two_busy_pcs(world: &mut World) {
-    both_busy_without_a_gm(world).await;
-    host::claim_gm(world).await;
-}
-
-#[then(expr = "nothing advances until the GM commits")]
-async fn nothing_advances_until_commit(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let before = replay_world(&pack).world_time;
-    let (_, text_since_offset) = host::send_player_line(world, "wait", "BUSY").await;
-    assert!(text_since_offset.contains("BUSY"), "{text_since_offset}");
-    assert_eq!(replay_world(&pack).world_time, before);
-    let _ = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
-    assert!(replay_world(&pack).world_time > before);
-}
-
-#[given(expr = "busy_until is 200 rounds away and max_fastforward_rounds is 12")]
-async fn a_long_journey_and_the_cap(world: &mut World) {
-    let pack = copy_pack("docks", "cap");
-    edit_save(&pack, |now| {
-        now.set_world_time(EVENING_TICKS);
-        begin_timed_exit(
-            now,
-            "rowan",
-            EVENING_TICKS + 200 * 5,
-            "docks_shop",
-            "stairs",
-        );
-    });
-    host::listen(world, &pack).await;
-    host::claim_rowan(world, &pack).await;
-    world.pack = Some(pack);
-}
-
-#[then(expr = "12 rounds run and the rest continues on the next action")]
-async fn twelve_rounds_then_more(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let (offset, text_since_offset) = host::send_player_line(world, "wait", "BUSY").await;
-    assert!(text_since_offset.contains("BUSY"), "{text_since_offset}");
-    assert_eq!(
-        host::wait_rounds_to_view(world, offset).await.len(),
-        12,
-        "first burst"
-    );
-    let mid = replay_world(&pack).world_time;
-    assert_eq!(mid, EVENING_TICKS + 12 * 5);
-    assert!(is_busy(&replay_world(&pack), "rowan"));
-    let (offset, text_since_offset) = host::send_player_line(world, "wait", "BUSY").await;
-    assert!(text_since_offset.contains("BUSY"), "{text_since_offset}");
-    assert_eq!(
-        host::wait_rounds_to_view(world, offset).await.len(),
-        12,
-        "second burst"
-    );
-    assert_eq!(replay_world(&pack).world_time, mid + 12 * 5);
+    assert_eq!(read_area_id(&now, "rowan"), rowan_area_id);
 }
 
 #[given(expr = "rowan visited the shop and mira_rooms in an earlier session")]
@@ -486,10 +426,9 @@ async fn plays_map_lists_both_rooms(world: &mut World) {
 #[when(expr = "rowan is claimed and goes to Docks Street")]
 async fn rowan_is_claimed_and_goes_to_docks_street(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
-    let needle = "\"area\":{\"area\":\"docks_street\"";
-    let (_, text_since_offset) = host::send_player_line(world, "travel docks_street", needle).await;
+    let (_, text_since_offset) = host::run_player_line(world, "travel docks_street").await;
     world.player_text_since_offset = text_since_offset;
 }
 
@@ -525,19 +464,19 @@ const LANE_SCRIPT: &[&str] = &[
     "travel mill_lane",
 ];
 
-#[when(expr = "the lane script is played with the stub GM")]
-async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
+#[when(expr = "the lane script is played with a GM in the session")]
+async fn the_lane_script_is_played(world: &mut World) {
     let pack = copy_pack("docks", "lane-script");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
     host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack.clone());
     let (lane, way) = LANE_SCRIPT.split_last().unwrap();
     for line in way {
-        commit_line(world, line).await;
+        run_line(world, line).await;
     }
     world.round_index_before = replay_world(&pack).round_index;
-    commit_line(world, lane).await;
+    run_line(world, lane).await;
 }
 
 #[then(expr = "Harbormouse reaches the lane in the round of the travel and hears the ending")]
@@ -555,11 +494,13 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     .await;
 }
 
-/// The player sends `line`, then the GM commits its round.
-async fn commit_line(world: &mut World, line: &str) {
-    let offset = host::write_player_line(world, line);
-    host::wait_player_from(world, offset, "\"kind\":\"queued\"").await;
-    host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
+/// The player sends `line`, and the next heartbeat runs it.
+async fn run_line(world: &mut World, line: &str) {
+    let (_, text_since_offset) = host::run_player_line(world, line).await;
+    assert!(
+        text_since_offset.contains("\"kind\":\"round\""),
+        "{text_since_offset}"
+    );
 }
 
 #[given(expr = "a travel takes {int} ticks")]
@@ -577,7 +518,7 @@ async fn a_travel_costs_ten_ticks(world: &mut World) {
         support::give_item(now, "rowan", "brass_key");
         now.set_world_time(EVENING_TICKS);
     });
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }

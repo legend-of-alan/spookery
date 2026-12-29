@@ -44,6 +44,17 @@ pub(crate) fn run(
     })
 }
 
+/// Move `world`'s clock past `count` empty ticks, each a round with a player present that changed
+/// nothing else.
+pub(crate) fn skip_empty_ticks(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>, count: u64) {
+    let ticks = defs.world.time.live_ticks_per_round.saturating_mul(count);
+    let world_time = world.world_time.saturating_add(ticks);
+    let round_index = world.round_index.saturating_add(count);
+    let last_round_at = world.last_round_at.clone();
+    world.set_round(round_index, &last_round_at);
+    world.set_world_time(world_time);
+}
+
 fn choose_round_ticks(players: u32, time: &pack_defs::world::Time) -> u64 {
     if players > 0 {
         time.live_ticks_per_round

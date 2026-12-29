@@ -4,14 +4,10 @@ Feature: The player sees success and the GM sees faces
     Given a docks session with a claimed PC
     When the player rolls exert
     Then the player sees a roll success
-    And world_time reaches 1085
+    And world_time reaches 1081
 
-  Scenario: A held exert shows faces only to the GM
+  Scenario: An exert shows faces only to the GM
     Given a docks session with a GM and a claimed PC
     When the player rolls exert
-    Then the player line is queued
-    And world_time is 1080
-    And round index is 0
-    When the GM commits the round
     Then the GM sees the exert faces
     And the player sees a roll result without faces

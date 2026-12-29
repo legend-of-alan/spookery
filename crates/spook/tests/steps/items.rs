@@ -55,12 +55,9 @@ fn handle_verb(
         actors_present: vec![actor.as_str().into()],
     };
     session.queue_player_verb(&presence, &actor.into(), verb, target)?;
-    Ok(session
-        .commit_then_fast_forward(
-            &presence,
-            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
-        )
-        .unwrap_or_else(|err| panic!("{line}: {err}")))
+    Ok(vec![session
+        .commit_round(&presence)
+        .unwrap_or_else(|err| panic!("{line}: {err}"))])
 }
 
 /// Write item `item_id`, which goes in slot `slot_id` and has `rules`.
@@ -242,7 +239,7 @@ fn the_oil_moved(world: &mut World) {
 async fn harbormouse_is_claimed_and_holds_a_latch(world: &mut World) {
     let pack = support::copy_pack("docks", "use-latch");
     support::edit_save(&pack, |now| give(now, "harbormouse", "latch"));
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
@@ -252,7 +249,7 @@ async fn harbormouse_plays(world: &mut World, line: String) {
     let before = replay_world(world.pack.as_ref().unwrap());
     (world.world_time_before_ticks, world.round_index_before) =
         (before.world_time, before.round_index);
-    let (_, text_since_offset) = host::send_player_line(world, &line, "\"kind\":\"refused\"").await;
+    let (_, text_since_offset) = host::run_player_line(world, &line).await;
     world.player_text_since_offset = text_since_offset;
 }
 
@@ -517,13 +514,7 @@ async fn harbormouse_hits_a_claimed_wren_with_the_dagger(world: &mut World) {
     world.wren_text_offset = host::find_player_client(world, "wren")
         .connection
         .text_offset();
-    let _ = host::send_actor_line(
-        world,
-        "harbormouse",
-        "attack wren",
-        "\"kind\":\"attempt_outcome\"",
-    )
-    .await;
+    host::run_actor_line(world, "harbormouse", "attack wren").await;
 }
 
 #[then(expr = "wren is told she saved")]

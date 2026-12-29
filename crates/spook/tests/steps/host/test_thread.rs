@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use super::{attach, find_live, read_printed_game_addr};
+use super::{attach, find_gm, find_live, read_printed_game_addr, wait, Connection};
 use crate::support;
 use crate::World;
 
@@ -20,6 +20,8 @@ pub struct InProcess {
     advance: tokio::sync::mpsc::UnboundedSender<Advance>,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
+    /// The thread that reads what the host prints into `stdout`, until the host ends.
+    pub(crate) stdout_drain: Option<JoinHandle<()>>,
 }
 
 impl Drop for InProcess {
@@ -80,13 +82,14 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
         }
     };
     let stdout = Arc::new(Mutex::new(seen));
-    drop(support::drain(out_reader, Arc::clone(&stdout)));
+    let stdout_drain = support::drain(out_reader, Arc::clone(&stdout));
     attach(world, pack, game_addr).in_process = Some(InProcess {
         stdout,
         stderr,
         advance,
         stop: Some(stop),
         thread: Some(thread),
+        stdout_drain: Some(stdout_drain),
     });
 }
 
@@ -104,4 +107,33 @@ pub(crate) async fn advance(world: &World, by: Duration) {
     support::expect_within_limit("the host's clock advance", acked)
         .await
         .unwrap_or_else(|_| ended());
+}
+
+/// The docks pack's `heartbeat_ms`.
+pub(crate) const HEARTBEAT: Duration = Duration::from_millis(600);
+
+/// Waits until the host has handled everything sent to it before this. It opens a connection that
+/// claims nothing, because the host sends its login only after that.
+pub(crate) async fn settle(world: &World) {
+    let connection = Connection::open(find_live(world).game_port, "player").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;
+}
+
+/// Moves the in-process host's clock to its next heartbeat, and waits until the host has handled it.
+pub(crate) async fn run_heartbeat(world: &World) {
+    settle(world).await;
+    advance(world, HEARTBEAT).await;
+    settle(world).await;
+}
+
+/// Runs the next heartbeat, and returns the `round` message the GM got.
+pub(crate) async fn run_gm_round(world: &World) -> String {
+    let gm_text = &find_gm(world).text;
+    let offset = find_gm(world).text_offset();
+    run_heartbeat(world).await;
+    let text = wait::text_after(gm_text, offset, "\"kind\":\"round\"").await;
+    let round = text
+        .lines()
+        .find(|line| line.contains("\"kind\":\"round\""));
+    round.unwrap_or_else(|| panic!("{text}")).to_string()
 }

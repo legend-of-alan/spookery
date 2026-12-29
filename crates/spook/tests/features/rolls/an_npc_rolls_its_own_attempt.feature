@@ -3,7 +3,7 @@ Feature: An NPC rolls its own attempt
   Scenario: A GM-queued NPC notice succeeds
     Given a docks session where Mira can notice
     When the GM queues Mira's sure notice
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then Mira is braced
     And the GM sees Mira's sure notice
     And the player sees no attempt outcome message
@@ -12,7 +12,7 @@ Feature: An NPC rolls its own attempt
   Scenario: A GM-queued NPC notice fails
     Given a docks session where Mira can notice
     When the GM queues Mira's hard notice
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then Mira slipped
     And the GM sees Mira's failed notice
     And the player sees no attempt outcome message
@@ -26,8 +26,6 @@ Feature: An NPC rolls its own attempt
   Scenario: A dodge stored in let that reads the target's vigor defends the target
     Given a docks session where Mira's vigor contests a mark
     When the player marks Mira
-    Then the player line is queued
-    When the GM commits the round
     Then the mark missed Mira
     And the player sees only their own roll
     And the GM sees one roll read from the attack and dodge dice lines

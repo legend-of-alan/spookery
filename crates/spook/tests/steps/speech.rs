@@ -227,7 +227,7 @@ async fn serve_speech_pack(world: &mut World, in_process: bool) -> PathBuf {
     if in_process {
         host::serve_in_process(world, &pack).await;
     } else {
-        host::listen(world, &pack).await;
+        host::serve_in_process(world, &pack).await;
     }
     world.pack = Some(pack.clone());
     pack

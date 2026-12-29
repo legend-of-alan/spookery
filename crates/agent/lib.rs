@@ -19,7 +19,7 @@ use spookery_protocol as protocol;
 pub use crate::connection::Connection;
 use crate::context::ClientState;
 pub use crate::model::{CompletionError, Model, ToolCall};
-use crate::protocol::{ClientMessage, CommitArgs, HostPayload, Refusal};
+use crate::protocol::{ClientMessage, HostPayload, Refusal};
 pub use crate::tool::TOOLS;
 
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
@@ -78,12 +78,6 @@ pub async fn run<M: Model, Conn: Connection>(
         Ok(_) => return Err(Error::Unexpected),
         Err(err) => return agent.ignore_err_if_closed(err),
     }
-    let has_queued_verbs = !agent.state().queued_verbs.is_empty();
-    if !has_queued_verbs {
-        if let Err(err) = agent.commit_if_ready().await {
-            return agent.ignore_err_if_closed(err);
-        }
-    }
     (agent.report)("listening");
     loop {
         let is_turn_due = agent.state().is_turn_due();
@@ -105,11 +99,6 @@ pub async fn run<M: Model, Conn: Connection>(
             None => return Ok(()),
         };
         agent.state().record_message(&message);
-        if matches!(message.payload, HostPayload::Presence { .. }) {
-            if let Err(err) = agent.commit_if_ready().await {
-                return agent.ignore_err_if_closed(err);
-            }
-        }
     }
 }
 
@@ -174,36 +163,6 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         }
     }
 
-    /// Commits whatever is queued with its round, an empty queue included: the host's reply.
-    async fn commit(&self) -> Result<HostPayload, Error> {
-        let args = json!(CommitArgs {
-            include_round: true,
-            session_id: None
-        });
-        self.send_command("commit", args).await
-    }
-
-    /// Commits if the round waits for no one: while a PC is present, reads `status`, and when
-    /// its `waiting_on` is empty commits. A commit that moved the world time adds the commit turn
-    /// cause, so the model narrates it. With no PC present nothing commits, and the world waits
-    /// for a player.
-    async fn commit_if_ready(&self) -> Result<(), Error> {
-        if self.state().actors_present.is_empty() {
-            return Ok(());
-        }
-        self.send_command("status", json!({})).await?;
-        if !self.state().waiting_on.is_empty() {
-            return Ok(());
-        }
-        let world_time_ticks = self.state().world_time_ticks;
-        self.commit().await?;
-        let mut state = self.state();
-        if state.world_time_ticks != world_time_ticks {
-            state.add_commit_cause();
-        }
-        Ok(())
-    }
-
     /// How `run` ends once a command or a turn failed with `err`: quietly when the host closed
     /// the connection.
     fn ignore_err_if_closed(&self, err: Error) -> Result<(), Error> {
@@ -222,13 +181,11 @@ mod tests {
     use super::*;
     use crate::protocol::HostMessage;
 
-    const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"actors":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"areas":{},"cast":{}}}"#;
+    const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"actors":[],"pack":{"menu":[],"control_types":{"pc":"pc"},"areas":{},"cast":{}}}"#;
     const VIEW: &str = r#"{"kind":"actor_view","viewer":"pc","area":{"area":"docks","name":"Docks"},"position":[0,0,0],"rotation":"s","actors":[{"id":"pc","name":"Pc","position":[0,0,0],"rotation":"s"}],"notes":[],"items":[],"habits":[]}"#;
     const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
     const PLAYER_SAY: &str = r#"{"kind":"say","from":"player:pc","to":"session","text":"ok"}"#;
-    const COMMITTED: &str =
-        r#"{"kind":"committed","state_rev":1,"changed_keys":[],"journal_path":null,"rolls":[]}"#;
     const GM_SAY: &str = r#"{"kind":"say","from":"gm","to":"session","text":"ok"}"#;
     /// Read as a failed read rather than as a payload.
     const BROKEN: &str = "broken";
@@ -262,11 +219,6 @@ mod tests {
             later_payloads: vec![PLAYER_SAY],
             ..build_reply("status", &[STATUS])
         }
-    }
-
-    /// A status whose `waiting_on` names the PC, so the round waits and no commit follows it.
-    fn build_waiting_status() -> Reply {
-        build_reply("status", &[STATUS])
     }
 
     /// A host that answers each command in the order scripted, and closes once nothing is
@@ -387,18 +339,11 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn every_call_in_a_reply_is_answered_before_the_next_ask() {
-        let model = ScriptedModel::new(vec![vec![
-            PERCEIVE,
-            ("dance", "{}"),
-            ("say", "[1]"),
-            ("end_turn", "{}"),
-        ]]);
+        let model = ScriptedModel::new(vec![vec![PERCEIVE, ("dance", "{}"), ("say", "[1]")]]);
         let connection = ScriptedConnection::new(vec![
             build_status_then_player_say(),
-            build_waiting_status(),
-            build_waiting_status(),
+            build_reply("status", &[STATUS]),
             build_reply("perceive", &[VIEW]),
-            build_reply("commit", &[COMMITTED]),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
@@ -417,24 +362,20 @@ mod tests {
             })
             .collect();
         let ids: Vec<&str> = results.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids, ["call_0", "call_1", "call_2", "call_3"]);
+        assert_eq!(ids, ["call_0", "call_1", "call_2"]);
         assert!(results[0].1.contains("\"viewer\":\"pc\""), "{results:?}");
         let refused = r#"{"kind":"refused","code":"SCHEMA"}"#;
         assert_eq!([results[1].1, results[2].1], [refused, refused]);
-        let committed = r#"{"kind":"committed","changed_keys":[],"rolls":[]}"#;
-        assert_eq!(results[3].1, committed);
-        assert_eq!(connection.list_command_ids(), ["perceive", "commit"]);
+        assert_eq!(connection.list_command_ids(), ["perceive"]);
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_round_the_agent_did_not_commit_drops_the_queued_verb_cause() {
+    async fn a_round_drops_the_queued_verb_cause() {
         let model = ScriptedModel::new(vec![vec![SAY]]);
         let connection = ScriptedConnection::new(vec![
             build_status_then_player_say(),
-            build_waiting_status(),
-            build_waiting_status(),
+            build_reply("status", &[STATUS]),
             build_reply("say", &[QUEUED, ROUND, GM_SAY]),
-            build_waiting_status(),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
@@ -451,8 +392,7 @@ mod tests {
             let model = ScriptedModel::new(vec![vec![PERCEIVE, SAY]]);
             let connection = ScriptedConnection::new(vec![
                 build_status_then_player_say(),
-                build_waiting_status(),
-                build_waiting_status(),
+                build_reply("status", &[STATUS]),
                 build_reply("perceive", &[lost, VIEW]),
             ]);
             let command_id = "perceive".to_string();
@@ -467,8 +407,7 @@ mod tests {
         let model = ScriptedModel::new(vec![vec![PERCEIVE]]);
         let connection = ScriptedConnection::new(vec![
             build_status_then_player_say(),
-            build_waiting_status(),
-            build_waiting_status(),
+            build_reply("status", &[STATUS]),
             build_reply("perceive", &[CLOSED, VIEW]),
         ]);
         assert_eq!(run(model, connection, |_| {}).await, Ok(()));
@@ -490,8 +429,7 @@ mod tests {
     async fn a_model_that_never_replies_stops_the_agent() {
         let connection = ScriptedConnection::new(vec![
             build_status_then_player_say(),
-            build_waiting_status(),
-            build_waiting_status(),
+            build_reply("status", &[STATUS]),
         ]);
         assert_eq!(
             run(SilentModel, connection, |_| {}).await,

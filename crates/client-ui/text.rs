@@ -30,7 +30,6 @@ pub fn render(payload: &HostPayload) -> String {
         | HostPayload::Released
         | HostPayload::Presence { .. }
         | HostPayload::Round { .. }
-        | HostPayload::Committed(_)
         | HostPayload::Status(_)
         | HostPayload::AreaView(_)
         | HostPayload::WorldView(_) => String::new(),

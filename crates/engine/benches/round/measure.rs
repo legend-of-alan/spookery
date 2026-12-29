@@ -80,7 +80,15 @@ fn build_intents(workload: &Workload, round_number: u32) -> Vec<QueueArgs> {
                 let (striker, struck) = STRIKES[n % STRIKES.len()];
                 build(n, striker, "strike", Some(struck))
             }
-            Shape::Cascade if n == 0 => build(n, "bram", "travel", Some("docks_shop.docks_street")),
+            Shape::Cascade if n == 0 => {
+                let is_on_street = round_number % 2 == 1;
+                let exit_id = if is_on_street {
+                    "docks_street.docks_shop"
+                } else {
+                    "docks_shop.docks_street"
+                };
+                build(n, "bram", "travel", Some(exit_id))
+            }
             Shape::Cascade => build(n, WAITERS[n % WAITERS.len()], "wait", None),
             Shape::Refused => build(n, "rowan", "overreach", None),
         })

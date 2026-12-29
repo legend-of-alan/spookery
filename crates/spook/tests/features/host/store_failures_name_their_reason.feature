@@ -13,7 +13,7 @@ Feature: Store failures name their reason
     And the open journal bundle cannot be read
     And the player waits
     Then the player is refused with "STORE_IO"
-    And the host status still shows world_time 1085 and state_rev 1
+    And the host status still shows world_time 1081 and state_rev 1
 
   Scenario: A verb refused because the disk would not take the round is not left queued
     Given a docks session with a claimed PC
@@ -50,20 +50,3 @@ Feature: Store failures name their reason
     And the last journal line is changed under the live session
     And the player waits
     Then the player is refused with "JOURNAL_DIVERGED"
-
-  Scenario: A fast-forward round whose fsync fails keeps the committed round, and the travel ends a round later
-    A checkpoint every round closes bundle 0 with the travel round, so the fast-forward round
-    after it writes bundle 1.
-
-    Given a docks session
-    And a travel takes 10 ticks
-    And checkpoints are taken every 1 rounds
-    And the host serves the pack in this process with a claimed PC
-    When the next fsync of journal bundle 1 fails
-    And the player travels to "docks_street"
-    Then the player sees no refused message
-    And round index is 1
-    And Rowan is at docks_shop
-    When the player waits
-    Then Rowan is at docks_street
-    And spook verify passes

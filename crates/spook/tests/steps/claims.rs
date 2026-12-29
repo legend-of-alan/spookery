@@ -19,7 +19,7 @@ use super::host::{self, wait, PlayerClient};
 async fn a_player_holds_rowan(world: &mut World) {
     if world.live.is_none() {
         let pack = host::find_pack(world).to_path_buf();
-        host::listen(world, &pack).await;
+        host::serve_in_process(world, &pack).await;
     }
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     let id = connection.send("claim", json!({ "actor": "rowan" }));
@@ -45,10 +45,13 @@ async fn rowan_looks_and_says(world: &mut World, text: String) {
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
-/// Serves a docks copy from a host in this process, on a paused clock, and claims the GM.
+/// Serves a docks copy whose NPCs have no habits, so a heartbeat sends a message only for a queued
+/// verb, and claims the GM.
 #[given(expr = "a docks session with a GM, served in this process")]
 async fn a_docks_session_with_a_gm_served_in_this_process(world: &mut World) {
     let pack = support::copy_pack("docks", "claim-reconnect");
+    spookery_engine::testing::turn_off_habits(&pack);
+    support::match_save_to_pack(&pack);
     world.pack = Some(pack.clone());
     host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
@@ -71,7 +74,9 @@ async fn close_rowan(world: &mut World) {
 
 #[when(expr = "{int} seconds pass on the host's clock")]
 async fn seconds_pass_on_the_hosts_clock(world: &mut World, seconds: u64) {
+    host::settle(world).await;
     host::advance(world, Duration::from_secs(seconds)).await;
+    host::settle(world).await;
 }
 
 #[when(expr = "the connection drops without release and {int} host messages of {int} bytes pass")]
@@ -92,17 +97,12 @@ fn build_texts(count: usize, text_bytes: usize) -> Vec<String> {
         .collect()
 }
 
-#[when(expr = "the GM commits a round of Aldric's wait")]
-async fn the_gm_commits_aldrics_wait(world: &mut World) {
+#[when(expr = "the GM queues Aldric's wait and a heartbeat runs it")]
+async fn a_heartbeat_runs_aldrics_wait(world: &mut World) {
     let wait = r#"{"actor":"aldric","verb":"wait"}"#;
     let queued = host::read_reply(&host::send_gm_command(world, "queue", wait).await);
     assert_eq!(queued["kind"], "queued", "{queued}");
-    commit_round(world).await;
-}
-
-async fn commit_round(world: &World) {
-    let text = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
-    assert_eq!(host::read_reply(&text)["kind"], "committed", "{text}");
+    host::run_gm_round(world).await;
 }
 
 #[when(expr = "the player releases rowan")]
@@ -157,15 +157,20 @@ fn the_catch_up_holds_no_view_or_reply(world: &mut World) {
 
 /// The pick and the claim by token each name the round and tick the host was at then.
 #[then(
-    expr = "the pick said round {int} at tick {int} and the token claim round {int} at tick {int}"
+    expr = "the pick said round {int} at tick {int} and the token claim the round and tick the host has reached"
 )]
-fn each_answer_said_the_round_and_tick(
+async fn each_answer_said_the_round_and_tick(
     world: &mut World,
     pc_picked_round: u64,
     pc_picked_tick: u64,
-    token_round: u64,
-    token_tick: u64,
 ) {
+    let status = host::read_status(world).await;
+    let read_status_u64 = |key: &str| status[key].as_u64().unwrap_or_else(|| panic!("{status}"));
+    let (token_round, token_tick) = (
+        read_status_u64("round_index"),
+        read_status_u64("world_time"),
+    );
+    assert!(token_round > pc_picked_round, "{status}");
     let replies = [
         (&world.pc_picked_reply, pc_picked_round, pc_picked_tick),
         (
@@ -319,7 +324,7 @@ async fn a_player_can_hold_rowan_and_wait(world: &mut World) {
     host::release_probe_gm(world).await;
     let pack = host::find_pack(world).to_path_buf();
     host::claim_actor(world, &pack, "harbormouse").await;
-    host::send_actor_line(world, "harbormouse", "wait", r#""kind":"round""#).await;
+    host::run_actor_line(world, "harbormouse", "wait").await;
 }
 
 #[when(expr = "the GM releases its claim")]
@@ -481,25 +486,21 @@ fn no_status_the_gm_read_holds_the_pack(world: &mut World) {
     }
 }
 
-#[then(expr = "the GM reads the missed say {string}, then a status that still queues rowan's wait")]
-fn the_gm_reads_the_missed_say_then_status(world: &mut World, text: String) {
+#[then(
+    expr = "the GM reads the missed say {string}, then the round that ran rowan's wait, then a status"
+)]
+fn the_gm_reads_the_missed_say_and_round(world: &mut World, text: String) {
     let messages: Vec<Value> = world.last_reply.lines().map(host::parse_message).collect();
     let kinds: Vec<&Value> = messages
         .iter()
         .map(|message| &message["payload"]["kind"])
         .collect();
-    assert_eq!(kinds, [&json!("say"), &json!("status")], "{messages:?}");
-    assert_eq!(
-        messages[0]["payload"]["text"],
-        text.as_str(),
-        "{messages:?}"
-    );
+    assert_eq!(kinds, ["say", "round", "status"], "{messages:?}");
+    assert_eq!(messages[0]["payload"]["text"], text, "{messages:?}");
     assert!(read_seq(&messages[0]) > world.gm_last_seq, "{messages:?}");
-    let queued = messages[1]["payload"]["queued"].to_string();
-    assert!(
-        queued.contains("rowan") && queued.contains("wait"),
-        "{messages:?}"
-    );
+    let player_verbs = &messages[1]["payload"]["report"]["player_verbs"];
+    let rowans_wait = json!([{ "actor": "rowan", "verb": "wait" }]);
+    assert_eq!(*player_verbs, rowans_wait, "{messages:?}");
 }
 
 /// The `status` in `last_reply`, after the `say` messages the GM missed.
@@ -532,15 +533,6 @@ fn the_gm_reads_the_newest_missed_says_then_a_truncated_status(
     assert_eq!(status["payload"]["kind"], "status", "{status}");
     assert_eq!(status["payload"]["is_missed_truncated"], true, "{status}");
     assert_eq!(list_texts(says), list_newest_texts(world, kept_count));
-}
-
-#[then(expr = "the GM commits rowan's wait and rowan hears the round")]
-async fn the_gm_commits_rowans_wait(world: &mut World) {
-    let offset = host::find_player_client(world, "rowan")
-        .connection
-        .text_offset();
-    commit_round(world).await;
-    host::wait_actor_from(world, "rowan", offset, "\"kind\":\"round\"").await;
 }
 
 /// `last_reply` keeps its first line: its login, or why the host refused it.

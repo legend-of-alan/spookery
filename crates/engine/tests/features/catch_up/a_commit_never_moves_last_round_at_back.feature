@@ -5,7 +5,7 @@ Feature: A commit never moves last_round_at back
     When a player verb commits at "<clock>"
     Then last_round_at is "<stamp>"
     When the session wakes at "2026-01-01T00:00:30Z"
-    Then the save is at round 1 and state_rev 1, with world_time 5
+    Then the save is at round 1 and state_rev 1, with world_time 1
 
     Examples:
       | clock                | stamp                |

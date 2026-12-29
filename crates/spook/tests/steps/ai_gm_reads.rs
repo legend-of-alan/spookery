@@ -1,6 +1,6 @@
 //! What the model GM reads: the keys of each observation and tool result, the system message
 //! and tool descriptions that explain them, what a perceive shows of an actor, an area and the
-//! world, the recent commits, where each actor is, and the text rules showed players kept in
+//! world, the recent rounds, where each actor is, and the text rules showed players kept in
 //! `tape_lines`.
 
 use std::collections::BTreeSet;
@@ -14,18 +14,18 @@ use crate::support;
 use crate::World;
 
 use super::ai_gm_loop::{
-    assert_shop_prose, find_perceive_result, read_last_results, read_perceive_result,
-    wait_observation_with, QUEUE_BRIAR_STRIKE,
+    assert_shop_prose, find_perceive_result, read_last_results, read_newest_round,
+    read_perceive_result, wait_observation_with, QUEUE_BRIAR_STRIKE,
 };
 use super::host::{self, wait};
-use super::scripted_gm::{read_tool_results, HOLD};
+use super::scripted_gm::HOLD;
 
 /// The keys whose object value holds ids or an audience rather than fields.
 const KEYS_WITHOUT_FIELDS: [&str; 2] = ["cast", "to"];
 
-/// Scripts the turn, and notes the world time before the round it commits.
+/// Scripts the turn, and notes the world time it starts at.
 #[when(
-    expr = "the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn, noting the world time"
+    expr = "the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, noting the world time"
 )]
 fn the_next_turn_perceives_says_and_queues(world: &mut World) {
     world.model.push(&[
@@ -36,7 +36,6 @@ fn the_next_turn_perceives_says_and_queues(world: &mut World) {
         ),
         QUEUE_BRIAR_STRIKE,
     ]);
-    world.model.push(&[("end_turn", "{}")]);
     world.world_time_before_ticks = replay_world(host::find_pack(world)).world_time;
 }
 
@@ -75,7 +74,7 @@ fn that_observation_holds_exactly(world: &mut World, keys: String) {
     assert_eq!(join_top_keys(observation), keys, "{observation}");
 }
 
-#[then(expr = "that observation shows the world time before the round")]
+#[then(expr = "that observation shows the noted world time")]
 fn that_observation_shows_the_world_time(world: &mut World) {
     let observation = &world.last_observation;
     let world_time = observation["world_time"].as_u64();
@@ -130,17 +129,21 @@ fn the_tool_results_hold_exactly(world: &mut World, step: &Step) {
     }
 }
 
-#[then(expr = "the end_turn result changes no act count")]
-fn the_end_turn_result_changes_no_act_count(world: &mut World) {
-    let results = parse_last_results(world);
-    let (_, committed) = (results.iter())
-        .find(|(tool_id, _)| tool_id == "end_turn")
-        .unwrap_or_else(|| panic!("{results:?}"));
-    let changed_keys = committed["changed_keys"].as_array().expect("changed_keys");
-    assert!(!changed_keys.is_empty(), "{committed}");
+/// `keys` is every key of the newest entry of `recent_rounds`, sorted and joined by `, `.
+#[then(expr = "that observation's newest round holds exactly {string}")]
+fn that_observations_newest_round_holds_exactly(world: &mut World, keys: String) {
+    let round = read_newest_round(&world.last_observation);
+    assert_eq!(join_top_keys(round), keys, "{round}");
+}
+
+#[then(expr = "that observation's newest round changes no act count")]
+fn that_observations_newest_round_changes_no_act_count(world: &mut World) {
+    let round = read_newest_round(&world.last_observation);
+    let changed_keys = round["changed_keys"].as_array().expect("changed_keys");
+    assert!(!changed_keys.is_empty(), "{round}");
     for key in changed_keys.iter().filter_map(Value::as_str) {
         let counts_acts = key.contains("_act_round") || key.contains("_acts_this_window");
-        assert!(!counts_acts, "{committed}");
+        assert!(!counts_acts, "{round}");
     }
 }
 
@@ -215,10 +218,10 @@ async fn a_player_queues_and_says_during_the_turn(
     world.last_observation = wait_observation_with(world, &text).await;
 }
 
-/// Returns once the committed round, the view after it and the model call that shows `text`
-/// have arrived, so the next player line goes to a later model call.
-#[when(expr = "the player says {string}, then queues {string}, and the round commits")]
-async fn the_player_says_then_queues_and_the_round_commits(
+/// Returns once the round, the view after it and the model call that shows `text` have arrived,
+/// so the next player line goes to a later model call.
+#[when(expr = "the player says {string}, then queues {string}, and a heartbeat runs it")]
+async fn the_player_says_then_queues_and_a_heartbeat_runs_it(
     world: &mut World,
     text: String,
     line: String,
@@ -226,52 +229,42 @@ async fn the_player_says_then_queues_and_the_round_commits(
     let offset = host::read_player_text_offset(world);
     host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
     host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
+    host::run_heartbeat(world).await;
     host::wait_rounds_to_view(world, offset).await;
     wait_observation_with(world, &text).await;
 }
 
-#[then(expr = "that observation's recent_commits hold {int} commit(s)")]
-fn that_observations_recent_commits_hold(world: &mut World, count: usize) {
-    let observation = &world.last_observation;
-    let commits = (observation["recent_commits"].as_array()).expect("recent_commits");
-    assert_eq!(commits.len(), count, "{observation}");
-}
-
-#[then(expr = "that observation's recent_commits hold no show_effects")]
-fn that_observations_recent_commits_hold_no_show_effects(world: &mut World) {
-    let observation = &world.last_observation;
-    let commits = (observation["recent_commits"].as_array()).expect("recent_commits");
-    for commit in commits {
-        assert!(commit.get("show_effects").is_none(), "{observation}");
+#[when(expr = "the player waits in {int} rounds")]
+async fn the_player_waits_in_rounds(world: &mut World, count: usize) {
+    let actor_id = host::find_first_player(world).actor_id.clone();
+    for _ in 0..count {
+        host::run_actor_line(world, &actor_id, "wait").await;
     }
 }
 
-/// Each entry is its `end_turn` result without `kind`. A strike shows no text, so neither
-/// the entry nor the result has `show_effects`.
-#[then(
-    expr = "that observation's recent_commits are the last {int} of the {int} end_turn results, oldest first"
-)]
-fn that_observations_recent_commits_are(
-    world: &mut World,
-    kept_count: usize,
-    end_turn_count: usize,
-) {
-    let calls = world.model.calls();
-    let results = (calls.iter().map(|call| read_tool_results(call)))
-        .find(|results| !results.is_empty())
-        .expect("a call with tool results");
-    let commits: Vec<Value> = (results.iter())
-        .filter(|(tool_id, _)| tool_id == "end_turn")
-        .map(|(_, content)| {
-            let mut commit: Value = serde_json::from_str(content).expect("an end_turn result");
-            commit.as_object_mut().expect("an object").remove("kind");
-            commit
-        })
-        .collect();
-    assert_eq!(commits.len(), end_turn_count, "{results:?}");
+#[then(expr = "that observation's recent_rounds hold {int} rounds and no show_effects")]
+fn that_observations_recent_rounds_hold(world: &mut World, count: usize) {
     let observation = &world.last_observation;
-    let kept = Value::from(&commits[end_turn_count - kept_count..]);
-    assert_eq!(observation["recent_commits"], kept, "{observation}");
+    let rounds = (observation["recent_rounds"].as_array()).expect("recent_rounds");
+    assert_eq!(rounds.len(), count, "{observation}");
+    for round in rounds {
+        assert!(round.get("show_effects").is_none(), "{observation}");
+    }
+}
+
+/// Each round is one tick, and the newest one reached the observation's world time.
+#[then(expr = "that observation's recent_rounds are the last {int} rounds, oldest first")]
+fn that_observations_recent_rounds_are_the_last(world: &mut World, count: u64) {
+    let observation = &world.last_observation;
+    let world_time = observation["world_time"].as_u64().expect("world_time");
+    let rounds = observation["recent_rounds"]
+        .as_array()
+        .expect("recent_rounds");
+    let world_times: Vec<Option<u64>> = (rounds.iter())
+        .map(|round| round["world_time"].as_u64())
+        .collect();
+    let expected: Vec<Option<u64>> = (world_time - count + 1..=world_time).map(Some).collect();
+    assert_eq!(world_times, expected, "{observation}");
 }
 
 /// `actors` lists each actor as `id area`, joined by `, `.

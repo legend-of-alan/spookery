@@ -579,7 +579,7 @@ fn dawn_has_fallen(world: &mut World, value: i64) {
 #[when(expr = "the player reconnects and claims rowan")]
 async fn the_player_reconnects(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "rowan").await;
 }
 

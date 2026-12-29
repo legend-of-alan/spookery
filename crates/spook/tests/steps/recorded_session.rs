@@ -2,7 +2,8 @@
 //! replayed against this build. Each line is one message a connection sent or got. A
 //! connection's id is its endpoint, `gm` or `player:<actor>`, and it connects at its first
 //! line. The connections send theirs in order, each after the reply to the one before, and
-//! every message a connection got must still reach it.
+//! every message a connection got must still reach it. The next heartbeat runs right after each
+//! verb a player queued.
 
 use std::path::PathBuf;
 
@@ -28,7 +29,7 @@ fn a_session_at_this_wire_version(world: &mut World) {
 #[when(expr = "CI replays it against this build")]
 async fn ci_replays_it(world: &mut World) {
     let pack = copy_pack("docks", "recorded-session");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     world.pack = Some(pack);
     let port = host::find_live_mut(world).game_port;
     let mut connections: Vec<(String, host::Connection)> = Vec::new();
@@ -62,7 +63,16 @@ async fn ci_replays_it(world: &mut World) {
             "{}\n",
             json!({"connection": connection_id, "send": message})
         ));
-        connections[connection_index].1.wait_reply(id).await;
+        let connection = &connections[connection_index].1;
+        let reply = host::parse_message(&connection.wait_reply(id).await);
+        if connection_id != "gm" && reply["payload"]["kind"] == "queued" {
+            host::run_heartbeat(world).await;
+            for ((_, connection), offset) in connections.iter().zip(&read_offsets) {
+                wait::text_after(&connection.text, *offset, "\"kind\":\"round\"").await;
+            }
+            let offset = read_offsets[connection_index];
+            wait::text_after(&connection.text, offset, "\"kind\":\"actor_view\"").await;
+        }
         for ((connection_id, connection), offset) in connections.iter().zip(&mut read_offsets) {
             let text = support::read_text(&connection.text);
             for got in parse_lines(&text[*offset..]) {

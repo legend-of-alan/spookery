@@ -2,8 +2,9 @@
 //!
 //! A line keeps only what a reader cannot derive. Each line's `state_rev` and `round_index`
 //! follow from the line before it, so the first line of a bundle states where the bundle starts,
-//! and every later line adds its rounds. A round keeps its intents, and its presence and time only
-//! where they differ from the round before it in the bundle. What a round showed is kept as a
+//! and every later line adds its rounds. A round keeps its intents, how many empty ticks the journal
+//! left out before it, and its presence and time only where they differ from the round before it in
+//! the bundle. What a round showed is kept as a
 //! hash.
 
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -71,6 +72,8 @@ struct StoredCheckpoint {
 
 #[derive(Default, Serialize)]
 struct EncodedRound {
+    #[serde(skip_serializing_if = "is_zero")]
+    empty_ticks_before: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     presence_players: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,10 +82,12 @@ struct EncodedRound {
     last_round_at: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     intents: Vec<Intent>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    fast_forward: bool,
     #[serde(skip_serializing_if = "String::is_empty", rename = "shown")]
     shown_hash: String,
+}
+
+fn is_zero(count: &u64) -> bool {
+    *count == 0
 }
 
 #[derive(Default, Serialize)]
@@ -163,13 +168,13 @@ impl Depth for HeaderDepth {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, bound = "")]
 struct DecodedRound<D: Depth> {
+    #[serde(default)]
+    empty_ticks_before: u64,
     presence_players: Option<u32>,
     actors_present: Option<Vec<ActorId>>,
     last_round_at: Option<String>,
     #[serde(default)]
     intents: D::Intents,
-    #[serde(default)]
-    fast_forward: bool,
     #[serde(default, rename = "shown")]
     shown_hash: String,
 }
@@ -218,14 +223,10 @@ pub(crate) fn encode(line: &line::Line, position: &mut BundlePosition) -> Result
             }
             let mut next = position.clone();
             for round in &change.rounds {
-                if round.round_index != next.round_index + 1 {
-                    return Err(Reason::Schema);
-                }
-                next.round_index = round.round_index;
-                stored.rounds.push(encode_round(round, &mut next));
+                stored.rounds.push(encode_round(round, &mut next)?);
             }
             stored.rows = change.diff.rows.clone();
-            for (key, derived) in derive_header(position, change.rounds.len()) {
+            for (key, derived) in derive_header(position, &next, change.rounds.len()) {
                 if stored.rows.get(key) == Some(&serde_json::Value::from(derived)) {
                     stored.rows.remove(key);
                 }
@@ -318,11 +319,10 @@ fn read<D: Depth>(text: &str, position: &mut BundlePosition) -> Result<line::Lin
             let mut next = position.clone();
             let mut rounds = Vec::with_capacity(stored.rounds.len());
             for round in stored.rounds {
-                next.round_index += 1;
                 rounds.push(decode_round(round, &mut next));
             }
             let mut rows = D::into_rows(stored.rows);
-            for (key, derived) in derive_header(position, rounds.len()) {
+            for (key, derived) in derive_header(position, &next, rounds.len()) {
                 rows.entry(key.to_string()).or_insert(derived.into());
             }
             let state_rev_after = rows.get("state_rev").and_then(serde_json::Value::as_u64);
@@ -390,22 +390,34 @@ pub(crate) fn is_checkpoint(text: &str) -> bool {
     serde_json::from_str::<Probe>(text).is_ok_and(|probe| probe.checkpoint.is_some())
 }
 
-/// The header rows a line with `rounds` rounds after `position` writes, which its text leaves out
-/// when it holds them: `state_rev` one past the line before per round, or one for a migrate, and
-/// `round_index` past each round.
-fn derive_header(position: &BundlePosition, rounds: usize) -> Vec<(&'static str, u64)> {
-    let rounds = rounds as u64;
-    let mut derived = vec![("state_rev", position.state_rev + rounds.max(1))];
-    if rounds > 0 {
-        derived.push(("round_index", position.round_index + rounds));
+/// The header rows a line with `round_count` rounds writes, from `position` to `next`, which its
+/// text leaves out when it holds them: `state_rev` one past the line before per round, or one for a
+/// migrate, and the `round_index` of its last round.
+fn derive_header(
+    position: &BundlePosition,
+    next: &BundlePosition,
+    round_count: usize,
+) -> Vec<(&'static str, u64)> {
+    let state_rev = position.state_rev + (round_count as u64).max(1);
+    let mut derived = vec![("state_rev", state_rev)];
+    if round_count > 0 {
+        derived.push(("round_index", next.round_index));
     }
     derived
 }
 
-fn encode_round(round: &line::Round, position: &mut BundlePosition) -> EncodedRound {
+/// `round` as its line stores it after `position`, which moves to it. A round at or before
+/// `position` is `SCHEMA`.
+fn encode_round(
+    round: &line::Round,
+    position: &mut BundlePosition,
+) -> Result<EncodedRound, Reason> {
+    let rounds_past = round.round_index.checked_sub(position.round_index);
+    let empty_ticks_before = rounds_past.and_then(|past| past.checked_sub(1));
+    position.round_index = round.round_index;
     let mut stored = EncodedRound {
+        empty_ticks_before: empty_ticks_before.ok_or(Reason::Schema)?,
         intents: round.intents.clone(),
-        fast_forward: round.fast_forward,
         shown_hash: round.shown_hash.clone(),
         ..EncodedRound::default()
     };
@@ -421,10 +433,12 @@ fn encode_round(round: &line::Round, position: &mut BundlePosition) -> EncodedRo
         stored.last_round_at = Some(round.last_round_at.clone());
         position.last_round_at.clone_from(&round.last_round_at);
     }
-    stored
+    Ok(stored)
 }
 
 fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut BundlePosition) -> line::Round {
+    let rounds_past = stored.empty_ticks_before.saturating_add(1);
+    position.round_index = position.round_index.saturating_add(rounds_past);
     if let Some(players) = stored.presence_players {
         position.presence_players = players;
     }
@@ -440,7 +454,6 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut BundlePosition
         actors_present: position.actors_present.clone(),
         last_round_at: position.last_round_at.clone(),
         intents: D::into_intents(stored.intents),
-        fast_forward: stored.fast_forward,
         shown_hash: stored.shown_hash,
         ..line::Round::default()
     }

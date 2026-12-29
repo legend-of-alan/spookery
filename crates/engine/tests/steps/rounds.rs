@@ -107,14 +107,14 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
             Some("aldric"),
         )
         .unwrap_or_else(|refusal| panic!("ask aldric: {refusal:?}"));
-    for round in 1..=6 {
+    for round in 1..=11 {
         let output = session.commit_round(&build_rowan_presence());
         output.unwrap_or_else(|err| panic!("round {round}: {err}"));
         let ecs_world = session.world();
         if !support::is_busy(ecs_world, "rowan") {
             break;
         }
-        assert!(round < 6, "Rowan is still busy after {round} rounds");
+        assert!(round < 11, "Rowan is still busy after {round} rounds");
     }
 }
 
@@ -160,7 +160,7 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
     session
         .queue_player_verb(&build_rowan_presence(), &"rowan".into(), "haul", None)
         .unwrap_or_else(|refusal| panic!("haul: {refusal:?}"));
-    for round in 1..=6 {
+    for round in 1..=11 {
         match session.commit_round(&build_rowan_presence()) {
             Ok(output) => world
                 .refusals

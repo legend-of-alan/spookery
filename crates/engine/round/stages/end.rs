@@ -32,6 +32,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
         let area = round.world.reader().get::<component::Area>(&entity_id);
         let left_exits_area = matches!(target, Target::Exit(_)) && area.get() != Some(&area_id);
         let intent = Intent::end(round.world.round_index, actor_id, source, &verb_id, target);
+        round.ledger.add_player_verb(&intent);
         if left_exits_area {
             start::refuse(
                 round,

@@ -39,6 +39,10 @@
           "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id. On a GM connection that took the free GM claim, `token` takes\nthat claim back after a dropped connection. A GM connection's login also carries `pack`,\nthe menu, each cast entry's control type, the area and cast prose, and `gm_brief`.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "login"
+            },
             "version": {
               "type": "integer",
               "format": "uint32",
@@ -71,10 +75,6 @@
                 "type": "string"
               }
             },
-            "kind": {
-              "type": "string",
-              "const": "login"
-            },
             "pack": {
               "description": "On a GM connection only, and left out on a player connection.",
               "anyOf": [
@@ -102,6 +102,10 @@
           "description": "The reply to `claim`. `token` takes this PC back after a dropped connection.\n`round_index` and `world_time` are the world's round and tick. A new claim carries\n`scrollback`, the speech this PC heard before, oldest first. A claim by token carries\n`missed_messages`, the messages sent to this PC after the `last_seq` it named, and\n`is_missed_truncated` when older ones were dropped past the host's caps.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "claimed"
+            },
             "actor": {
               "type": "string"
             },
@@ -134,10 +138,6 @@
             },
             "is_missed_truncated": {
               "type": "boolean"
-            },
-            "kind": {
-              "type": "string",
-              "const": "claimed"
             }
           },
           "required": [
@@ -162,15 +162,15 @@
           "description": "Sent to the GM whenever a claim starts or ends.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "presence"
+            },
             "actors_present": {
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "presence"
             }
           },
           "required": [
@@ -194,6 +194,10 @@
         {
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "queued"
+            },
             "intent": {
               "type": "string"
             },
@@ -208,10 +212,6 @@
                 "string",
                 "null"
               ]
-            },
-            "kind": {
-              "type": "string",
-              "const": "queued"
             }
           },
           "required": [
@@ -235,9 +235,13 @@
           ]
         },
         {
-          "description": "One committed round. Every claim gets it: each claimed PC's player and the GM.",
+          "description": "One round that changed something. Every claim gets it: each claimed PC's player and the GM.\nAn empty tick, which changes only the clock, sends nothing, so `round_index` may skip.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "round"
+            },
             "round_index": {
               "type": "integer",
               "format": "uint64",
@@ -248,9 +252,16 @@
               "format": "uint64",
               "minimum": 0
             },
-            "kind": {
-              "type": "string",
-              "const": "round"
+            "report": {
+              "description": "In the GM's copy only.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RoundReport"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -260,34 +271,20 @@
           ]
         },
         {
-          "description": "A player's own attempt outcome. No faces: the GM reads those in `committed`.",
+          "description": "A player's own attempt outcome. No faces: the GM reads those in its `round`.",
           "type": "object",
           "properties": {
-            "outcome": {
-              "$ref": "#/$defs/Outcome"
-            },
             "kind": {
               "type": "string",
               "const": "attempt_outcome"
+            },
+            "outcome": {
+              "$ref": "#/$defs/Outcome"
             }
           },
           "required": [
             "kind",
             "outcome"
-          ]
-        },
-        {
-          "description": "The GM's reply to `commit`, after its rounds.",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "committed"
-            }
-          },
-          "$ref": "#/$defs/CommitPayload",
-          "required": [
-            "kind"
           ]
         },
         {
@@ -349,12 +346,12 @@
           "description": "One text a rule shows this player. The client decides how to present it.",
           "type": "object",
           "properties": {
-            "text": {
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "text"
+            },
+            "text": {
+              "type": "string"
             }
           },
           "required": [
@@ -366,6 +363,10 @@
           "description": "The changes one round showed `viewer`, in the order they happened.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "changes"
+            },
             "viewer": {
               "type": "string"
             },
@@ -374,10 +375,6 @@
               "items": {
                 "$ref": "#/$defs/ChangeView"
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "changes"
             }
           },
           "required": [
@@ -390,15 +387,15 @@
           "description": "The reply to `help`: the commands this player can use now.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "help"
+            },
             "commands": {
               "type": "array",
               "items": {
                 "$ref": "#/$defs/CommandView"
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "help"
             }
           },
           "required": [
@@ -410,15 +407,15 @@
           "description": "The reply to `map`: each area this player visited.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "map"
+            },
             "areas": {
               "type": "array",
               "items": {
                 "$ref": "#/$defs/AreaSummary"
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "map"
             }
           },
           "required": [
@@ -426,6 +423,99 @@
             "areas"
           ]
         }
+      ]
+    },
+    "PackSummary": {
+      "description": "Part of a GM connection's `login`, sent from the host to a GM client.",
+      "type": "object",
+      "properties": {
+        "menu": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MenuRow"
+          }
+        },
+        "control_types": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ControlType"
+          }
+        },
+        "areas": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "cast": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "gm_brief": {
+          "description": "The pack's tone, narrative style and story goal for the GM, `gm_brief` in `pack.yaml` as\nwritten. Left out when the pack has none.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "menu",
+        "control_types",
+        "areas",
+        "cast"
+      ]
+    },
+    "MenuRow": {
+      "description": "One verb or habit in a `PackSummary`'s `menu`, sent from the host to a GM client.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "target"
+      ]
+    },
+    "ControlType": {
+      "description": "Whether a cast entry is an NPC or a PC, sent from the host to a GM client.",
+      "type": "string",
+      "enum": [
+        "npc",
+        "pc"
+      ]
+    },
+    "AssetBundle": {
+      "description": "Part of a `login`, sent from the host to a client: where to get the pack's assets as one file, a\nGET on the game port. The same assets always have the same `hash`, so a client that has the\nfile under it needs no download.",
+      "type": "object",
+      "properties": {
+        "hash": {
+          "description": "The BLAKE2s-256 of the file, as 64 lowercase hex digits.",
+          "type": "string"
+        },
+        "url": {
+          "description": "The path to GET on the game port, `/assets/<hash>`.",
+          "type": "string"
+        },
+        "bytes": {
+          "description": "How long the file is.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "hash",
+        "url",
+        "bytes"
       ]
     },
     "Speech": {
@@ -564,57 +654,21 @@
         "code"
       ]
     },
-    "Outcome": {
-      "description": "A roll band on the player wire, the GM wire, and the rolls in `committed`.",
-      "type": "string",
-      "enum": [
-        "success",
-        "partial",
-        "miss"
-      ]
-    },
-    "Roll": {
-      "description": "One roll in `CommitPayload`, sent from the host to a GM client. Its dice are in the\npayload's `dice` lines.",
+    "RoundReport": {
+      "description": "What one round did, in the GM's copy of its `round` message, sent from the host to a GM client.",
       "type": "object",
       "properties": {
-        "total": {
-          "type": "integer",
-          "format": "int64"
-        },
-        "success_at": {
-          "type": "integer",
-          "format": "int64"
-        },
-        "outcome": {
-          "$ref": "#/$defs/Outcome"
-        }
-      },
-      "required": [
-        "total",
-        "success_at",
-        "outcome"
-      ]
-    },
-    "CommitPayload": {
-      "description": "The payload of the GM's `committed` reply, sent from the host to a GM client.",
-      "type": "object",
-      "properties": {
-        "state_rev": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
+        "player_verbs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlayerVerb"
+          }
         },
         "changed_keys": {
           "type": "array",
           "items": {
             "type": "string"
           }
-        },
-        "journal_path": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "rolls": {
           "type": "array",
@@ -640,15 +694,57 @@
             "$ref": "#/$defs/RefusedVerb"
           }
         }
+      }
+    },
+    "PlayerVerb": {
+      "description": "One player's verb that a round ran, refused or ended. A verb that takes time is in the round\nthat starts it and the round that ends it. Part of `RoundReport`, sent from the host to a GM\nclient.",
+      "type": "object",
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "verb": {
+          "type": "string"
+        }
       },
       "required": [
-        "state_rev",
-        "changed_keys",
-        "rolls"
+        "actor",
+        "verb"
+      ]
+    },
+    "Roll": {
+      "description": "One roll in `RoundReport`, sent from the host to a GM client. Its dice are in the report's\n`dice` lines.",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "success_at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        }
+      },
+      "required": [
+        "total",
+        "success_at",
+        "outcome"
+      ]
+    },
+    "Outcome": {
+      "description": "A roll band on the player wire, the GM wire, and the rolls in `committed`.",
+      "type": "string",
+      "enum": [
+        "success",
+        "partial",
+        "miss"
       ]
     },
     "ShowEffect": {
-      "description": "One text a rule's `show` effect sent to claimed players in a round, with every claimed player\nwho got it as a `text` message. The client decides how to present it. Part of\n`CommitPayload`, sent from the host to a GM client.",
+      "description": "One text a rule's `show` effect sent to claimed players in a round, with every claimed player\nwho got it as a `text` message. The client decides how to present it. Part of\n`RoundReport`, sent from the host to a GM client.",
       "type": "object",
       "properties": {
         "text": {
@@ -667,7 +763,7 @@
       ]
     },
     "RefusedVerb": {
-      "description": "One queued verb a commit's rounds refused. Part of `CommitPayload`, sent from the host to\na GM client.",
+      "description": "One queued verb a round refused. Part of `RoundReport`, sent from the host to a GM client.",
       "type": "object",
       "properties": {
         "actor": {
@@ -750,74 +846,6 @@
         "area"
       ]
     },
-    "PackSummary": {
-      "description": "Part of a GM connection's `login`, sent from the host to a GM client.",
-      "type": "object",
-      "properties": {
-        "menu": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/MenuRow"
-          }
-        },
-        "control_types": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/ControlType"
-          }
-        },
-        "areas": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "cast": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "gm_brief": {
-          "description": "The pack's tone, narrative style and story goal for the GM, `gm_brief` in `pack.yaml` as\nwritten. Left out when the pack has none.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "menu",
-        "control_types",
-        "areas",
-        "cast"
-      ]
-    },
-    "MenuRow": {
-      "description": "One verb or habit in a `PackSummary`'s `menu`, sent from the host to a GM client.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "target": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "kind",
-        "target"
-      ]
-    },
-    "ControlType": {
-      "description": "Whether a cast entry is an NPC or a PC, sent from the host to a GM client.",
-      "type": "string",
-      "enum": [
-        "npc",
-        "pc"
-      ]
-    },
     "HostStatus": {
       "description": "The payload of the GM's `status` reply, sent from the host to a GM client.",
       "type": "object",
@@ -859,13 +887,6 @@
             "$ref": "#/$defs/ActorSummary"
           }
         },
-        "waiting_on": {
-          "description": "The actor ids the round waits for, in `actors_present` order: each claimed PC that is not\nbusy and has no verb queued.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "is_missed_truncated": {
           "description": "Older missed messages were dropped past the host's caps, in the `status` reply to a GM\n`claim` by token. Left out when none were.",
           "type": "boolean"
@@ -879,8 +900,112 @@
         "pack_rev",
         "last_round_at",
         "queued",
-        "actors",
-        "waiting_on"
+        "actors"
+      ]
+    },
+    "AreaSummary": {
+      "description": "Part of an `ActorView`, as its `area` and each of `nearby`, and of a `map` reply, sent from the\nhost to a client: its id, its name and the exits the viewer may see there.",
+      "type": "object",
+      "properties": {
+        "area": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExitView"
+          }
+        }
+      },
+      "required": [
+        "area",
+        "name"
+      ]
+    },
+    "ExitView": {
+      "description": "A way out of an area, in an `AreaSummary`, an `AreaView` or a `WorldAreaSummary`, sent from the\nhost to a client. `id` is what a verb's `exit` target names. `name` is what a player reads for\nthe exit, such as `stairs` or `Docks Street`. `tile` is where an actor stands to take it.\n`area` and `area_name` are where it goes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tile": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "area": {
+          "type": "string"
+        },
+        "area_name": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "tile",
+        "area",
+        "area_name",
+        "locked"
+      ]
+    },
+    "Rotation": {
+      "description": "The way an actor faces on its area's grid, sent from the host to a client. `n` is toward\nsmaller `y` and `e` toward larger `x`.",
+      "type": "string",
+      "enum": [
+        "n",
+        "ne",
+        "e",
+        "se",
+        "s",
+        "sw",
+        "w",
+        "nw"
+      ]
+    },
+    "AreaActor": {
+      "description": "An actor standing in an area, in an `ActorView` or an `AreaView`, sent from the host to a\nclient.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "description": "Its tile's `x`, `y` and elevation.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "$ref": "#/$defs/Rotation"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "position",
+        "rotation"
       ]
     },
     "NoteView": {
@@ -972,89 +1097,6 @@
         "max"
       ]
     },
-    "ExitView": {
-      "description": "A way out of an area, in an `AreaSummary`, an `AreaView` or a `WorldAreaSummary`, sent from the\nhost to a client. `id` is what a verb's `exit` target names. `name` is what a player reads for\nthe exit, such as `stairs` or `Docks Street`. `tile` is where an actor stands to take it.\n`area` and `area_name` are where it goes.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "tile": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "minItems": 2,
-          "maxItems": 2
-        },
-        "area": {
-          "type": "string"
-        },
-        "area_name": {
-          "type": "string"
-        },
-        "locked": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "tile",
-        "area",
-        "area_name",
-        "locked"
-      ]
-    },
-    "Rotation": {
-      "description": "The way an actor faces on its area's grid, sent from the host to a client. `n` is toward\nsmaller `y` and `e` toward larger `x`.",
-      "type": "string",
-      "enum": [
-        "n",
-        "ne",
-        "e",
-        "se",
-        "s",
-        "sw",
-        "w",
-        "nw"
-      ]
-    },
-    "AreaActor": {
-      "description": "An actor standing in an area, in an `ActorView` or an `AreaView`, sent from the host to a\nclient.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "position": {
-          "description": "Its tile's `x`, `y` and elevation.",
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "minItems": 3,
-          "maxItems": 3
-        },
-        "rotation": {
-          "$ref": "#/$defs/Rotation"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "position",
-        "rotation"
-      ]
-    },
     "ActorView": {
       "description": "Sent from the host to a player client as the `actor_view` payload and to a GM client as the reply\nto a `perceive` of one actor. Always written `protocol::ActorView`: the engine's `View` is what\nthe host renders this from.",
       "type": "object",
@@ -1113,6 +1155,13 @@
             "$ref": "#/$defs/ItemStack"
           }
         },
+        "equipment": {
+          "description": "Which of `items_carried` the viewer has equipped: equipment slot to item id.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "meters": {
           "type": "array",
           "items": {
@@ -1138,13 +1187,6 @@
           "items": {
             "$ref": "#/$defs/AreaSummary"
           }
-        },
-        "equipment": {
-          "description": "Which of `items_carried` the viewer has equipped: equipment slot to item id.",
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
         }
       },
       "required": [
@@ -1156,122 +1198,6 @@
         "notes",
         "items",
         "habits"
-      ]
-    },
-    "ChangeView": {
-      "description": "One change of a `changes` payload, sent from the host to a player client. `component`\nnames what changed, such as `meter`, `item` or `area`. `entity` is whose it is as a\nrule's `of` names it: an actor id, `area:<id>`, `story:<id>` or `world`.\n`entity_name` is that actor's, area's or story's name. `entry` is which one of the\nentity's, such as the meter or item id, and `entry_name` the item's or meter's name, or for\n`area` the name of the area moved to. `before` and `after` are left out when there was none.",
-      "type": "object",
-      "properties": {
-        "component": {
-          "type": "string"
-        },
-        "entity": {
-          "type": "string"
-        },
-        "entity_name": {
-          "type": "string"
-        },
-        "entry": {
-          "type": "string"
-        },
-        "entry_name": {
-          "type": "string"
-        },
-        "before": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ChangeValue"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "after": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ChangeValue"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "component",
-        "entity"
-      ]
-    },
-    "ChangeValue": {
-      "description": "One side of a `ChangeView`, written as the JSON value it is: a number, text, a true or false value or a list.",
-      "anyOf": [
-        {
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "type": "string"
-        },
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ]
-    },
-    "CommandView": {
-      "description": "One command of a `help` reply. `id` is the command, as a player types it. `target` is what\nit takes: `none`, `actor`, `area`, `exit`, `tile` or `item`. `names` lists what the player can\nname for it now, by the names they read, and is empty for a `tile`. `scope` is the id of the\ncast member or item whose verb this is, reached by naming them, and then `names` holds its\nname alone.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "target": {
-          "type": "string"
-        },
-        "names": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "scope": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "id",
-        "target"
-      ]
-    },
-    "AreaSummary": {
-      "description": "Part of an `ActorView`, as its `area` and each of `nearby`, and of a `map` reply, sent from the\nhost to a client: its id, its name and the exits the viewer may see there.",
-      "type": "object",
-      "properties": {
-        "area": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "exits": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ExitView"
-          }
-        }
-      },
-      "required": [
-        "area",
-        "name"
       ]
     },
     "AreaView": {
@@ -1377,29 +1303,98 @@
         "areas"
       ]
     },
-    "AssetBundle": {
-      "description": "Part of a `login`, sent from the host to a client: where to get the pack's assets as one file, a\nGET on the game port. The same assets always have the same `hash`, so a client that has the\nfile under it needs no download.",
+    "ChangeView": {
+      "description": "One change of a `changes` payload, sent from the host to a player client. `component`\nnames what changed, such as `meter`, `item` or `area`. `entity` is whose it is as a\nrule's `of` names it: an actor id, `area:<id>`, `story:<id>` or `world`.\n`entity_name` is that actor's, area's or story's name. `entry` is which one of the\nentity's, such as the meter or item id, and `entry_name` the item's or meter's name, or for\n`area` the name of the area moved to. `before` and `after` are left out when there was none.",
       "type": "object",
       "properties": {
-        "hash": {
-          "description": "The BLAKE2s-256 of the file, as 64 lowercase hex digits.",
+        "component": {
           "type": "string"
         },
-        "url": {
-          "description": "The path to GET on the game port, `/assets/<hash>`.",
+        "entity": {
           "type": "string"
         },
-        "bytes": {
-          "description": "How long the file is.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
+        "entity_name": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "entry_name": {
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
-        "hash",
-        "url",
-        "bytes"
+        "component",
+        "entity"
+      ]
+    },
+    "ChangeValue": {
+      "description": "One side of a `ChangeView`, written as the JSON value it is: a number, text, a true or false value or a list.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "CommandView": {
+      "description": "One command of a `help` reply. `id` is the command, as a player types it. `target` is what\nit takes: `none`, `actor`, `area`, `exit`, `tile` or `item`. `names` lists what the player can\nname for it now, by the names they read, and is empty for a `tile`. `scope` is the id of the\ncast member or item whose verb this is, reached by naming them, and then `names` holds its\nname alone.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "target"
       ]
     }
   }

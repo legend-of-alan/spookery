@@ -17,6 +17,7 @@ use crate::rules::travel;
 use crate::rules::view::visibility::{RecipientText, ViewerChanges};
 use crate::storage::writer;
 use crate::Reason;
+use spookery_protocol::PlayerVerb;
 
 use crate::round::stages::{advance, end, pick, start, triggers};
 
@@ -29,10 +30,22 @@ pub(crate) struct Round<'r> {
     pub ledger: ledger::Ledger,
 }
 
+impl Round<'_> {
+    /// Whether the round changed nothing but the clock and showed nothing. It reads the stores'
+    /// histories, so call it before `accept`.
+    pub(crate) fn is_empty(&mut self) -> bool {
+        self.ledger.is_empty()
+            && self.world.list_memories().next().is_none()
+            && self.world.list_changed_row_keys().is_empty()
+    }
+}
+
 /// What one round showed. Returned from the engine's round to the host, which sends it on
 /// to players, the GM and the digest. `texts` and `seen` are empty when no player was present.
 pub struct Output {
     pub reports: Vec<roll::Report>,
+    /// The players' verbs the round ran, refused or ended, each once.
+    pub player_verbs: Vec<PlayerVerb>,
     pub dice: Vec<String>,
     pub changed_keys: Vec<String>,
     pub texts: Vec<RecipientText>,
@@ -89,6 +102,9 @@ fn run_stages<'r>(
         dice,
         ledger: ledger::Ledger::default(),
     };
+    for intent in queue {
+        round.ledger.add_player_verb(intent);
+    }
     let candidates = pick::run(&mut round, queue);
     start::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;

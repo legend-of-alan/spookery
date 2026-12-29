@@ -7,24 +7,15 @@ use spookery_engine::testing;
 
 use crate::workload::{Mode, Shape, Workload, DOCKS_ACTOR_COUNT};
 
-/// The docks NPCs whose idle habits the bench turns off.
-const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
-
 /// The width and height the bench gives the shop's grid, and how many extra actors stand in one
 /// row of it.
 const SHOP_SIDE: usize = 64;
 
-/// A docks copy with no idle NPCs, the workload's extra actors, its commit mode and its shape's
+/// A docks copy with no habits, the workload's extra actors, its commit mode and its shape's
 /// rules, and a save matched to those files.
 pub(crate) fn build(workload: &Workload) -> PathBuf {
     let pack_dir = testing::copy_pack("docks", "bench");
-    for npc_id in IDLE_NPCS {
-        let cast_path = pack_dir.join(format!("cast/{npc_id}.yaml"));
-        let text = fs::read_to_string(&cast_path).expect("the cast file reads");
-        let ineligible_text = text.replace("  eligible: true\n", "  eligible: false\n");
-        assert_ne!(ineligible_text, text, "{npc_id} was already ineligible");
-        fs::write(&cast_path, ineligible_text).expect("the cast file writes");
-    }
+    testing::turn_off_habits(&pack_dir);
     let shop_path = pack_dir.join("world/areas/docks_shop.yaml");
     let text = fs::read_to_string(&shop_path).expect("the shop file reads");
     let wide_text = text.replace("size: [5, 4]", &format!("size: [{SHOP_SIDE}, {SHOP_SIDE}]"));

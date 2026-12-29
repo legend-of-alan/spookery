@@ -20,8 +20,8 @@ Feature: One writer per pack
     Then spook verify passes
 
   Scenario: spook run stopped with a GM exits and frees the pack
-    Given a docks session with a GM
-    When spook run is stopped while the GM is in the session
+    Given spook run is serving a docks session
+    When spook run is stopped while a GM is in the session
     Then spook run exits 0
     And the pack can be opened again
 

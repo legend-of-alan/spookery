@@ -28,6 +28,7 @@ Feature: One action lifecycle
     And the rule "shove" moves the actor it names to <destination>
     When Rowan plays "travel stairs"
     And Wren plays "shove rowan"
+    And rounds pass until tick 1090
     Then the round refused Rowan's action with NOT_AT_EXIT
     And Rowan is at <area>
 
@@ -55,6 +56,7 @@ Feature: One action lifecycle
   Scenario: A cooldown keeps the actor busy after the end
     Given the rule "chant" takes 5 ticks and has a cooldown of 3 ticks
     When Rowan plays "chant"
+    And rounds pass until tick 1085
     Then Rowan's look shows "recovering until tick 1088"
     And Rowan's "wait" is refused BUSY at once
     When rounds pass until tick 1090

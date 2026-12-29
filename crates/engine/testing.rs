@@ -183,6 +183,16 @@ pub fn add_actor(pack: &Path, actor_id: &str, cast_yaml: &str) {
     fs::write(manifest_path, format!("{head}actors:\n{row}{rows}")).unwrap();
 }
 
+/// Turn off the habits of every NPC of the pack, so a round runs only what is queued.
+pub fn turn_off_habits(pack: &Path) {
+    for entry in fs::read_dir(pack.join("cast")).unwrap() {
+        let cast_path = entry.unwrap().path();
+        let text = fs::read_to_string(&cast_path).unwrap();
+        let ineligible_text = text.replace("  eligible: true\n", "  eligible: false\n");
+        fs::write(&cast_path, ineligible_text).unwrap();
+    }
+}
+
 /// Remove `cast_file` and the one-line sprite sheet of its actor, `actor_id`.
 pub fn remove_actor(pack: &Path, cast_file: &str, actor_id: &str) {
     fs::remove_file(pack.join(cast_file)).unwrap();

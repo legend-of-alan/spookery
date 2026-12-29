@@ -14,8 +14,7 @@ use crate::{Agent, Connection, Error, Model, ToolCall};
 /// The most model calls one turn makes. It stops a model that never ends its turn.
 const MAX_MODEL_CALLS: usize = 20;
 
-/// The longest one step of a turn may take: a model call, a tool call or the commit that ends
-/// the turn.
+/// The longest one step of a turn may take: a model call or a tool call.
 const STEP_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Runs one turn to its end. `cause` started it, and `conversation` holds its opening messages.
@@ -46,8 +45,7 @@ pub(crate) async fn run<M: Model, Conn: Connection>(
     .await
 }
 
-/// Calls the model and answers each of its tool calls in order until it is done. Then, unless
-/// the turn already committed, commits if the round waits for no one.
+/// Calls the model and answers each of its tool calls in order until it is done.
 async fn run_steps<M: Model, Conn: Connection>(
     agent: &Agent<M, Conn>,
     mut conversation: Vec<model::Message>,
@@ -56,7 +54,7 @@ async fn run_steps<M: Model, Conn: Connection>(
     loop {
         let tool_calls = request_tool_calls(agent, &conversation, model_call_count).await?;
         if tool_calls.is_empty() {
-            break;
+            return Ok(());
         }
         conversation.push(model::Message::Assistant {
             tool_calls: tool_calls.clone(),
@@ -69,11 +67,6 @@ async fn run_steps<M: Model, Conn: Connection>(
             });
         }
     }
-    let is_committed = agent.state().is_committed_this_turn;
-    if !is_committed {
-        run_with_timeout(agent, agent.commit_if_ready()).await?;
-    }
-    Ok(())
 }
 
 /// The model's next tool calls, or an empty list when it is done, its call failed or the turn

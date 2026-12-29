@@ -46,13 +46,13 @@ fn insert_miras_habit(world: &World, lets: &str, add: &str) {
     crate::support::match_save_to_pack(&pack);
 }
 
-#[when(expr = "the GM queues Aldric's wait and commits")]
-async fn the_gm_queues_aldrics_wait_and_commits(world: &mut World) {
+#[when(expr = "the GM queues Aldric's wait and a heartbeat runs it")]
+async fn a_heartbeat_runs_aldrics_wait(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
     host::send_gm_command(world, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
-    world.stdout = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
+    world.stdout = host::run_gm_round(world).await;
 }
 
 #[when(
@@ -163,11 +163,11 @@ fn the_pack_has(world: &mut World, number: String, field: String) {
 }
 
 #[when(
-    regex = r"^the player (hits|hits Aldric|hits while the GM queues Mira's rouse) and the GM commits$"
+    regex = r"^the player (hits|hits Aldric|hits while the GM queues Mira's rouse) and a heartbeat runs it$"
 )]
-async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
+async fn the_player_hits_and_a_heartbeat_runs_it(world: &mut World, hits: String) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     host::claim_gm(world).await;
     let line = if hits == "hits Aldric" {
@@ -182,7 +182,14 @@ async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
         assert!(!queued.contains("\"refused\""), "{queued}");
     }
     world.player_text_offset = host::read_player_text_offset(world);
-    world.stdout = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
+    world.stdout = host::run_gm_round(world).await;
+}
+
+#[when(expr = "{int} more heartbeats pass")]
+async fn more_heartbeats_pass(world: &mut World, count: usize) {
+    for _ in 0..count {
+        host::run_heartbeat(world).await;
+    }
 }
 
 #[then(expr = "Rowan's vigor is {int}")]
@@ -242,7 +249,7 @@ fn rowans_vigor_rose_by_the_kept_face(world: &mut World, kept: String, dice: Str
     assert_eq!(read_rowan_vigor(world), 1 + i64::from(face.unwrap_or(0)));
 }
 
-#[then(expr = "the GM commit reply shows the 2d6 faces")]
+#[then(expr = "the GM's round shows the 2d6 faces")]
 fn the_gm_commit_reply_shows_the_2d6_faces(world: &mut World) {
     assert!(
         world.stdout.contains("2d6 →"),
@@ -262,9 +269,9 @@ fn rowans_and_miras_vigor_rose_by_the_boost_total(world: &mut World) {
     assert_eq!(read_vigor(world, "mira"), 1 + total);
 }
 
-#[then(expr = "the GM commit reply holds dice lines for {string}")]
+#[then(expr = "the GM's round holds dice lines for {string}")]
 fn the_gm_commit_reply_holds_dice_lines(world: &mut World, expected: String) {
-    let reply = host::read_reply(&world.stdout);
+    let reply = &host::read_reply(&world.stdout)["report"];
     let dice = &reply["dice"];
     let lines = dice.as_array().unwrap_or_else(|| panic!("no dice\n{dice}"));
     let prefixes: Vec<&str> = expected.split(", ").collect();
@@ -356,7 +363,7 @@ fn read_vigor(world: &World, actor_id: &str) -> i64 {
 
 /// The first dice line in the GM's commit reply.
 fn read_dice_line(world: &World) -> String {
-    let reply = host::read_reply(&world.stdout);
+    let reply = &host::read_reply(&world.stdout)["report"];
     let line = reply["dice"][0].as_str();
     line.unwrap_or_else(|| panic!("no dice line\n{}", world.stdout))
         .to_string()

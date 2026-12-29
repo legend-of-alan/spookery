@@ -5,7 +5,7 @@ Feature: A round refusal names the gap
     When the GM is in the session and play joins
     And play queues "push"
     And play queues "shove"
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then play's error shows "You cannot afford vigor. [CANT_AFFORD]" once
     And play does not show the intent ids the GM saw queued
 
@@ -14,21 +14,21 @@ Feature: A round refusal names the gap
     When the GM is in the session and play joins
     And play queues "drop tonic"
     And play queues "travel loft"
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then play's error shows "The loft door is locked. [NO_EXIT]" once
 
   Scenario: A missing item refused during the round sends no missing field
     Given a docks session with a stub GM and Harbormouse claimed
     When Harbormouse queues "drop tonic"
     And Harbormouse queues "use tonic"
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then Harbormouse's refused message for "MISSING_ITEM" has no missing field
 
   Scenario: A strike on someone who is out of sight when the round applies is refused
     Given a docks session with a stub GM, Harbormouse claimed and a strike success_at of "1d20 + 18"
     When Harbormouse queues "travel wheel_shed"
     And Harbormouse queues "strike briar"
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then Harbormouse's refused message for "NOT_IN_SPEC" has no missing field
     And the GM sees no roll
 

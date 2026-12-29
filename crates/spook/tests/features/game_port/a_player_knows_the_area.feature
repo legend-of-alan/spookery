@@ -27,7 +27,8 @@ Feature: A player knows where they are and what they can do
     And play does not show the line "claim"
     And round index is 0
     When I type "travel docks_street"
-    And I type "help"
+    Then play shows "Your area is now Docks Street."
+    When I type "help"
     Then help shows "travel <exit>: Docks Shop, Gate Yard" and not "ask Aldric"
 
   Scenario: help hides a verb whose if fails
@@ -35,7 +36,8 @@ Feature: A player knows where they are and what they can do
     When I type "help"
     Then help shows "wait" and not "pray"
     When I type "take lamp_oil"
-    And I type "help"
+    Then play shows "You gained the Lamp oil."
+    When I type "help"
     Then help shows "pray" and not "claim"
 
   Scenario: help shows the verb of an item lying in sight

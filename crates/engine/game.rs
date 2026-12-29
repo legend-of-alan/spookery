@@ -359,6 +359,12 @@ impl ecs::Writer<'_, Save> {
         save.world_time = world_time;
     }
 
+    /// Set how far the world has come.
+    pub(crate) fn set_progress(&mut self, progress: Progress) {
+        let (save, _) = self.split_mut(WORLD_ACCESS);
+        save.set_progress(progress);
+    }
+
     /// Set the round the world is on, and when it ran.
     pub(crate) fn set_round(&mut self, round_index: u64, last_round_at: &str) {
         let (save, _) = self.split_mut(WORLD_ACCESS);
