@@ -107,7 +107,7 @@ async fn the_player_sees_a_success(world: &mut World) {
 #[then(expr = "the GM's dice line adds up to the exert's total")]
 async fn the_gms_dice_line_adds_up(world: &mut World) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
-    assert_dice_line_total(&read_report_with_rolls(&text), "", 1, 0, "success");
+    assert_dice_line_total(&read_rolled_report(&text), "", 1, 0, "success");
 }
 
 #[given(expr = "a docks session where Mira can notice")]
@@ -219,7 +219,7 @@ async fn the_player_sees_only_their_own_outcome(world: &mut World) {
 
 #[then(expr = "the GM sees one roll read from the attack and dodge dice lines")]
 fn the_gm_sees_attack_against_dodge(world: &mut World) {
-    let payload = read_report_with_rolls(&host::read_gm_text(world));
+    let payload = read_rolled_report(&host::read_gm_text(world));
     let dice = payload["dice"]
         .as_array()
         .unwrap_or_else(|| panic!("{payload}"));
@@ -293,13 +293,7 @@ fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
 
 async fn assert_gm_dice_line_total(world: &mut World, vigor: i64, success_at: i64, outcome: &str) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
-    assert_dice_line_total(
-        &read_report_with_rolls(&text),
-        "",
-        vigor,
-        success_at,
-        outcome,
-    );
+    assert_dice_line_total(&read_rolled_report(&text), "", vigor, success_at, outcome);
 }
 
 /// `payload` holds one 2d6 roll: its first dice line reads `<label>2d6 → a, b = a+b + vigor`, and
@@ -345,26 +339,26 @@ fn read_dice_line_total(line: &str) -> i64 {
 }
 
 /// The first round report in `text` whose `rolls` is not empty.
-fn read_report_with_rolls(text: &str) -> Value {
+fn read_rolled_report(text: &str) -> Value {
     for line in text.lines() {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
-        if let Some(payload) = find_report_with_rolls(&value) {
+        if let Some(payload) = find_rolled_report(&value) {
             return payload;
         }
     }
     panic!("no round report has rolls\n{text}");
 }
 
-fn find_report_with_rolls(value: &Value) -> Option<Value> {
+fn find_rolled_report(value: &Value) -> Option<Value> {
     let rolls = value.get("rolls").and_then(Value::as_array);
     if rolls.is_some_and(|rolls| !rolls.is_empty()) {
         return Some(value.clone());
     }
     match value {
-        Value::Object(map) => map.values().find_map(find_report_with_rolls),
-        Value::Array(items) => items.iter().find_map(find_report_with_rolls),
+        Value::Object(map) => map.values().find_map(find_rolled_report),
+        Value::Array(items) => items.iter().find_map(find_rolled_report),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
@@ -516,7 +510,7 @@ async fn the_player_sees_outcome_and_no_faces(world: &mut World, outcome: String
 #[then(expr = "the GM sees outcome {string} and the faces")]
 async fn the_gm_sees_outcome_and_the_faces(world: &mut World, outcome: String) {
     let text = host::wait_gm_text(world, "\"rolls\"").await;
-    assert_outcome_dice(&read_report_with_rolls(&text), &outcome);
+    assert_outcome_dice(&read_rolled_report(&text), &outcome);
 }
 
 #[then(expr = "the roll outcome is not {string}")]
