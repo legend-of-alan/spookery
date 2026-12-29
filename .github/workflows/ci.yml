@@ -100,8 +100,10 @@ jobs:
           spookery-engine feature testing -
           spookery-engine spookery-engine dev - testing
           spookery-engine spookery-protocol normal - -
+          spookery-host feature testing -
           spookery-host spookery-engine dev - testing
           spookery-host spookery-engine normal - -
+          spookery-host spookery-host dev - testing
           spookery-host spookery-protocol normal - -
           spookery-model spookery-agent normal - -
           spookery-model spookery-protocol dev - -

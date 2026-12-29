@@ -203,32 +203,23 @@ fn save_matches_the_bytes_from_before_the_line(world: &mut World) {
     assert_eq!(now, world.now_bytes);
 }
 
-#[given(regex = r#"^a docks session with "(\w+)" claimed(, served in this process)?$"#)]
-async fn a_docks_session_with_one_claimed(world: &mut World, actor: String, in_process: String) {
-    let pack = serve_speech_pack(world, !in_process.is_empty()).await;
+#[given(regex = r#"^a docks session with "(\w+)" claimed$"#)]
+async fn a_docks_session_with_one_claimed(world: &mut World, actor: String) {
+    let pack = serve_speech_pack(world).await;
     host::claim_actor(world, &pack, &actor).await;
 }
 
-#[given(regex = r#"^a docks session with "(\w+)" and "(\w+)" claimed(, served in this process)?$"#)]
-async fn a_docks_session_with_two_claimed(
-    world: &mut World,
-    first: String,
-    second: String,
-    in_process: String,
-) {
-    let pack = serve_speech_pack(world, !in_process.is_empty()).await;
+#[given(regex = r#"^a docks session with "(\w+)" and "(\w+)" claimed$"#)]
+async fn a_docks_session_with_two_claimed(world: &mut World, first: String, second: String) {
+    let pack = serve_speech_pack(world).await;
     host::claim_actor(world, &pack, &first).await;
     host::claim_actor(world, &pack, &second).await;
 }
 
-/// Serves a docks copy, from a `spook run` of its own or in this process on a paused clock.
-async fn serve_speech_pack(world: &mut World, in_process: bool) -> PathBuf {
+/// Serves a docks copy in this process on a paused clock.
+async fn serve_speech_pack(world: &mut World) -> PathBuf {
     let pack = copy_pack("docks", "speech");
-    if in_process {
-        host::serve_in_process(world, &pack).await;
-    } else {
-        host::serve_in_process(world, &pack).await;
-    }
+    host::serve_in_process(world, &pack).await;
     world.pack = Some(pack.clone());
     pack
 }
