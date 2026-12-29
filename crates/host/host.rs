@@ -447,3 +447,20 @@ fn perceive_view(
     let view = session.perceive(presence, actor_id.as_str())?;
     Ok(message_payload::build_view(&view))
 }
+
+/// A host on `pack` with no console, and the requests its reconnect timers send.
+#[cfg(test)]
+fn build_for_test(pack: &std::path::Path) -> (Host, Receiver<Request>) {
+    let (wake_timer_restart_tx, _) = watch::channel(0);
+    let (reconnect_timer_tx, requests_rx) = std::sync::mpsc::channel();
+    let session = spookery_engine::testing::resume(pack);
+    let asset_bundle = super::assets::build_bundle(&session).unwrap().summary;
+    let host = Host::new(
+        session,
+        asset_bundle,
+        wake_timer_restart_tx,
+        reconnect_timer_tx,
+        Box::new(std::io::sink()),
+    );
+    (host, requests_rx)
+}
