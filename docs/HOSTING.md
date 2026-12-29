@@ -9,7 +9,7 @@ These are the host options and the commands that touch a save.
 | Option or command | What it does |
 | --- | --- |
 | `--addr <addr>` | Sets the game address. The default is `127.0.0.1:9737`, and plain `127.0.0.1` means that same port. Only loopback is allowed. Anything else is refused before the pack opens. |
-| `--trim-after <rounds>` | On `spook run` and `spook round`, keeps at least the last `<rounds>` rounds in the journal and removes older whole bundles at each checkpoint. The journal then holds at most about `<rounds>` plus one bundle of closed rounds, plus the open bundle, and disk holds about `<rounds>` divided by `checkpoint_every`, plus four, full saves, plus the journal lines. At 300 seconds per idle round, 5,000 rounds is about 17 days. A bundle goes only whole, and the newest closed bundle always stays. Zero is refused before the pack opens. Without it every round is kept. |
+| `--trim-after <rounds>` | On `spook run` and `spook round`, keeps at least the last `<rounds>` journaled rounds and removes older whole bundles at each checkpoint. The journal then holds at most about `<rounds>` plus one bundle of closed rounds, plus the open bundle, and disk holds about `<rounds>` divided by `checkpoint_every`, plus four, full saves, plus the journal lines. At 300 seconds per idle round, 5,000 rounds is about 17 days. A bundle goes only whole, and the newest closed bundle always stays. Zero is refused before the pack opens. Without it every round is kept. |
 | `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
 | `spook round <pack>` | Commits one round and writes `state/`. |
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
@@ -85,9 +85,11 @@ A journal line holds `commit_every` rounds, so the range widens to whole lines, 
 
 ### No GM
 
-A session with no GM is not a way to play. It covers zero-token idle and downtime ticks when nobody is online, local pack authoring and testing without an API key, and a graceful fallback if the model GM disconnects or is rate limited. Nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
+A session with no GM is not a way to play. It covers zero-token idle and downtime ticks when nobody is online, local pack authoring and testing without an API key, and a graceful fallback if the model GM disconnects or is rate limited. Nobody narrates and no model gets called. Rounds run the same with or without a GM.
 
-If a verb leaves every claimed PC busy, the clock runs on until they arrive.
+### Rounds while someone plays
+
+While a player holds a PC, the host runs a round every `heartbeat_ms`, 600 milliseconds when the pack leaves it out, and a queued verb runs in the next one. A round that changes nothing but the clock writes no file and sends no message, so a quiet host costs no disk. With nobody present, a round runs every `round_every_real_seconds` instead. [Pack reference](pack-reference.md) gives both keys.
 
 ### Model GM
 
@@ -95,11 +97,11 @@ If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 It connects to `/gm` on the game port and claims the GM role, so `--addr` says which host it joins. When its connection drops, it connects again and takes the GM role back with the token from its login, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and `spook run` prints it as `game`: pass that to `--addr`.
 
-It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, commits the queued verbs as one round: the AI GM sends `commit` for it.
+It posts to `{SPOOK_GM_URL}/chat/completions` with three tools, the GM's commands `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them.
 
-Each turn is a loop. A player's speech, a queued verb or a round the model has not narrated starts it. The model calls tools, and each call goes to the host as it is. The host's reply comes back as that call's result, refusals included, so the model can look around first, try again after a refusal, and queue verbs for several NPCs before it ends the turn. After `end_turn` it gets the rolls and can say what happened. The turn ends when the model answers with no tool calls.
+Each turn is a loop. A player's speech, a player's queued verb or a round that ran a player's verb starts it. The model calls tools, and each call goes to the host as it is. The host's reply comes back as that call's result, refusals included, so the model can look around first, try again after a refusal, and queue verbs for several NPCs. The turn ends when the model answers with no tool calls.
 
-The engine still decides every effect. When the model stops without `end_turn`, the turn commits once every player who can act has queued a verb. A player can act when they hold a PC that is not busy, so the round never waits for a player mid-action, and when every PC is busy it commits with an empty queue and the action moves on. A player who can act and has not queued keeps the round open until they queue, release their PC or the model calls `end_turn`. The same check runs when `spook ai-gm` connects and when a player leaves. While no player holds a PC, nothing commits on its own. A commit that moved the world time starts a turn of its own, in which the model reads what came back and narrates it. A turn stops after 20 model calls and prints a `model call limit` warning. If a command goes out and its reply can't be read, `spook ai-gm` stops and names the command, because the host may have applied it. Start it again and it reads the host afresh.
+The engine still decides every effect, and rounds never wait for the model. A verb the model queues runs on the next heartbeat. When a round runs a player's verb, the next turn reads what came of it in `recent_rounds` and narrates it. A turn stops after 20 model calls and prints a `model call limit` warning. If a command goes out and its reply can't be read, `spook ai-gm` stops and names the command, because the host may have applied it. Start it again and it reads the host afresh.
 
 You need all three of these. There's no default URL.
 
@@ -140,9 +142,9 @@ Each model call is one `info` line in the `spook ai-gm` log file: the try count,
 
 `spook ai-gm` sends game text to whatever server `SPOOK_GM_URL` names. There's no default. The key comes from `SPOOK_GM_KEY` in your environment and never lives in the pack.
 
-Each call is one chat-completions POST. The body has the model name, `"stream": false`, the four tools and the turn's conversation so far.
+Each call is one chat-completions POST. The body has the model name, `"stream": false`, the three tools and the turn's conversation so far.
 
-The conversation starts with a system message that says how to be the GM, explains each key of the prompt and ends with the pack's `gm_brief` when it has one, then one user message, a bounded JSON prompt. The prompt holds the last 16 lines of speech and of text rules showed players that this process has handled, each with who heard it, the new player lines, the menu, the queued verbs and what each is aimed at, what started the turn (`cause`), every actor and where it is (`actors`), who the round waits for (`waiting_on`), the world time in ticks (`world_time`), and the last 8 commits this process has read (`recent_commits`). Then come the model's tool calls and the result of each, which its tool description explains: the actors, areas and world it perceived, the speech, the queue replies and refusals, and after `end_turn` the rolls, their dice lines and the text rules showed players. The prompt and results keep only the fields the GM uses, so they drop intent ids, revision counters, the journal path and the changed keys that only count acts. The conversation lasts one turn. The next turn starts again from a new prompt.
+The conversation starts with a system message that says how to be the GM, explains each key of the prompt and ends with the pack's `gm_brief` when it has one, then one user message, a bounded JSON prompt. The prompt holds the last 16 lines of speech and of text rules showed players that this process has handled, each with who heard it, the new player lines, the menu, the queued verbs and what each is aimed at, what started the turn (`cause`), every actor and where it is (`actors`), the world time in ticks (`world_time`), and the last 8 rounds this process has read (`recent_rounds`), with their rolls, dice lines, changed keys and refusals. Then come the model's tool calls and the result of each, which its tool description explains: the actors, areas and world it perceived, the speech, and the queue replies and refusals. The prompt and results keep only the fields the GM uses, so they drop intent ids and the changed keys that only count acts. The conversation lasts one turn. The next turn starts again from a new prompt.
 
 The views are trimmed on purpose. Each holds the exits, the items lying in the area, what the viewer carries and has equipped, and what keeps it busy. A player's view is only a census of the area: it drops notes. An NPC's view keeps its notes.
 

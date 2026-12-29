@@ -735,7 +735,7 @@
       ]
     },
     "Outcome": {
-      "description": "A roll band on the player wire, the GM wire, and the rolls in `committed`.",
+      "description": "A roll band on the player wire, the GM wire, and the rolls in a `RoundReport`.",
       "type": "string",
       "enum": [
         "success",

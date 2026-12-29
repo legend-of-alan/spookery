@@ -13,11 +13,14 @@ the [protocol](protocol.md).
 
 A round commit and a migrate each bump `state_rev`. Migrate stores a new hash of
 the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
-`story/`. Claiming or leaving writes nothing. A GM `say` is speech. A commit
-runs the queued intents as one round, in queue order. With no GM, each player
-line commits its own round. A call off the GM menu is refused, so a connection cannot
+`story/`. Claiming or leaving writes nothing. A GM `say` is speech. A round
+runs the queued intents in queue order. While a player holds a PC, rounds run on
+a heartbeat of real time and wait for no one. A round that ran nothing and changed
+nothing but the clock is an empty tick: it stays in memory, with no journal line,
+no checkpoint, no message and no write lock. The next round that is not empty
+carries the clock past it, and a restart resumes from the last journaled round. A call off the GM menu is refused, so a connection cannot
 patch the save by naming a tool. No GM command writes a row or a roll: the GM
-queues verbs and commits them, and the engine checks each intent and rolls
+queues verbs, and the engine checks each intent and rolls
 every die, so the GM cannot set a roll. Speech goes on the tape and leaves the
 journal, the clock and the notes alone. When a pack file no longer
 matches the save, a round is refused and writes nothing until migrate stores
@@ -86,7 +89,7 @@ checkpoint that ends it. An open bundle whose checkpoint matches
 the gzip does not land, the round stays committed and the engine logs a
 warning. The next commit writes that checkpoint and then starts a new
 bundle. An open copy beside a complete gzip is removed. `save.yaml` is the latest
-checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
+checkpoint, taken every `checkpoint_every` journaled rounds and migrates (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
 checkpoints the current state is the journal replayed from that checkpoint. A
@@ -267,10 +270,10 @@ A shown text reaches each actor it names. An actor in another area does not
 see a text addressed to the area. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
-own change summary. The GM sees every change. The GM also reads, in its commit
-reply, each text a rule's `show` effect sent to claimed players, once per round
+own change summary. The GM sees every change. The GM also reads, in its report of
+the round, each text a rule's `show` effect sent to claimed players, once per round
 with who got it, for its client to present, and every verb a
-player or the GM queued that the commit refused. Tick counters stay with the GM. An
+player or the GM queued that the round refused. Tick counters stay with the GM. An
 item change on an actor is seen by the players in their area, and what lies on a floor is in each view of that area. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the area left, the players in
 the area entered, and the mover. Another actor's busy status, items, or
@@ -373,12 +376,10 @@ A `within`, `line_clear` or `tile_tag` condition reads the grid as it is when th
 rule is checked, and is false across areas. A clear line between two tiles of the same
 elevation is clear both ways.
 
-The round does not shrink: a round with a claimed PC still advances five ticks. With no
-PC claimed, a round advances sixty ticks. An earlier
-end is applied first. When every claimed PC is busy and no GM is in the session,
-rounds run ahead without waiting on the wall clock, up to the pack's cap, and
-the rest waits for the next action. With a GM in the session, nothing advances until the
-GM commits.
+A round advances the pack's `live_ticks_per_round` while a PC is claimed (1 when the
+pack omits it), and `idle_ticks_per_round` with none (60). An earlier
+end is applied first. A busy PC's action ends in the round that reaches its tick, and
+the heartbeat brings that round without anyone acting.
 
 Tested in `features/travel/moves_and_travel_follow_the_grid.feature`,
 `features/travel/travel_follows_an_exit.feature`,

@@ -428,7 +428,7 @@ fn side_b_out_folder_is_broken(world: &mut World, defect: String) {
 }
 
 /// Writes one trial's folder under `runs/<side>` as `agent-eval run` does: a GM transcript
-/// whose GM says `word` and commits, where the commit showed Rowan a line, and `outcome`.
+/// whose GM says `word`, a round that showed Rowan a line, and `outcome`.
 fn write_trial(
     world: &World,
     side: &str,
@@ -442,10 +442,9 @@ fn write_trial(
         .join(trial_index.to_string());
     fs::create_dir_all(&trial_dir).unwrap();
     let transcript = [
-        r#"{"connection":"gm","get":{"payload":{"kind":"login","version":20,"commands":["status","perceive","queue","say","commit","release"]}}}"#.to_string(),
+        r#"{"connection":"gm","get":{"payload":{"kind":"login","version":22,"commands":["status","perceive","queue","say","release","claim"]}}}"#.to_string(),
         format!(r#"{{"connection":"gm","send":{{"id":"g1","payload":{{"kind":"say","args":{{"to":"session","text":"{word}"}}}}}}}}"#),
-        r#"{"connection":"gm","send":{"id":"g2","payload":{"kind":"commit"}}}"#.to_string(),
-        r#"{"connection":"gm","get":{"seq":2,"reply_to":"g2","payload":{"kind":"committed","state_rev":1,"changed_keys":[],"journal_path":null,"rolls":[],"show_effects":[{"text":"Briar steps aside.","recipients":["rowan"]}]}}}"#.to_string(),
+        r#"{"connection":"gm","get":{"seq":2,"payload":{"kind":"round","round_index":1,"world_time":1081,"report":{"player_verbs":[{"actor":"rowan","verb":"wait"}],"show_effects":[{"text":"Briar steps aside.","recipients":["rowan"]}]}}}}"#.to_string(),
     ]
     .map(|line| line + "\n")
     .concat();
@@ -610,7 +609,7 @@ fn the_judge_was_asked_once_more(world: &mut World) {
 }
 
 #[then(
-    expr = "the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its login"
+    expr = "the judge read alpha's transcript before beta's, then beta's before alpha's, each with its shown line and without its login"
 )]
 fn the_judge_read_both_orders(world: &mut World) {
     let requests = read_judge_requests(world);

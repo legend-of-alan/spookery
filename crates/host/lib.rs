@@ -7,6 +7,8 @@ mod heartbeat;
 mod host;
 mod limits;
 mod message_payload;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod ws;
 
 pub use host::read_clock_unix_secs;

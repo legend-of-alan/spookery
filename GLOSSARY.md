@@ -127,6 +127,14 @@ _Avoid_: buff
 The only unit of game time.
 _Avoid_: clock
 
+**Heartbeat**:
+The **host**'s one timer, which runs a round each time it fires: every `heartbeat_ms` while a player is present, and every `round_every_real_seconds` while nobody is.
+_Avoid_: wake timer
+
+**Empty tick**:
+A round that ran nothing and changed nothing but the clock. It stays in memory, so nothing is journaled and no **message** is sent.
+_Avoid_: no-op round
+
 ### Sessions and the wire
 
 **Session**:
@@ -399,7 +407,7 @@ _Avoid_: delta
 The **rows**, and the entries of rows, that differ between two **saves**, as a **change line** stores them.
 
 **Pending line**:
-The rounds a **session** has played and not yet **committed**.
+The rounds a **session** has played and not yet **committed**. An **empty tick** is not one of them.
 
 **Checkpoint**:
 A journal **line** that stamps a durable copy of the world, and the file that holds that copy.

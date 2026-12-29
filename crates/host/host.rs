@@ -183,7 +183,7 @@ impl Host {
     /// its login carries the claim's token. While the GM claim's connection is gone, a GM
     /// connection opens with no claim. A GM connection while another drives the GM claim is
     /// refused, and the connection sends that refusal itself.
-    fn open(
+    pub(crate) fn open(
         &mut self,
         conn_id: ConnId,
         role: Role,
@@ -258,7 +258,11 @@ impl Host {
             })
     }
 
-    fn handle_message(&mut self, conn_id: ConnId, received: Result<ClientMessage, MessageRefusal>) {
+    pub(crate) fn handle_message(
+        &mut self,
+        conn_id: ConnId,
+        received: Result<ClientMessage, MessageRefusal>,
+    ) {
         let Some(role) = self
             .claims
             .get_connection(conn_id)
@@ -343,15 +347,17 @@ impl Host {
     /// Runs the queue as one round. A round that fails refuses each verb it held, and the next
     /// heartbeat tries again without them.
     fn run_live_round(&mut self) {
-        let presence = self.claims.build_presence();
-        match self
-            .session
-            .run_heartbeat(&presence, read_clock_unix_secs())
-        {
+        match self.run_round() {
             Ok(Some(output)) => self.notify_after_round(&output),
             Ok(None) => {}
             Err(code) => self.refuse_queue(code),
         }
+    }
+
+    /// Run one round for the players present. `None` when it changed nothing.
+    pub(crate) fn run_round(&mut self) -> Result<Option<Output>, Reason> {
+        let presence = self.claims.build_presence();
+        (self.session).run_heartbeat(&presence, read_clock_unix_secs())
     }
 
     /// Empties the queue of a round that failed, telling each player whose verb it held and the GM.

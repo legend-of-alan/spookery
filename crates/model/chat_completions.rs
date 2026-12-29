@@ -130,7 +130,7 @@ mod tests {
     use spookery_protocol::CLIENT_SCHEMA;
 
     #[test]
-    fn the_tools_are_the_gm_commands_and_end_turn_with_schema_parameters_and_none_is_forced() {
+    fn the_tools_are_gm_commands_with_schema_parameters_and_none_is_forced() {
         let body = render_request("grok-test", &[], &TOOLS, None);
         assert!(body.get("tool_choice").is_none(), "{body}");
         let tools = body["tools"].as_array().unwrap();
@@ -138,7 +138,7 @@ mod tests {
             .iter()
             .map(|tool| tool["function"]["name"].as_str().unwrap())
             .collect();
-        assert_eq!(tool_ids, ["perceive", "say", "queue", "end_turn"]);
+        assert_eq!(tool_ids, ["perceive", "say", "queue"]);
         let schema: Value = serde_json::from_str(CLIENT_SCHEMA).unwrap();
         for (tool, args) in tools.iter().zip(["PerceiveArgs", "SayArgs"]) {
             assert_eq!(tool["function"]["parameters"], schema["$defs"][args]);
@@ -207,7 +207,7 @@ mod tests {
     fn tool_calls_keep_their_order_ids_and_raw_arguments() {
         let text = r#"{"choices":[{"message":{"role":"assistant","tool_calls":[
             {"id":"a","type":"function","function":{"name":"queue","arguments":"{\"actor\":\"mira\",\"verb\":\"wait\"}"}},
-            {"type":"function","function":{"name":"end_turn","arguments":{}}},
+            {"type":"function","function":{"name":"perceive","arguments":{}}},
             {"id":"c","type":"function","function":{"name":"perceive","arguments":"not json"}}
         ]}}],"usage":{"prompt_tokens":812,"completion_tokens":64,
             "prompt_tokens_details":{"cached_tokens":512},
@@ -222,7 +222,7 @@ mod tests {
             tool_calls,
             [
                 call("a", "queue", r#"{"actor":"mira","verb":"wait"}"#),
-                call("call_1", "end_turn", "{}"),
+                call("call_1", "perceive", "{}"),
                 call("c", "perceive", "not json"),
             ]
         );

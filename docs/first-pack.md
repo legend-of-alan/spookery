@@ -72,7 +72,7 @@ An exit goes one way, so the porch is still out of reach, and `spook check` warn
 
 ## Add a player verb
 
-Append a yield to `rules/verbs.yaml`. A yield commits a round and changes no numbers.
+Append a yield to `rules/verbs.yaml`. A yield does nothing but take the turn.
 
 ```yaml path=rules/verbs.yaml mode=append
   - id: listen
@@ -145,4 +145,4 @@ spook run /tmp/mypack
 spook play
 ```
 
-It lists every PC and marks the ones in use. Choose Ada with the arrow keys and Enter, or type `ada` under `spook play --plain`. The first picture is the yard. This walkthrough runs the host with no GM, which is enough to try the pack locally without an API key. The view lists the exit to the lane at `4,2`. Type `move` with one tile at a time until you stand on it, and then `travel lane`. Each commits a round. `listen`, `wait`, `steady`, and `press` are the other player verbs.
+It lists every PC and marks the ones in use. Choose Ada with the arrow keys and Enter, or type `ada` under `spook play --plain`. The first picture is the yard. This walkthrough runs the host with no GM, which is enough to try the pack locally without an API key. The view lists the exit to the lane at `4,2`. Type `move` with one tile at a time until you stand on it, and then `travel lane`. Each runs on the next heartbeat, within about half a second. `listen`, `wait`, `steady`, and `press` are the other player verbs.

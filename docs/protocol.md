@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`recorded.jsonl`](../crates/protocol/sessions/recorded.jsonl), a player and a GM recorded against version 21. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`recorded.jsonl`](../crates/protocol/sessions/recorded.jsonl), a player and a GM recorded against version 22. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -64,17 +64,17 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 
 <!-- example: player-login -->
 ```json
-{"payload":{"kind":"login","version":20,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","equip","exert","strike","take","travel","unequip","use","wait"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"},"asset_bundle":{"hash":"98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","url":"/assets/98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","bytes":4543}}}
+{"payload":{"kind":"login","version":22,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","equip","exert","strike","take","travel","unequip","use","wait"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"},"asset_bundle":{"hash":"98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","url":"/assets/98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","bytes":4543}}}
 ```
 
 <!-- example: gm-login -->
 ```json
-{"payload":{"kind":"login","version":21,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"move","kind":"verb","target":"tile"},{"id":"travel","kind":"verb","target":"exit"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"equip","kind":"verb","target":"item"},{"id":"unequip","kind":"verb","target":"item"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"areas":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}},"asset_bundle":{"hash":"23502d03d775933126978fcd972092e8287bf76d0e7b320eaf35832666c7e1a8","url":"/assets/23502d03d775933126978fcd972092e8287bf76d0e7b320eaf35832666c7e1a8","bytes":4942}}}
+{"payload":{"kind":"login","version":22,"commands":["status","perceive","queue","say","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"move","kind":"verb","target":"tile"},{"id":"travel","kind":"verb","target":"exit"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"equip","kind":"verb","target":"item"},{"id":"unequip","kind":"verb","target":"item"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"areas":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}},"asset_bundle":{"hash":"23502d03d775933126978fcd972092e8287bf76d0e7b320eaf35832666c7e1a8","url":"/assets/23502d03d775933126978fcd972092e8287bf76d0e7b320eaf35832666c7e1a8","bytes":4942}}}
 ```
 
 One GM holds the GM claim at a time. A second GM while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
 
-A GM connection that closes or is dropped leaves the GM claim held, like a player's claim, for the same reconnect window of five minutes. While it is away, no other GM can take the role, player verbs still wait for `commit`, and no round runs. A GM that connects meanwhile opens with a login that has no `token`. It holds no claim, so its commands are `NOT_IN_SPEC`, and its `claim` with another token is `UNKNOWN_ID`. The returning GM opens a new connection and sends `claim` with `token` and `last_seq`, the last `seq` it read:
+A GM connection that closes or is dropped leaves the GM claim held, like a player's claim, for the same reconnect window of five minutes. While it is away, no other GM can take the role, and rounds go on while a player holds a PC. A GM that connects meanwhile opens with a login that has no `token`. It holds no claim, so its commands are `NOT_IN_SPEC`, and its `claim` with another token is `UNKNOWN_ID`. The returning GM opens a new connection and sends `claim` with `token` and `last_seq`, the last `seq` it read:
 
 <!-- example: gm-claim-token -->
 ```json
@@ -101,7 +101,6 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | `status` | GM | `NoArgs` | `status` |
 | `perceive` | GM | `PerceiveArgs`: `scope` | `actor_view`, `area_view` or `world_view` |
 | `queue` | GM | `QueueArgs`: `actor`, `verb`, `id`, `target`, `to`, `round_index`, `rationale_code` | `queued` |
-| `commit` | GM | `CommitArgs`: `include_round`, `session` | a `round` for each round committed, then `committed` |
 
 ### claim and release
 
@@ -114,7 +113,7 @@ A player claims one PC, and the host holds three claims at most. A command other
 
 `actor` names the PC by id or by name, ignoring case and outer spaces. A PC another claim holds is `PC_TAKEN`, a fourth claim is `SESSION_FULL`, a name two PCs share is `AMBIGUOUS_NAME`, and anything that names no live PC is `SCHEMA`. A refused claim leaves the connection up.
 
-A connection that closes or is dropped leaves its PC held and present, so no other player can claim it, the GM cannot queue for it, and rounds still count it. The claim lasts until a `release`, until its connection stays gone past the reconnect window of five minutes, or until `spook run` stops. The host commits no round when it releases a claim. Presence is kept in memory and does not bump `state_rev`. The GM hears a `presence` whenever a claim starts or ends:
+A connection that closes or is dropped leaves its PC held and present, so no other player can claim it, the GM cannot queue for it, and rounds still count it. The claim lasts until a `release`, until its connection stays gone past the reconnect window of five minutes, or until `spook run` stops. The host runs no round when it releases a claim. Presence is kept in memory and does not bump `state_rev`. The GM hears a `presence` whenever a claim starts or ends:
 
 <!-- example: gm-presence -->
 ```json
@@ -130,12 +129,12 @@ A connection that closes or is dropped leaves its PC held and present, so no oth
 
 <!-- example: player-claimed-token -->
 ```json
-{"seq":23,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":22,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
+{"seq":23,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1082,"missed_messages":[{"seq":22,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
 ```
 
 A new claim's `claimed` carries `scrollback` instead, the newest 20 lines of speech this PC heard before, oldest first.
 
-A GM's `release` releases the GM claim before its reply, and its token takes nothing back. A later command on that connection is `NOT_IN_SPEC`. A dropped GM connection holds the GM claim for the reconnect window, as the login section says. With no GM claim held, each player verb commits its own round.
+A GM's `release` releases the GM claim before its reply, and its token takes nothing back. A later command on that connection is `NOT_IN_SPEC`. A dropped GM connection holds the GM claim for the reconnect window, as the login section says.
 
 ### say
 
@@ -158,7 +157,7 @@ A GM's `release` releases the GM claim before its reply, and its token takes not
 
 ### Verbs
 
-A pack verb is a command of its own, its target in `target`. The target is an id or a name the player sees, ignoring case and outer spaces. An exit answers to its own id and name, and to the area it goes to, by id or name. A tile is `x,y`, such as `{"kind":"move","args":{"target":"2,3"}}`: two decimal numbers with no spaces. A name that two things in sight share is refused `AMBIGUOUS_NAME` before it is queued, and `detail` is that name and every id that has it, `Briar: bram, briar`. With a GM claim held, the verb waits for `commit`. The reply is `queued`, and the GM gets the same `queued` under the same `seq`. `intent` is the queue id. With no GM claim held, the verb commits its own round, and the reply comes after that round is written.
+A pack verb is a command of its own, its target in `target`. The target is an id or a name the player sees, ignoring case and outer spaces. An exit answers to its own id and name, and to the area it goes to, by id or name. A tile is `x,y`, such as `{"kind":"move","args":{"target":"2,3"}}`: two decimal numbers with no spaces. A name that two things in sight share is refused `AMBIGUOUS_NAME` before it is queued, and `detail` is that name and every id that has it, `Briar: bram, briar`. The reply is `queued`, and the GM gets the same `queued` under the same `seq`. `intent` is the queue id. The verb runs on the next heartbeat ([Rounds](#rounds)).
 
 <!-- example: player-exert -->
 ```json
@@ -211,7 +210,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 ### status
 
-The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `area` it is in. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. The pack comes in the GM's login, not in `status`.
+The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `area` it is in. The pack comes in the GM's login, not in `status`.
 
 <!-- example: gm-status -->
 ```json
@@ -261,9 +260,6 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
         "id": "wren",
         "area": "docks_street"
       }
-    ],
-    "waiting_on": [
-      "rowan"
     ]
   }
 }
@@ -303,24 +299,25 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 {"seq":8,"reply_to":"c2","payload":{"kind":"queued","intent":"gm-wait","actor":"aldric","verb":"wait"}}
 ```
 
-### commit
+### Rounds
 
-`include_round: true` commits the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. The GM's own `commit` always commits what is queued, even while `waiting_on` in `status` names a PC. Every claim gets one `round` for each round committed, and the GM's reply comes after them. `committed` covers every round the commit played.
+While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message. A GM that holds the claim with a verb queued gets heartbeats too, with no player there.
 
-<!-- example: gm-commit -->
+Every other round sends each claim one `round` under one `seq`, and the GM's copy carries `report`, what the round did:
+
+<!-- example: player-round -->
 ```json
-{"id":"c3","payload":{"kind":"commit","args":{"include_round":true}}}
+{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1081}}
 ```
 
 <!-- example: gm-round -->
 ```json
-{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1085}}
+{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1081,"report":{"player_verbs":[{"actor":"rowan","verb":"exert"}],"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}}
 ```
 
-<!-- example: gm-committed -->
-```json
-{"seq":14,"reply_to":"c3","payload":{"kind":"committed","state_rev":1,"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"journal_path":"state/journal/bundle-0000.frames","rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}
-```
+`round_index` and `world_time` count the empty ticks too, so they can jump between two `round` messages. When a round fails, the host sends one `refused` with no `reply_to` to each player whose verb was queued and to the GM, and the queue is dropped.
+
+`player_verbs` lists each player's verb the round ran, by `actor` and `verb`. A verb that takes time is in the round that starts it and in the round that ends it. Each list in `report` is left out when it is empty.
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `area`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and an item on a floor is `area_floor_item <area> <item> <x>,<y>`. The keys are:
 
@@ -332,9 +329,9 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 
 A step or a turn within one area has no key. `perceive` gives where an actor stands now.
 
-`changed_keys` lists each key once, in the order the rounds first changed it. `state_rev` is the world's after the commit. `journal_path` is the last round's that wrote the journal, and null when no round wrote one. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
+`changed_keys` lists each key once, in the order the round first changed it. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
 
-`show_effects` holds each text a rule's `show` effect sent to claimed players, once per round, in round order, with the claimed players who got it as `text` messages under `recipients`. The client decides how to present them. `refused` holds each verb a player or the GM queued that the rounds refused, with its `actor`, `verb`, `code` and, when the refusal names something, `detail`. A habit the engine picked is not listed. Both are left out when empty, like `dice`:
+`show_effects` holds each text a rule's `show` effect sent to claimed players, with the claimed players who got it as `text` messages under `recipients`. The client decides how to present them. `refused` holds each verb a player or the GM queued that the round refused, with its `actor`, `verb`, `code` and, when the refusal names something, `detail`. A habit the engine picked is not listed:
 
 ```json
 "show_effects":[{"text":"Briar steps aside.","recipients":["harbormouse"]}],"refused":[{"actor":"harbormouse","verb":"strike","code":"NOT_IN_SPEC"}]
@@ -353,10 +350,9 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `refused` | the sender | `code` and, when the refusal names something, `detail` |
 | `queued` | the sender and the GM | `intent`, `actor`, `verb`, `target` |
 | `say` | every claim that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
-| `round` | every claim | `round_index` and `world_time` of one committed round |
+| `round` | every claim | `round_index` and `world_time` of one round that was no empty tick, and for the GM its `report`: `player_verbs`, `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
-| `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
-| `status` | the GM | the reply to `status`, with `waiting_on`, the claimed PCs the round waits for |
+| `status` | the GM | the reply to `status`: the world time, the queue, who is present and where every actor is |
 | `actor_view` | a player, or the GM on `perceive` with an actor `scope` | what one actor can see |
 | `area_view` | the GM | the reply to `perceive` with an area `scope`: `area`, `name`, `description`, `exits`, `actors`, `items`, `meters` and `gm_notes` |
 | `world_view` | the GM | the reply to `perceive` with the `world` `scope`: `world_meters` and `areas` |
@@ -507,7 +503,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | `PC_TAKEN` | That PC is held. Claim another. |
 | `CHOOSE_PC` | Claim one of the PCs in the login's `open`. An empty `open` means none is free. |
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |
-| `NOT_IN_SPEC` | The verb has no rule that applies, its target or the actor in a say's `to` is not in sight, `commit` set `include_round` false with a verb queued, or the claim was released or never held. |
+| `NOT_IN_SPEC` | The verb has no rule that applies, its target or the actor in a say's `to` is not in sight, or the claim was released or never held. |
 | `LINE_TOO_LONG` | Send a message under 8 KiB. |
 | `UNSCOPED_PERCEIVE` | Send `perceive` with `scope` set to `"world"`, `{"area": "<id>"}` or `{"actor": "<id>"}`, with a bare actor id. |
 | `ACTOR_MISMATCH` | That actor is a player's, or the verb is not this actor's. |
@@ -569,5 +565,6 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 - Version 19 broke version 18 once, on purpose, so the first message is called what it is and an actor can equip several items: `hello` became `login`, and `wielded_item` became `equipment`, a map of equipment slot to item id in `actor_view` and a `component` with an `entry` in `changes`. `NOT_A_WEAPON` became `NOT_EQUIPMENT`. It also added `asset_bundle` to `login`. There is no alias for the old names. The session recorded against version 18 was replaced by one recorded against version 19.
 - Version 20 broke version 19 once, on purpose, so the wire says area, as the glossary does: `place`, `places` and `place_name` became `area`, `areas` and `area_name`, `place_view` became `area_view`, the scope of `perceive` and the `to` of a speech became `{"area": "<id>"}`, an entity id `place:<id>` became `area:<id>`, a changed key's prefix `place_` became `area_`, and `target` in `help` and `status` says `area`. The `scenes` of the asset bundle's index became `meshes`. There is no alias for the old names. The session recorded against version 19 was replaced by one recorded against version 20.
 - Version 21 broke version 20 once, on purpose, so an actor stands on a tile of an area and never between two. `actor_view`'s `position` became `area`, and its `position` is now the viewer's `[x, y, elevation]`, beside a new `rotation`. `visible_actors` and `actor_names`, and `actors` and `actor_names` in `area_view`, became one list of `actors`, each with its `id`, `name`, `position` and `rotation`. An exit's `path` became `id`, it gained `tile`, and it lost `ticks`. An item on a floor gained `tile`, and what lies on a floor left `changes`. A verb's target kind `path` became `exit`, and `tile` is new. The changed key `actor_position` became `actor_area`, `area_item` became `area_floor_item`, and `path_flag` went. `NOT_AT_EXIT`, `NOT_ADJACENT`, `OUT_OF_BOUNDS`, `BLOCKED`, `OCCUPIED` and `TOO_STEEP` are new codes, and the asset bundle's index gained `grids` and `max_climb`. There is no alias for the old names. The session recorded against version 20 was replaced by one recorded against version 21.
+- Version 22 broke version 21 once, on purpose, so rounds run on a heartbeat and nothing waits for the GM. The `commit` command, its `committed` reply and `waiting_on` in `status` left the wire. The GM's `round` gained `report`, which holds what `committed` did and the new `player_verbs`, and an empty tick sends nobody a `round`. There is no alias for the old names. The session recorded against version 21 was replaced by one recorded against version 22.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.
