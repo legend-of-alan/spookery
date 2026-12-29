@@ -81,18 +81,18 @@ async fn a_socket_connects_and_sends_only_pings(world: &mut World) {
     host::serve_in_process(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;
-    let before_ping = FIRST_MESSAGE_TIMEOUT * 3 / 4;
-    host::advance(world, before_ping).await;
+    let ping_delay = FIRST_MESSAGE_TIMEOUT * 3 / 4;
+    host::advance(world, ping_delay).await;
     connection.send_raw(Message::Ping(Default::default()));
     wait::text_after(&connection.text, 0, "pong").await;
-    host::advance(world, FIRST_MESSAGE_TIMEOUT - before_ping).await;
+    host::advance(world, FIRST_MESSAGE_TIMEOUT - ping_delay).await;
     connection.wait_closed().await;
-    world.silent_closed = true;
+    world.messageless_socket_closed = true;
 }
 
 #[then(expr = "the socket is closed")]
 fn the_socket_is_closed(world: &mut World) {
-    assert!(world.silent_closed);
+    assert!(world.messageless_socket_closed);
 }
 
 #[when(expr = "one player sends 200 lines as fast as it can")]
