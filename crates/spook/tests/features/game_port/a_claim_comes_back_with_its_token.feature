@@ -70,7 +70,7 @@ Feature: A claim comes back with its token
     Then play shows the shop again as rowan
     And status shows players 1 and actors_present "rowan"
 
-  Scenario: A GM comes back with its token inside the reconnect window, reads what it missed, closes the other GM connection, and keeps the claim past the earlier timer
+  Scenario: A GM comes back with its token inside the reconnect window, reads what it missed, closes the other GM connection, and keeps the claim past the earlier window
     Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     When the GM's connection drops
@@ -101,7 +101,6 @@ Feature: A claim comes back with its token
 
   Scenario: Another GM cannot take the GM claim while the GM is away, and the claim is released once the window runs out
     Given a docks session with a GM where no habit acts
-    And a player claimed rowan and got token t1
     When the GM's connection drops
     And another GM connects on the game port
     Then that GM's login carries no token

@@ -93,9 +93,9 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
     });
 }
 
-/// Moves the in-process host's paused clock forward. Timers due by then have
-/// fired when this returns; what they sent the host is queued, so the next
-/// `read_presence` is the barrier before reading the save or journal.
+/// Moves the in-process host's paused clock forward. The host runs what is due by then before the
+/// next request it handles, so the next `read_presence` is the barrier before reading the save or
+/// journal.
 pub(crate) async fn advance(world: &World, by: Duration) {
     let host = find_live(world)
         .in_process
@@ -113,10 +113,11 @@ pub(crate) async fn advance(world: &World, by: Duration) {
 pub(crate) const HEARTBEAT: Duration = Duration::from_millis(600);
 
 /// Waits until the host has handled everything sent to it before this, by opening a connection
-/// that claims nothing and reading its login.
+/// that claims nothing, reading its login and closing it.
 pub(crate) async fn settle(world: &World) {
     let connection = Connection::open(find_live(world).game_port, "player").await;
     wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;
+    connection.close().await;
 }
 
 /// Moves the in-process host's clock to its next heartbeat, and waits until the host has handled it.

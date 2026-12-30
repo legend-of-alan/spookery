@@ -76,7 +76,6 @@ async fn close_rowan(world: &mut World) {
 async fn seconds_pass_on_the_hosts_clock(world: &mut World, seconds: u64) {
     host::settle(world).await;
     host::advance(world, Duration::from_secs(seconds)).await;
-    host::settle(world).await;
 }
 
 #[when(expr = "the connection drops without release and {int} host messages of {int} bytes pass")]
