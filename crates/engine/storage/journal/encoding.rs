@@ -271,7 +271,7 @@ pub(crate) fn decode(text: &str, position: &mut BundlePosition) -> Result<line::
 
 /// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field
 /// it stops at. It reads the line again only to find that path, so a line that reads pays nothing.
-fn build_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
+fn render_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     let mut de = serde_json::Deserializer::from_str(text);
     match serde_path_to_error::deserialize::<_, DecodedLine<D>>(&mut de) {
         Err(field_error) => field_error.to_string(),
@@ -293,7 +293,7 @@ fn read<D: Depth>(text: &str, position: &mut BundlePosition) -> Result<line::Lin
     }
     let stored: DecodedLine<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
-        Err(err) => return Err(build_field_error::<D>(text, err).into()),
+        Err(err) => return Err(render_field_error::<D>(text, err).into()),
     };
     start_bundle(stored.start, position)?;
     let line = match stored.checkpoint {

@@ -127,7 +127,7 @@ enum Pick {
 }
 
 /// What one `record_verdict` call holds: a pick per asked dimension, and its reason.
-struct Reply {
+struct ToolArguments {
     picks: Vec<Pick>,
     reason: String,
 }
@@ -183,7 +183,7 @@ async fn ask(
     user_text: String,
     label: &str,
     report_warning: &mut impl FnMut(&str),
-) -> Result<Reply, String> {
+) -> Result<ToolArguments, String> {
     let tools = json!([build_tool(dimensions)]);
     let mut messages = vec![
         model::Message::System {
@@ -199,8 +199,8 @@ async fn ask(
         let call = (tool_calls.into_iter())
             .find(|call| call.tool_id == TOOL_ID)
             .ok_or_else(|| format!("the judge replied without a {TOOL_ID} call"))?;
-        let error = match parse_reply(&call.arguments, dimensions) {
-            Ok(reply) => return Ok(reply),
+        let error = match parse_arguments(&call.arguments, dimensions) {
+            Ok(arguments) => return Ok(arguments),
             Err(error) if is_retry => {
                 return Err(format!("the judge's {TOOL_ID} is still invalid: {error}"))
             }
@@ -245,7 +245,7 @@ fn build_tool(dimensions: &[Dimension]) -> Value {
 /// Parses a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to
 /// `first`, `second` or `tie`, and a `reason` string. The error says what is wrong, for the
 /// judge to fix.
-fn parse_reply(arguments: &str, dimensions: &[Dimension]) -> Result<Reply, String> {
+fn parse_arguments(arguments: &str, dimensions: &[Dimension]) -> Result<ToolArguments, String> {
     let value: Value = serde_json::from_str(arguments).map_err(|err| format!("not JSON: {err}"))?;
     let picks = (dimensions.iter())
         .map(
@@ -259,7 +259,7 @@ fn parse_reply(arguments: &str, dimensions: &[Dimension]) -> Result<Reply, Strin
         .collect::<Result<_, _>>()?;
     let reason = (value.get("reason").and_then(Value::as_str))
         .ok_or_else(|| "reason must be a string".to_string())?;
-    Ok(Reply {
+    Ok(ToolArguments {
         picks,
         reason: reason.to_string(),
     })
