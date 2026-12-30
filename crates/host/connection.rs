@@ -110,6 +110,17 @@ pub(super) fn open_queue() -> (MessageSender, MessageReceiver) {
     )
 }
 
+#[cfg(feature = "testing")]
+impl MessageReceiver {
+    /// Every message queued now, oldest first, taken off the queue.
+    pub(super) fn take_queued(&mut self) -> Vec<String> {
+        let messages: Vec<String> = std::iter::from_fn(|| self.rx.try_recv().ok()).collect();
+        let message_bytes = messages.iter().map(String::len).sum();
+        release(&self.queued_bytes, message_bytes);
+        messages
+    }
+}
+
 /// Sends each queued message to `sink` until the queue closes, the connection is
 /// cancelled, or `sink` fails. A message's bytes are released once it is sent.
 pub(super) async fn write_messages(

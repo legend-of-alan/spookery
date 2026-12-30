@@ -3,8 +3,6 @@ Feature: A roll can partly succeed
   Scenario: A high total applies the success list and the shared effects
     Given a docks session where press vigor base is 9
     When the player presses Mira
-    Then the player line is queued
-    When the GM commits the round
     Then Mira is touched and clean
     And the player sees outcome "success" and no faces
     And the GM sees outcome "success" and the faces
@@ -12,8 +10,6 @@ Feature: A roll can partly succeed
   Scenario: A middle total applies the partial list and the shared effects
     Given a docks session where press vigor base is 6
     When the player presses Mira
-    Then the player line is queued
-    When the GM commits the round
     Then Mira is touched and halfway
     And the player sees outcome "partial" and no faces
     And the GM sees outcome "partial" and the faces
@@ -22,8 +18,6 @@ Feature: A roll can partly succeed
   Scenario: A low total applies the failure list and the shared effects
     Given a docks session where press vigor base is 0
     When the player presses Mira
-    Then the player line is queued
-    When the GM commits the round
     Then Mira is touched and missed
     And the player sees outcome "miss" and no faces
     And the GM sees outcome "miss" and the faces
@@ -42,16 +36,15 @@ Feature: A roll can partly succeed
   Scenario: A binary row never produces partial
     Given a docks session with a GM and a claimed PC
     When the player rolls exert
-    Then the player line is queued
-    When the GM commits the round
     Then the player sees outcome "success" and no faces
     And the GM sees outcome "success" and the faces
+    And the GM's dice line adds up to the exert's total
     And the roll outcome is not "partial"
 
   Scenario: An NPC roll on a three-band row can be partial
     Given a docks session where Mira can partly notice
     When the GM queues Mira's partial notice
-    And the GM commits the round
+    And the next heartbeat runs a round
     Then Mira is touched and halfway
     And the GM sees outcome "partial" and the faces
     And the player sees no attempt outcome message

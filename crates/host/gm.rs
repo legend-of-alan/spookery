@@ -3,10 +3,9 @@
 use serde_json::{Map, Value};
 use spookery_engine::{tape, ActorId, Presence, Reason};
 
-use super::host::commit_then_fast_forward;
 use super::message_payload;
 use crate::protocol::{
-    parse_args, CommitArgs, HostPayload, NoArgs, PerceiveArgs, PerceiveScope, QueueArgs, SayArgs,
+    parse_args, HostPayload, NoArgs, PerceiveArgs, PerceiveScope, QueueArgs, SayArgs,
 };
 
 /// Sent from a GM command's run back to the host, which answers the GM and updates its claims.
@@ -17,8 +16,6 @@ pub(super) struct Reply {
     pub(super) speech: Option<tape::Line>,
     /// The GM claim is released once this reply is sent.
     pub(super) release_claim: bool,
-    /// Rounds this command committed, the queued round first.
-    pub(super) outputs: Vec<spookery_engine::round::Output>,
 }
 
 impl Reply {
@@ -27,7 +24,6 @@ impl Reply {
             payload,
             speech: None,
             release_claim: false,
-            outputs: Vec::new(),
         }
     }
 
@@ -50,7 +46,6 @@ pub(super) fn run(
         "perceive" => perceive(session, presence, args),
         "queue" => queue(session, presence, args),
         "say" => say(session, presence, args),
-        "commit" => commit(session, presence, args),
         "release" => release(args),
         _ => Err(Reason::Schema),
     }
@@ -80,34 +75,6 @@ fn release(args: &Map<String, Value>) -> Result<Reply, Reason> {
     })
 }
 
-/// Without `include_round` only an empty queue commits, and it commits no round.
-fn commit(
-    session: &mut spookery_engine::Session,
-    presence: &Presence,
-    args: &Map<String, Value>,
-) -> Result<Reply, Reason> {
-    let include_round = parse_args::<CommitArgs>(args)
-        .map_err(|_| Reason::Schema)?
-        .include_round;
-    if !session.queued_intents().is_empty() && !include_round {
-        return Err(Reason::NotInSpec);
-    }
-    let outputs = if include_round {
-        commit_then_fast_forward(session, presence)?
-    } else {
-        Vec::new()
-    };
-    let payload = message_payload::build_committed(
-        session.world().state_rev,
-        &presence.actors_present,
-        &outputs,
-    );
-    Ok(Reply {
-        outputs,
-        ..Reply::new(payload)
-    })
-}
-
 fn perceive(
     session: &mut spookery_engine::Session,
     presence: &Presence,
@@ -131,17 +98,12 @@ fn status(
     Ok(Reply::new(read_status(session, presence)))
 }
 
-/// The `status` payload: the claims, the queue and who the round waits for.
+/// The `status` payload: the claims, the world and the queue.
 pub(super) fn read_status(
     session: &mut spookery_engine::Session,
     presence: &Presence,
 ) -> HostPayload {
-    message_payload::build_status(
-        session.world(),
-        presence,
-        session.queued_intents(),
-        &session.list_waiting_actors(presence),
-    )
+    message_payload::build_status(session.world(), presence, session.queued_intents())
 }
 
 /// A PC a player holds takes only that player's verbs, so the GM's is `ACTOR_MISMATCH`.

@@ -6,14 +6,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
-use spookery_engine::testing::journal::list_round_keys;
 
 use crate::support::{self, match_save_to_pack};
 use crate::World;
 
 use super::host::{self, wait};
 
-/// The docks pack's `round_every_real_seconds`: one wake timer interval.
+/// The docks pack's `round_every_real_seconds`: the time between idle heartbeats.
 pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
 
 /// The docks save's world time.
@@ -30,26 +29,9 @@ async fn serve_docks(world: &mut World, label: &str, idle: Option<&str>) -> Path
     pack
 }
 
-/// Rowan's `wait` with a GM in the session: the id of the queued line.
-async fn queue_rowan_wait(world: &mut World) -> String {
-    let text = host::send_actor_line(world, "rowan", "wait", "\"kind\":\"queued\"").await;
-    let line = text
-        .lines()
-        .find(|line| line.contains("\"kind\":\"queued\""))
-        .unwrap_or_else(|| panic!("no queued line\n{text}"));
-    let queued: Value = serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}\n{line}"));
-    queued["payload"]["intent"].as_str().unwrap().to_string()
-}
-
-/// Rowan's `wait` with no GM commits its own round.
-pub(crate) async fn commit_rowan_wait(world: &mut World, pack: &Path) {
-    let before = list_round_keys(pack).len();
-    host::write_actor_line(world, "rowan", "wait");
-    host::wait_committed_wait(pack, "rowan", before).await;
-}
-
-/// Advance one interval, then read status so the wake it sent has run.
+/// Advance the host's clock `by`, then read status, which waits for the idle rounds it ran.
 pub(crate) async fn advance_and_read_status(world: &mut World, by: Duration) {
+    host::settle(world).await;
     host::advance(world, by).await;
     let _ = host::read_presence(world).await;
 }
@@ -59,72 +41,38 @@ fn write_idle(pack: &Path, value: &str) {
     match_save_to_pack(pack);
 }
 
-/// With a GM in the session, Rowan queues a wait. Wakes come while Rowan drops and claims again.
-#[when(expr = "a queued wait meets wakes while the player drops and claims again")]
-async fn a_queued_wait_meets_wakes(world: &mut World) {
-    let pack = serve_docks(world, "wakes", None).await;
+#[when(expr = "a player leaves just after their wait ran, and an interval passes")]
+async fn a_player_leaves_and_an_interval_passes(world: &mut World) {
+    let pack = serve_docks(world, "no-idle-round-due", None).await;
     host::claim_rowan(world, &pack).await;
-    advance_and_read_status(world, INTERVAL).await;
-    host::release_probe_gm(world).await;
-    host::claim_gm(world).await;
-    let id = queue_rowan_wait(world).await;
-    advance_and_read_status(world, INTERVAL).await;
-    host::release_actor(world, "rowan").await;
-    host::wait_players(world, 0).await;
-    advance_and_read_status(world, INTERVAL).await;
-    host::find_live_mut(world).players.clear();
-    host::claim_rowan(world, &pack).await;
-    let status = host::send_gm_command(world, "status", "{}").await;
-    let reply = host::read_reply(&status);
-    let rows = reply["queued"]
-        .as_array()
-        .unwrap_or_else(|| panic!("no queue\n{status}"));
-    assert_eq!(rows.len(), 1, "{status}");
-    assert_eq!(rows[0]["id"], id.as_str(), "{status}");
-    assert_eq!(rows[0]["actor"], "rowan", "{status}");
-    assert_eq!(replay_world(&pack).world_time, DOCKS_WORLD_TIME);
-}
-
-#[when(expr = "a committed wait wakes early")]
-async fn a_committed_wait_wakes_early(world: &mut World) {
-    let pack = serve_docks(world, "early-wake", None).await;
-    host::claim_rowan(world, &pack).await;
-    commit_rowan_wait(world, &pack).await;
+    host::run_actor_line(world, "rowan", "wait").await;
     let committed = replay_world(&pack);
-    assert_eq!(committed.world_time, 1085);
+    assert_eq!(committed.world_time, 1081);
     host::release_actor(world, "rowan").await;
-    host::wait_players(world, 0).await;
-    host::release_probe_gm(world).await;
-    advance_and_read_status(world, INTERVAL).await;
+    host::settle(world).await;
+    host::advance(world, INTERVAL).await;
+    host::settle(world).await;
     let now = replay_world(&pack);
     assert_eq!(now.world_time, committed.world_time);
     assert_eq!(now.round_index, committed.round_index);
 }
 
-#[when(expr = "a queued wait is due")]
-async fn a_queued_wait_is_due(world: &mut World) {
-    let pack = serve_docks(world, "due-wake", None).await;
-    assert_eq!(replay_world(&pack).last_round_at, "2026-01-01T00:00:00Z");
-    host::claim_gm(world).await;
+/// The save starts long past due for idle rounds, and only the one heartbeat runs.
+#[when(expr = "idle is {word}, a player queues a wait and leaves, and a heartbeat passes")]
+async fn a_player_queues_a_wait_and_leaves(world: &mut World, idle: String) {
+    let pack = serve_docks(world, "queued-wait-left", Some(&idle)).await;
     host::claim_rowan(world, &pack).await;
-    let _ = queue_rowan_wait(world).await;
+    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"queued\"").await;
     host::release_actor(world, "rowan").await;
-    host::wait_players(world, 0).await;
-    let _ = host::release_gm(world).await;
-    advance_and_read_status(world, INTERVAL).await;
+    host::run_heartbeat(world).await;
     let now = replay_world(&pack);
-    assert_eq!(now.round_index, 12);
-    assert_eq!(now.world_time, 1800);
+    assert_eq!(now.round_index, 1);
     assert_eq!(read_act(&now, "rowan").last_act_round, 1);
-    host::release_probe_gm(world).await;
-    advance_and_read_status(world, INTERVAL).await;
-    assert_eq!(replay_world(&pack).round_index, 12);
 }
 
-/// With idle off no timer is armed, so an empty host writes nothing however
-/// long it stays idle. The docks save's stamp is already past due.
-#[when(expr = "idle is off and an empty session wakes after {int} seconds")]
-async fn idle_is_off_and_an_empty_session_wakes(world: &mut World, seconds: u64) {
+/// The save stays as the host opened it, though its `last_round_at` is long past due.
+#[when(expr = "idle is off and an empty session sits for {int} seconds")]
+async fn idle_is_off_and_an_empty_session_sits(world: &mut World, seconds: u64) {
     let pack = serve_docks(world, "idle-off-empty", Some("off")).await;
     advance_and_read_status(world, Duration::from_secs(seconds)).await;
     let opened = host::find_live_mut(world).opened_save.clone();
@@ -136,36 +84,22 @@ async fn idle_is_off_and_an_empty_session_wakes(world: &mut World, seconds: u64)
 async fn idle_is_off_and_a_player_waits(world: &mut World) {
     let pack = serve_docks(world, "idle-off-play", Some("off")).await;
     host::claim_rowan(world, &pack).await;
-    commit_rowan_wait(world, &pack).await;
+    host::run_actor_line(world, "rowan", "wait").await;
     host::stop(world);
     let now = replay_world(&pack);
-    assert_eq!(now.world_time, 1085);
+    assert_eq!(now.world_time, 1081);
     assert_eq!(now.round_index, 1);
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     let now = replay_world(&pack);
     assert_eq!(now.round_index, 2);
-    assert_eq!(now.world_time, 1145);
-}
-
-#[when(expr = "idle is off and the GM commits a queued wait")]
-async fn idle_is_off_and_the_gm_commits(world: &mut World) {
-    let pack = serve_docks(world, "idle-off-commit", Some("off")).await;
-    host::claim_gm(world).await;
-    host::claim_rowan(world, &pack).await;
-    let _ = queue_rowan_wait(world).await;
-    assert_eq!(replay_world(&pack).round_index, 0);
-    let done = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
-    assert_eq!(host::read_reply(&done)["kind"], "committed", "{done}");
-    let now = replay_world(&pack);
-    assert_eq!(now.world_time, 1085);
-    assert_eq!(now.round_index, 1);
+    assert_eq!(now.world_time, 1141);
 }
 
 /// A docks session with no claims that commits a checkpoint every round, served in this process,
-/// wakes one interval later and plays its idle rounds.
-#[when(expr = "a session with no claims and a checkpoint every round wakes past its interval")]
-async fn a_session_with_no_claims_and_a_checkpoint_every_round_wakes(world: &mut World) {
+/// passes one interval and plays its idle rounds.
+#[when(expr = "a session with no claims and a checkpoint every round passes its interval")]
+async fn a_session_with_a_checkpoint_every_round_passes_its_interval(world: &mut World) {
     let pack = support::copy_pack("docks", "idle-checkpoint");
     support::set_pack_rounds(&pack, "checkpoint_every", 1);
     world.pack = Some(pack.clone());
@@ -240,4 +174,23 @@ async fn idle_rounds_have_played(world: &mut World, rounds: u64, ticks: u64) {
         }
     })
     .await;
+}
+
+#[when(expr = "an interval passes with only the GM in the session")]
+async fn an_interval_passes_with_only_the_gm(world: &mut World) {
+    serve_docks(world, "gm-alone", None).await;
+    host::claim_gm(world).await;
+    advance_and_read_status(world, INTERVAL).await;
+}
+
+#[then(expr = "no round has run")]
+fn no_round_has_run(world: &mut World) {
+    assert_eq!(replay_world(host::find_pack(world)).round_index, 0);
+}
+
+#[when(expr = "the GM leaves and an interval passes")]
+async fn the_gm_leaves_and_an_interval_passes(world: &mut World) {
+    host::release_gm(world).await;
+    host::settle(world).await;
+    host::advance(world, INTERVAL).await;
 }

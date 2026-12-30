@@ -107,7 +107,7 @@ Feature: spook trace prints past rounds as text, one event on each line
 
   Scenario: Trace beside a running host reads the rounds committed, and the host commits on
     Given a docks session
-    When spook run serves the pack
+    When the host serves the pack
     And rowan claims, waits and the round commits
     And the operator traces round 1
     Then the command exits 0
@@ -127,3 +127,12 @@ Feature: spook trace prints past rounds as text, one event on each line
       | 3    | 3  | round 3 is not in the journal [NOT_IN_SPEC]                  |
       | 0    | 2  | rounds 0 to 2 are not a span the journal holds [NOT_IN_SPEC] |
       | 2    | 1  | rounds 2 to 1 are not a span the journal holds [NOT_IN_SPEC] |
+
+  Scenario: Trace refuses a round that was an empty tick
+    Given a docks session with a GM and a claimed PC where no habit acts
+    When the player waits
+    And 2 heartbeats pass with no verb queued
+    And the player waits
+    And the operator traces round 2
+    Then the command exits 1
+    And stderr shows "round 2 is not in the journal [NOT_IN_SPEC]"

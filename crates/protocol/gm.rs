@@ -1,5 +1,5 @@
-//! The GM's command arguments, and the payloads of its `perceive`, `status` and `committed`
-//! replies.
+//! The GM's command arguments, the payloads of its `perceive` and `status` replies, and what a
+//! `round` tells it.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -82,16 +82,6 @@ pub struct WorldAreaSummary {
     pub exits: Vec<ExitView>,
 }
 
-/// The GM's `commit` command arguments, sent from a GM client to the host.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
-pub struct CommitArgs {
-    pub include_round: bool,
-    #[serde(rename = "session", default, skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
-}
-
 /// Who hears a say: everyone in the session, everyone in one area, or one actor. On the wire
 /// it is `"session"`, `{"area": "<id>"}` or `{"actor": "<id>"}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,9 +149,6 @@ pub struct HostStatus {
     pub queued: Vec<QueuedVerb>,
     /// Every actor that exists, PCs and NPCs, in id order.
     pub actors: Vec<ActorSummary>,
-    /// The actor ids the round waits for, in `actors_present` order: each claimed PC that is not
-    /// busy and has no verb queued.
-    pub waiting_on: Vec<String>,
     /// Older missed messages were dropped past the host's caps, in the `status` reply to a GM
     /// `claim` by token. Left out when none were.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -199,7 +186,7 @@ pub struct QueuedVerb {
 
 /// One text a rule's `show` effect sent to claimed players in a round, with every claimed player
 /// who got it as a `text` message. The client decides how to present it. Part of
-/// `CommitPayload`, sent from the host to a GM client.
+/// `RoundReport`, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ShowEffect {
@@ -208,8 +195,7 @@ pub struct ShowEffect {
     pub recipient_ids: Vec<String>,
 }
 
-/// One queued verb a commit's rounds refused. Part of `CommitPayload`, sent from the host to
-/// a GM client.
+/// One queued verb a round refused. Part of `RoundReport`, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RefusedVerb {
@@ -221,13 +207,27 @@ pub struct RefusedVerb {
     pub refusal: Refusal,
 }
 
-/// The payload of the GM's `committed` reply, sent from the host to a GM client.
+/// One player's verb that a round ran, refused or ended. A verb that takes time is in the round
+/// that starts it and the round that ends it. Part of `RoundReport`, sent from the host to a GM
+/// client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct CommitPayload {
-    pub state_rev: u64,
+pub struct PlayerVerb {
+    #[serde(rename = "actor")]
+    pub actor_id: String,
+    #[serde(rename = "verb")]
+    pub verb_id: String,
+}
+
+/// What one round did, in the GM's copy of its `round` message, sent from the host to a GM client.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RoundReport {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub player_verbs: Vec<PlayerVerb>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed_keys: Vec<String>,
-    pub journal_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rolls: Vec<Roll>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dice: Vec<String>,
@@ -237,8 +237,8 @@ pub struct CommitPayload {
     pub refused: Vec<RefusedVerb>,
 }
 
-/// One roll in `CommitPayload`, sent from the host to a GM client. Its dice are in the
-/// payload's `dice` lines.
+/// One roll in `RoundReport`, sent from the host to a GM client. Its dice are in the report's
+/// `dice` lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Roll {
@@ -295,10 +295,10 @@ mod tests {
             assert_eq!(back, v);
         }
         assert_reencodes::<HostStatus>(
-            r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","area":"docks_shop","x":1}],"waiting_on":[],"x":1}"#,
+            r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","area":"docks_shop","x":1}],"x":1}"#,
         );
-        assert_reencodes::<CommitPayload>(
-            r#"{"state_rev":3,"changed_keys":["d"],"journal_path":null,"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,
+        assert_reencodes::<RoundReport>(
+            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,
         );
         let m =
             serde_json::from_str(r#"{"actor":"a","verb":"m","target":"t","to":["b"]}"#).unwrap();
@@ -333,7 +333,6 @@ mod tests {
         assert_eq!(parse_args::<PerceiveArgs>(&Map::new()).unwrap().scope, None);
         let extra = args(r#"{"scope":"world","focus":"area"}"#);
         assert!(parse_args::<PerceiveArgs>(&extra).is_err());
-        assert!(parse_args::<CommitArgs>(&Map::new()).is_err());
         assert!(parse_args::<SayArgs>(&Map::new()).is_err());
     }
 }

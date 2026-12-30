@@ -78,14 +78,14 @@ fn the_loft_opens_to_the_tonic(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks session with a stub GM and Harbormouse claimed")]
-async fn a_docks_session_with_a_stub_gm_and_harbormouse_claimed(world: &mut World) {
+#[given(expr = "a docks session with a GM and Harbormouse claimed")]
+async fn a_docks_session_with_a_gm_and_harbormouse_claimed(world: &mut World) {
     let pack = support::copy_pack("docks", "named-gap");
     claim_gm_and_harbormouse(world, pack).await;
 }
 
 #[given(
-    expr = "a docks session with a stub GM, Harbormouse claimed and a strike success_at of {string}"
+    expr = "a docks session with a GM, Harbormouse claimed and a strike success_at of {string}"
 )]
 async fn a_docks_session_with_a_strike_success_at_of(world: &mut World, success_at: String) {
     let pack = support::copy_pack("docks", "rolling-gap");
@@ -102,22 +102,28 @@ async fn a_docks_session_with_a_strike_success_at_of(world: &mut World, success_
 
 #[then(expr = "the GM sees no roll")]
 fn the_gm_sees_no_roll(world: &mut World) {
-    let payload = host::read_reply(&world.last_reply);
-    let rolls = payload["rolls"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{payload}"));
-    assert!(rolls.is_empty(), "{payload}");
+    let report = super::round_output::read_round_report(world);
+    assert!(report.get("rolls").is_none(), "{report}");
 }
 
-#[given(
-    expr = "a docks session where the GM is in the session and has queued 12 waits for Rowan and Wren, and harbormouse is claimed"
-)]
-async fn the_gm_has_queued_twelve_waits(world: &mut World) {
+/// Rowan's player queues five verbs, and the GM seven for Wren, which nobody claimed.
+#[given(expr = "a docks session with a GM where 12 verbs are queued, and harbormouse is claimed")]
+async fn twelve_verbs_are_queued(world: &mut World) {
     let pack = support::copy_pack("docks", "intent-limit");
-    claim_gm_and_harbormouse(world, pack).await;
-    for actor_id in ["rowan", "wren"].into_iter().cycle().take(12) {
-        let args = format!(r#"{{"actor":"{actor_id}","verb":"wait"}}"#);
-        let reply = host::send_gm_command(world, "queue", &args).await;
+    claim_gm_and_harbormouse(world, pack.clone()).await;
+    host::claim_rowan(world, &pack).await;
+    for line in [
+        "wait",
+        "exert",
+        "take lamp_oil",
+        "strike aldric",
+        "move 1,0",
+    ] {
+        host::send_actor_line(world, "rowan", line, "\"kind\":\"queued\"").await;
+    }
+    for _ in 0..7 {
+        let args = r#"{"actor":"wren","verb":"wait"}"#;
+        let reply = host::send_gm_command(world, "queue", args).await;
         assert_eq!(host::read_reply(&reply)["kind"], "queued", "{reply}");
     }
 }
@@ -125,7 +131,7 @@ async fn the_gm_has_queued_twelve_waits(world: &mut World) {
 #[when(expr = "the GM is in the session and play joins")]
 async fn the_gm_is_in_the_session_and_play_joins(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
     let addr = host::read_game_addr(world);
     world.play = Some(spawn_play(&addr, "harbormouse", &[]));
@@ -236,15 +242,14 @@ rules:
 ",
     );
     edit_save(&pack, |_| {});
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
 
 #[when(expr = "Harbormouse saps Bram")]
 async fn harbormouse_saps_bram(world: &mut World) {
-    let (offset, text_since_offset) =
-        host::send_player_line(world, "sap", "\"kind\":\"actor_view\"").await;
+    let (offset, text_since_offset) = host::run_player_line(world, "sap").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
@@ -266,7 +271,7 @@ fn play_does_not_show_the_intent_ids(world: &mut World) {
 }
 
 async fn claim_gm_and_harbormouse(world: &mut World, pack: std::path::PathBuf) {
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
     host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);

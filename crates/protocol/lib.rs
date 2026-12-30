@@ -11,7 +11,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// A roll band on the player wire, the GM wire, and the rolls in `committed`.
+/// A roll band on the player wire, the GM wire, and the rolls in a `RoundReport`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -32,9 +32,9 @@ impl Outcome {
 }
 
 pub use gm::{
-    parse_args, ActorSummary, AreaView, Audience, CommitArgs, CommitPayload, ControlType,
-    HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, QueueArgs, QueuedVerb,
-    RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, WorldAreaSummary, WorldView,
+    parse_args, ActorSummary, AreaView, Audience, ControlType, HostStatus, MenuRow, PackSummary,
+    PerceiveArgs, PerceiveScope, PlayerVerb, QueueArgs, QueuedVerb, RefusedVerb, Roll, RoundReport,
+    SayArgs, ShowEffect, StatusPresence, WorldAreaSummary, WorldView,
 };
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};

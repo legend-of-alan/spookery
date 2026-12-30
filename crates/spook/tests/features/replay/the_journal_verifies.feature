@@ -9,7 +9,7 @@ Feature: The journal verifies
 
   Scenario: A session whose claims change verifies
     Given a docks session
-    When two players play, a GM commits one round, and the players leave
+    When two players play two rounds with a GM in the session for the second, and the players leave
     And the operator runs verify
     Then the command exits 0
     And stdout says the save was replayed

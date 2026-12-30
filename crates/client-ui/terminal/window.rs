@@ -209,6 +209,7 @@ impl Screen {
             HostPayload::Round {
                 round_index,
                 world_time,
+                ..
             } => {
                 self.last_round_index = Some(*round_index);
                 self.world_time_ticks = *world_time;
@@ -247,7 +248,6 @@ impl Screen {
             }
             HostPayload::Released
             | HostPayload::Presence { .. }
-            | HostPayload::Committed(_)
             | HostPayload::Status(_)
             | HostPayload::AreaView(_)
             | HostPayload::WorldView(_) => {}

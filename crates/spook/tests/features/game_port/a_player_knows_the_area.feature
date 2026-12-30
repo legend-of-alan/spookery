@@ -25,9 +25,11 @@ Feature: A player knows where they are and what they can do
     And help shows "move <tile>" and not "Exits:"
     And help shows "travel <exit>: Docks Street, stairs" and not "Exits:"
     And play does not show the line "claim"
-    And round index is 0
+    And the host status shows no queued verb
+    And rowan has run no verb
     When I type "travel docks_street"
-    And I type "help"
+    Then play shows "Your area is now Docks Street."
+    When I type "help"
     Then help shows "travel <exit>: Docks Shop, Gate Yard" and not "ask Aldric"
 
   Scenario: help hides a verb whose if fails
@@ -35,7 +37,8 @@ Feature: A player knows where they are and what they can do
     When I type "help"
     Then help shows "wait" and not "pray"
     When I type "take lamp_oil"
-    And I type "help"
+    Then play shows "You gained the Lamp oil."
+    When I type "help"
     Then help shows "pray" and not "claim"
 
   Scenario: help shows the verb of an item lying in sight
@@ -47,7 +50,8 @@ Feature: A player knows where they are and what they can do
     Given the CLI is connected as a player holding rowan
     When I type "look"
     Then I see the area name, exits and who is here, built from host messages
-    And world_time is 1080
+    And the host status shows no queued verb
+    And rowan has run no verb
 
   Scenario: A view shows what lies here, what the player carries and each meter by its name, and skips the empty sections
     Given a docks copy where rowan carries two tonics and has the latch equipped, the world shows dawn and the street's exits are hidden
@@ -78,7 +82,8 @@ Feature: A player knows where they are and what they can do
     When play joins the session on a free loopback address
     And play types "dance"
     Then play's error shows "The session does not understand that. Type help."
-    And world_time is 1080
+    And the host status shows no queued verb
+    And rowan has run no verb
 
   Scenario: A player can read and type the names they see
     Given a docks session
@@ -92,7 +97,8 @@ Feature: A player knows where they are and what they can do
     And play shows "travel <exit>: Mill Lane, Loft, Wheel Shed, Docks Street"
     When play types "travel Mill Lane"
     Then play's error shows "The lane is shut."
-    And round index is 0
+    And the host status shows no queued verb
+    And harbormouse has run no verb
     When play types "ask briar"
     Then play shows "Briar steps aside."
     When play types "travel Wheel Shed"
@@ -112,7 +118,8 @@ Feature: A player knows where they are and what they can do
     When play joins the session as "harbormouse"
     And play types "ask Briar"
     Then play's error shows "More than one thing here is called Briar: bram, briar."
-    And round index is 0
+    And the host status shows no queued verb
+    And harbormouse has run no verb
     When play types "say briar hello"
     Then play's error shows "More than one thing here is called briar: bram, briar."
 

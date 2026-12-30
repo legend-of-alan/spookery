@@ -112,6 +112,26 @@ async fn play_joins_the_session_as(world: &mut World, actor_id: String) {
     play_as_pc(world, &actor_id, &[]).await;
 }
 
+/// Hosts the pack in this process, on a paused clock, and plays as `actor_id`.
+#[when(expr = "play joins a session on a paused clock as {string}")]
+async fn play_joins_a_session_on_a_paused_clock(world: &mut World, actor_id: String) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::serve_in_process(world, &pack).await;
+    let addr = host::read_game_addr(world);
+    world.play = Some(spawn_play(&addr, &actor_id, &[]));
+    wait_play(world, "You are in").await;
+}
+
+#[when(expr = "play types {string} and a heartbeat runs it")]
+async fn play_types_and_a_heartbeat_runs_it(world: &mut World, line: String) {
+    const QUEUED: &str = "Your action is queued.";
+    let queued_before = capture_play_stdout(world).matches(QUEUED).count();
+    write_play(world, &line);
+    let is_queued = |stdout: &str| stdout.matches(QUEUED).count() > queued_before;
+    wait_play_until(world, is_queued, QUEUED).await;
+    host::run_heartbeat(world).await;
+}
+
 #[when(expr = "play types {string}")]
 fn play_types(world: &mut World, line: String) {
     write_play(world, &line);

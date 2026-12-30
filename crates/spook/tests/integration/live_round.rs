@@ -12,8 +12,9 @@
 //! and queues one player verb. A small pass-through proxy sits between
 //! `ai-gm` and the provider so the test can see each model call and its HTTP
 //! status. The round passes when every model call returned 2xx, `ai-gm`
-//! printed no model-call failure, stayed up, and the queued verb committed one
-//! round. What the model says does not matter.
+//! printed no model-call failure and stayed up, and the heartbeat ran the queued
+//! verb. The round comes long before a slow model answers, so the test waits for
+//! both. What the model says does not matter.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -22,6 +23,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use spookery_engine::testing::{read_act, replay_world};
 
 use crate::support::{
     build_pack_arg, copy_pack, create_fresh_dir, drain, read_text, Process, WAIT_LIMIT,
@@ -37,7 +40,7 @@ struct Call {
 
 #[test]
 #[ignore = "needs a live provider: set SPOOK_GM_KEY, SPOOK_GM_URL, SPOOK_GM_MODEL"]
-fn a_live_model_commits_one_round() {
+fn a_live_model_answers_while_the_heartbeat_runs_a_round() {
     let key = read_env_var("SPOOK_GM_KEY");
     let upstream = read_env_var("SPOOK_GM_URL")
         .trim_end_matches('/')
@@ -58,7 +61,6 @@ fn a_live_model_commits_one_round() {
     let mut ai_gm = spawn_ai_gm(&gm_dir, &addr, &key, &format!("http://{proxy}"), &model);
     wait_text(&ai_gm, &ai_gm.stderr, "listening");
 
-    let start_ticks = read_world_time(&pack);
     let mut player = crate::support::spawn(&["--addr", &addr, "play"]);
     let stdin = player.stdin.as_mut().expect("player stdin");
     stdin.write_all(b"rowan\n").expect("pick rowan");
@@ -70,7 +72,7 @@ fn a_live_model_commits_one_round() {
         .expect("send travel");
     stdin.flush().expect("flush travel");
 
-    let advanced = wait_advance(&pack, start_ticks, &mut ai_gm);
+    let has_act_and_call = wait_act_and_call(&pack, &calls, &mut ai_gm);
     let ai_gm_stderr = read_text(&ai_gm.stderr);
     let up = ai_gm.child.try_wait().ok().flatten().is_none();
     let recorded: Vec<(u16, String)> = calls
@@ -116,11 +118,11 @@ fn a_live_model_commits_one_round() {
     assert!(failures.is_empty(), "ai-gm reported {failures:?}");
     assert!(up, "ai-gm exited\n{ai_gm_stderr}");
     assert!(
-        advanced,
-        "the queued verb did not commit a round\n{ai_gm_stderr}"
+        has_act_and_call,
+        "no heartbeat ran the queued verb\n{ai_gm_stderr}"
     );
     println!(
-        "live round passed: {} model call(s), one round committed",
+        "live round passed: {} model call(s), the queued verb ran",
         recorded.len()
     );
 }
@@ -274,27 +276,16 @@ fn wait_text(proc: &Process, slot: &Arc<Mutex<String>>, needle: &str) {
     }
 }
 
-fn read_world_time(pack: &Path) -> u64 {
-    let report = spookery_engine::testing::replay_pack(pack).expect("replay");
-    let text = std::str::from_utf8(&report.replayed_yaml).expect("save text");
-    spookery_engine::parse_save(text)
-        .expect("parse the replayed save")
-        .world_time
-}
-
-fn wait_advance(pack: &Path, start_ticks: u64, host: &mut Process) -> bool {
+/// Waits until the journal holds a round in which Rowan acted and `calls` holds a finished model
+/// call. `false` when `ai_gm` exits or `ROUND_BOUND` passes first.
+fn wait_act_and_call(pack: &Path, calls: &Mutex<Vec<Call>>, ai_gm: &mut Process) -> bool {
     let start = Instant::now();
     while start.elapsed() < ROUND_BOUND {
-        if let Ok(report) = spookery_engine::testing::replay_pack(pack) {
-            if let Ok(text) = std::str::from_utf8(&report.replayed_yaml) {
-                if let Ok(replayed_save) = spookery_engine::parse_save(text) {
-                    if replayed_save.world_time > start_ticks {
-                        return true;
-                    }
-                }
-            }
+        let last_act_round = read_act(&replay_world(pack), "rowan").last_act_round;
+        if last_act_round > 0 && !calls.lock().unwrap().is_empty() {
+            return true;
         }
-        if host.child.try_wait().ok().flatten().is_some() {
+        if ai_gm.child.try_wait().ok().flatten().is_some() {
             return false;
         }
         thread::sleep(Duration::from_millis(100));

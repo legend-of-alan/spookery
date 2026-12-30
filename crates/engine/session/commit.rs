@@ -1,8 +1,8 @@
-//! Commit rounds on a session: the queued round, the fast-forward after it, and the idle rounds due
-//! while no player is present.
+//! Commit rounds on a session: the queued round, a heartbeat's round, and the idle rounds due while
+//! no player is present.
 
-use crate::game::entity::component;
-use crate::game::pack_defs::{self, entity};
+use crate::game::ecs::Rollback;
+use crate::game::pack_defs;
 use crate::game::Presence;
 use crate::round;
 use crate::round::stages::record;
@@ -13,39 +13,44 @@ use crate::Reason;
 
 use super::Session;
 
+/// What becomes of a round that changes nothing but the clock.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EmptyTickPolicy {
+    Commit,
+    Skip,
+}
+
 impl Session {
-    /// Commit the queue as one round with the PCs in `presence` present. The round keeps the
-    /// world's `last_round_at`.
+    /// Commit the queue as one round with the PCs in `presence` present, even when it is empty. The
+    /// round keeps the world's `last_round_at`.
     pub fn commit_round(&mut self, presence: &Presence) -> Result<round::Output, Reason> {
         let timestamp_utc = self.world().last_round_at.clone();
-        self.commit_round_at(presence, &timestamp_utc, false)
+        self.commit_round_at(presence, &timestamp_utc)
     }
 
-    /// Commit a queued round, then fast-forward while every present PC is busy, each round with
-    /// `last_round_at` set to the later of `now_unix_secs` and the world's `last_round_at`, so a
-    /// clock that steps back never moves it back. A `last_round_at` not in the form a round writes
-    /// counts as the epoch. An empty queue only fast-forwards. `Err` means the queued round did
-    /// not commit.
-    pub fn commit_then_fast_forward(
+    /// Run the queue as one round with the PCs in `presence` present, with `last_round_at` set to
+    /// the later of `now_unix_secs` and the world's, so a clock that steps back never moves it back.
+    /// A `last_round_at` not in the form a round writes counts as the epoch. An empty tick, a round
+    /// with a player present that changes nothing but the clock, stays in memory and is `None`: it
+    /// writes nothing and takes no write lock. `Err` leaves the world and the queue as they were.
+    pub fn run_round(
         &mut self,
         presence: &Presence,
         now_unix_secs: u64,
-    ) -> Result<Vec<round::Output>, Reason> {
+    ) -> Result<Option<round::Output>, Reason> {
         let last_round_unix_secs = utc::parse(&self.world().last_round_at).unwrap_or(0);
         let timestamp_utc = utc::format(now_unix_secs.max(last_round_unix_secs))?;
-        let mut outputs = Vec::new();
-        let has_queued_round = !self.queue.is_empty();
-        if has_queued_round {
-            outputs.push(self.commit_round_at(presence, &timestamp_utc, false)?);
-        }
-        let rounds_committed = u32::from(has_queued_round);
-        outputs.extend(self.fast_forward(presence, &timestamp_utc, rounds_committed));
-        Ok(outputs)
+        let empty_tick_policy = if presence.players > 0 {
+            EmptyTickPolicy::Skip
+        } else {
+            EmptyTickPolicy::Commit
+        };
+        self.run_round_at(presence, &timestamp_utc, empty_tick_policy)
     }
 
     /// Commit the idle rounds due at `now_unix_secs`, with no player present, each with
-    /// `last_round_at` set to that time. None are due until `round_every_real_seconds` have passed since
-    /// `last_round_at`. Then a downtime under an hour commits one round, and a longer one the
+    /// `last_round_at` set to that time. None are due until `round_every_real_seconds` have passed
+    /// since `last_round_at`. Then a downtime under an hour commits one round, and a longer one the
     /// rounds its whole hours earn. The first round commits any intents still queued. `SCHEMA` when
     /// `last_round_at` is not a time at or after the epoch in exactly the form a round writes.
     pub fn commit_due_idle_rounds(
@@ -66,108 +71,72 @@ impl Session {
         let timestamp_utc = utc::format(now_unix_secs)?;
         let nobody = Presence::default();
         (0..round_count)
-            .map(|_| self.commit_round_at(&nobody, &timestamp_utc, false))
+            .map(|_| self.commit_round_at(&nobody, &timestamp_utc))
             .collect()
     }
 
-    /// Keep committing rounds while a present PC is still busy. It starts only when every
-    /// present PC is busy, and stops at `max_fastforward_rounds`, counting the `rounds_committed`
-    /// before this call. A round that fails is rolled back and ends the fast-forward. The rounds
-    /// before it stay committed.
-    fn fast_forward(
-        &mut self,
-        presence: &Presence,
-        timestamp_utc: &str,
-        mut rounds_committed: u32,
-    ) -> Vec<round::Output> {
-        let max_rounds = self.defs().world.time.max_fastforward_rounds;
-        let busy_states = self.list_busy_states(presence);
-        if busy_states.is_empty() || busy_states.contains(&false) {
-            return Vec::new();
-        }
-        let mut outputs = Vec::new();
-        while u64::from(rounds_committed) < max_rounds
-            && self.list_busy_states(presence).contains(&true)
-            && self.queue.is_empty()
-        {
-            match self.commit_round_at(presence, timestamp_utc, true) {
-                Ok(output) => outputs.push(output),
-                Err(reason) => {
-                    let round_index = self.world().round_index + 1;
-                    tracing::warn!(code = %reason, round_index, "fast-forward stopped at a failed round");
-                    break;
-                }
-            }
-            rounds_committed += 1;
-        }
-        outputs
-    }
-
-    /// The present PCs that can act and have no intent queued: the ones a round waits for, in
-    /// `presence` order.
-    pub fn list_waiting_actors(&self, presence: &Presence) -> Vec<entity::ActorId> {
-        let busy_states = self.list_busy_states(presence);
-        let has_queued = |actor_id: &entity::ActorId| {
-            (self.queue.iter()).any(|intent| intent.actor_id.as_ref() == Some(actor_id))
-        };
-        (presence.actors_present.iter().zip(busy_states))
-            .filter(|(actor_id, is_busy)| !is_busy && !has_queued(actor_id))
-            .map(|(actor_id, _)| actor_id.clone())
-            .collect()
-    }
-
-    /// Whether each present PC is busy at the current world time.
-    fn list_busy_states(&self, presence: &Presence) -> Vec<bool> {
-        let world = self.world();
-        presence
-            .actors_present
-            .iter()
-            .map(|id| {
-                let entity_id = entity::Id::Actor(id.clone());
-                (world.reader().get::<component::Act>(&entity_id)).is_busy(world.world_time)
-            })
-            .collect()
-    }
-
-    /// Run the queue with `round::run` and commit the round, with `last_round_at` set to
-    /// `timestamp_utc`. `Ok` clears the queue. A failure leaves the world and the queue as they
-    /// were. Only this writes the session's world.
+    /// Commit the queue as one round, with `last_round_at` set to `timestamp_utc`, even when it is
+    /// empty.
     fn commit_round_at(
         &mut self,
         presence: &Presence,
         timestamp_utc: &str,
-        is_fast_forward: bool,
     ) -> Result<round::Output, Reason> {
-        let root = self.root.clone();
-        let write_guard = storage::lock::take_write(&root, self.lock())?;
-        writer::write_latest_checkpoint(&root, self.world(), &write_guard)?;
+        let output = self.run_round_at(presence, timestamp_utc, EmptyTickPolicy::Commit)?;
+        Ok(output.expect("a round that is not skipped commits"))
+    }
+
+    /// Run the queue with `round::run` and commit the round, with `last_round_at` set to
+    /// `timestamp_utc`, unless it is an empty one to skip, which is `None`. `Ok` clears the queue. A
+    /// failure leaves the world and the queue as they were. Only this runs rounds on the session's
+    /// world.
+    fn run_round_at(
+        &mut self,
+        presence: &Presence,
+        timestamp_utc: &str,
+        empty_tick_policy: EmptyTickPolicy,
+    ) -> Result<Option<round::Output>, Reason> {
+        if self.pending.is_checkpoint_unwritten {
+            let write_guard = storage::lock::take_write(&self.root, self.lock())?;
+            writer::write_latest_checkpoint(&self.root, self.world(), &write_guard)?;
+            self.pending.is_checkpoint_unwritten = false;
+        }
+        let progress_before = self.world().read_progress();
         let (defs, mut world) = self.instance.split_mut();
-        let pending = &mut self.pending;
-        let trim_after = self.trim_after;
-        let committed = round::run(
+        let result = round::run(
             defs,
             &mut world,
             presence,
             timestamp_utc,
             &self.queue,
             |round, time, queue| {
-                let (mut output, line_round) = record::run(round, time, queue, is_fast_forward);
+                if empty_tick_policy == EmptyTickPolicy::Skip
+                    && queue.is_empty()
+                    && round.is_empty()
+                {
+                    return Ok(None);
+                }
+                let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
+                let (mut output, line_round) = record::run(round, time, queue);
                 output.commit = Some(writer::commit_round(
-                    &root,
+                    &self.root,
                     round.defs,
                     &mut round.world,
                     line_round,
-                    pending,
-                    trim_after,
+                    &mut self.pending,
+                    self.trim_after,
                     &write_guard,
                 )?);
-                Ok(output)
+                Ok(Some(output))
             },
-        );
-        if committed.is_ok() {
+        )?;
+        if result.is_some() {
+            self.progress_before_empty_ticks = None;
             self.queue.clear();
+        } else if self.progress_before_empty_ticks.is_none() {
+            self.progress_before_empty_ticks = Some(progress_before);
         }
-        committed
+        Ok(result)
     }
 }
 

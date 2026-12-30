@@ -3,10 +3,12 @@
 mod assets;
 mod connection;
 mod gm;
+mod heartbeat;
 mod host;
 mod limits;
 mod message_payload;
-mod wake_timer;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod ws;
 
 pub use host::read_clock_unix_secs;
@@ -19,6 +21,7 @@ use std::time::Duration;
 use spookery_engine::{Diagnostic, Reason};
 use spookery_protocol as protocol;
 
+use heartbeat::Heartbeat;
 use host::{Host, Request};
 
 #[derive(Debug)]
@@ -74,9 +77,10 @@ pub async fn serve(
         .map_err(Error::Io)?;
     let game_addr = listener.local_addr().map_err(Error::Io)?;
     let time = &session.defs().world.time;
-    let idle_rounds = time.idle_rounds;
-    let idle_period = std::time::Duration::from_secs(time.round_every_real_seconds);
-    let first_wait = idle_rounds.then(|| tokio::time::sleep(idle_period));
+    let (heartbeat, next_at_rx) = Heartbeat::new(
+        Duration::from_millis(time.heartbeat_ms),
+        Duration::from_secs(time.round_every_real_seconds),
+    );
     print_game_addr(&mut *config.out, game_addr)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let mut tasks = tokio::task::JoinSet::new();
@@ -86,21 +90,13 @@ pub async fn serve(
         config.first_message_timeout,
         assets::build_router(served_bundle),
     ));
-    let (wake_timer_restart_tx, wake_timer_restart_rx) = tokio::sync::watch::channel(0u64);
-    if let Some(first_wait) = first_wait {
-        tasks.spawn(wake_timer::run(
-            tx.clone(),
-            wake_timer_restart_rx,
-            idle_period,
-            first_wait,
-        ));
-    }
+    tasks.spawn(heartbeat::run(tx.clone(), next_at_rx));
     let reconnect_timer_tx = tx.clone();
     let mut host_task = tokio::task::spawn_blocking(move || {
         Host::new(
             session,
             asset_bundle,
-            wake_timer_restart_tx,
+            heartbeat,
             reconnect_timer_tx,
             config.out,
         )

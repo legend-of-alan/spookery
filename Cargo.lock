@@ -3184,6 +3184,7 @@ dependencies = [
  "serde_json",
  "socket2",
  "spookery-engine",
+ "spookery-host",
  "spookery-protocol",
  "tokio",
  "tracing",

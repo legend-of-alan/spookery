@@ -1,15 +1,15 @@
 Feature: A claim comes back with its token
 
   Scenario: A player who drops takes rowan back and catches up
-    Given a docks session with a GM, served in this process
+    Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     And rowan looks and says "back soon"
     When the connection drops without release and 100 host messages of 8 bytes pass
-    And the GM commits a round of Aldric's wait
+    And the GM queues Aldric's wait and a heartbeat runs it
     And the player reconnects with token t1
     Then it holds rowan again and receives the messages after its last seq
     And the catch-up holds no view and no reply to rowan's own commands
-    And the pick said round 0 at tick 1080 and the token claim round 1 at tick 1085
+    And the pick said round 0 at tick 1080 and the token claim the round and tick the host has reached
     And a GM intent for rowan is refused while it is held
 
   Scenario: A dropped claim keeps rowan from another player
@@ -20,7 +20,7 @@ Feature: A claim comes back with its token
     And status shows players 1 and actors_present "rowan"
 
   Scenario: A reconnect inside the reconnect window holds rowan until five minutes after its next drop
-    Given a docks session with a GM, served in this process
+    Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     When the connection drops without release
     And 200 seconds pass on the host's clock
@@ -44,7 +44,7 @@ Feature: A claim comes back with its token
     And a GM intent for rowan is accepted
 
   Scenario Outline: Catch-up holds the newest messages, at most 256 and 48 KiB with the view, and says when older ones are gone
-    Given a docks session with a GM, served in this process
+    Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     When the connection drops without release and <count> host messages of <text_bytes> bytes pass
     And the player reconnects with token t1
@@ -71,7 +71,7 @@ Feature: A claim comes back with its token
     And status shows players 1 and actors_present "rowan"
 
   Scenario: A GM comes back with its token inside the reconnect window, reads what it missed, closes the other GM connection, and keeps the claim past the earlier timer
-    Given a docks session with a GM, served in this process
+    Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And another GM connects on the game port
@@ -79,14 +79,14 @@ Feature: A claim comes back with its token
     And rowan says "anyone there"
     And 200 seconds pass on the host's clock
     And the GM connects again and claims with its token
-    Then the GM reads the missed say "anyone there", then a status that still queues rowan's wait
+    Then the GM reads the missed say "anyone there", then the round that ran rowan's wait, then a status
     And that status leaves out is_missed_truncated
     And that GM's connection is closed
     When 200 seconds pass on the host's clock
-    Then the GM commits rowan's wait and rowan hears the round
+    Then the GM can still say
 
   Scenario Outline: A GM that missed more than 256 messages or 48 KiB reads the newest, then that older ones were dropped, and keeps its claim
-    Given a docks session with a GM, served in this process
+    Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And rowan says <count> lines of <text_bytes> bytes
@@ -100,7 +100,7 @@ Feature: A claim comes back with its token
       | 40    | 4000       | 11   |
 
   Scenario: Another GM cannot take the GM claim while the GM is away, and the claim is released once the window runs out
-    Given a docks session with a GM, served in this process
+    Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And another GM connects on the game port

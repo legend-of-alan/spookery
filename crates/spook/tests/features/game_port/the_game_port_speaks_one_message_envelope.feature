@@ -10,11 +10,11 @@ Feature: The game port speaks one message envelope
   Scenario: A GM drives a session on the game port
     Given a docks session with a claimed PC
     When a GM connects on the game port
-    And the player waits
+    And the player queues "wait"
     Then the GM hears the wait queued under the player's reply seq
-    When the GM commits the round
-    Then the GM gets the round and then the commit reply
-    And the player hears that round under the same seq
+    When the next heartbeat runs a round
+    Then the GM gets the round with a report of the player's wait
+    And the player hears that round under the same seq, without the report
     When the GM says "good evening" to the session
     Then the GM's reply is its own speech
     And the player hears the GM say "good evening"

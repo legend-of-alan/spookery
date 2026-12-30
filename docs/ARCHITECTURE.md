@@ -12,7 +12,7 @@ Product principles, repo layout, and the edges between crates.
 
 ## How this differs
 
-The model does not keep the world. It can talk, and it can ask the engine to commit a round. Dice, items, and areas change only inside that commit. The journal records the round. Replay repeats the recorded rolls. `spook verify` checks the journal. A player reads a note only when it is left to that character or lies where they stand, and never sees a flag.
+The model does not keep the world. It can talk, and it can queue verbs for the engine to run. Dice, items, and areas change only inside a round. The journal records each round that changed something. Replay repeats the recorded rolls. `spook verify` checks the journal. A player reads a note only when it is left to that character or lies where they stand, and never sees a flag.
 
 Inspired by Bevy's data-oriented ECS, modular crates and fast builds, Old School RuneScape's tick runtime and Baldur's Gate 3's small-party play.
 
@@ -33,7 +33,7 @@ crates/
   client-net/          spookery-client-net: ws, the WebSocket connection to the game port, and assets, which downloads a pack's asset bundle once and caches it by hash
   client-ui/           spookery-client-ui: player (the human client), terminal (plain lines or the play window), text
   model/               spookery-model: http_model (the HTTP client the AI GM runs on) and chat_completions (the request and reply it speaks)
-  host/                spookery-host: the host, the game port's WebSocket endpoint, the asset bundle beside it, GM commands, claims, connections, wake timer
+  host/                spookery-host: the host, the game port's WebSocket endpoint, the asset bundle beside it, GM commands, claims, connections, heartbeat
   spook/               package and binary spook, library spookery, with ai_gm (the AI GM client)
     tests/features/    BDD scenarios
 ```

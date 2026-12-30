@@ -41,12 +41,8 @@ fn commit_line(world: &mut World, actor: &str, line: &str) {
     session
         .queue_player_verb(&presence, &actor.into(), verb, target)
         .unwrap_or_else(|err| panic!("{line}: {}", err.code.as_str()));
-    let outputs = session
-        .commit_then_fast_forward(
-            &presence,
-            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
-        )
+    let output = session
+        .commit_round(&presence)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
-    let reports = outputs.iter().flat_map(|output| &output.reports);
-    world.refusals = support::list_refusals(reports);
+    world.refusals = support::list_refusals(&output.reports);
 }

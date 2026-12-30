@@ -23,11 +23,11 @@ Feature: Cycle and act windows read the tick
 
     Examples:
       | window | start | end  | acts |
-      | idle   | 716   | 721  | 3    |
-      | idle   | 1436  | 1441 | 0    |
-      | live   | 28    | 33   | 6    |
-      | live   | 38    | 43   | 6    |
-      | live   | 56    | 61   | 0    |
+      | idle   | 716   | 717  | 3    |
+      | idle   | 1439  | 1440 | 0    |
+      | live   | 28    | 29   | 6    |
+      | live   | 38    | 39   | 6    |
+      | live   | 59    | 60   | 0    |
 
   Scenario Outline: An NPC's habit runs in a live round only while the NPC has fewer than 6 live acts
     Given mira has used <used> live acts at tick 500

@@ -4,9 +4,6 @@ mod connection;
 #[path = "host/gm_connection.rs"]
 mod gm_connection;
 
-#[path = "host/journal.rs"]
-mod journal;
-
 #[path = "host/pc.rs"]
 mod pc;
 
@@ -28,7 +25,6 @@ use crate::World;
 
 pub(crate) use connection::*;
 pub(crate) use gm_connection::*;
-pub(crate) use journal::*;
 pub(crate) use pc::*;
 pub(crate) use subprocess::*;
 pub(crate) use test_thread::*;

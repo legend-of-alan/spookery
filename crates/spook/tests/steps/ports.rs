@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cucumber::{then, when};
-use spookery_engine::testing::replay_world;
+use spookery_engine::testing::{read_act, replay_world};
 
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -137,17 +137,14 @@ async fn the_hosts_name_different_log_files(world: &mut World) {
     }
 }
 
-/// Each host's player claims Rowan and waits, and hears the round.
-#[when(expr = "each host plays a round")]
-async fn each_host_plays_a_round(world: &mut World) {
+#[when(expr = "each host runs its player's wait")]
+async fn each_host_runs_its_players_wait(world: &mut World) {
     let first_pack = host::find_pack(world).to_path_buf();
     host::claim_rowan(world, &first_pack).await;
     let second_host = find_second_live_mut(world);
     host::connect_player(second_host, "rowan").await;
-    play_round(host::find_first_player(world)).await;
-    play_round(&find_second_live(world).players[0]).await;
-    assert_eq!(replay_world(&first_pack).round_index, 1);
-    assert_eq!(replay_world(&world.second_pack_dir).round_index, 1);
+    run_wait(host::find_first_player(world), &first_pack).await;
+    run_wait(&find_second_live(world).players[0], &world.second_pack_dir).await;
 }
 
 #[when(expr = "the first host stops")]
@@ -155,18 +152,22 @@ fn the_first_host_stops(world: &mut World) {
     host::stop(world);
 }
 
-#[then(expr = "the second host plays another round")]
-async fn the_second_host_plays_another_round(world: &mut World) {
-    play_round(&find_second_live(world).players[0]).await;
-    assert_eq!(replay_world(&world.second_pack_dir).round_index, 2);
+#[then(expr = "the second host runs its player's next wait")]
+async fn the_second_host_runs_its_players_next_wait(world: &mut World) {
+    run_wait(&find_second_live(world).players[0], &world.second_pack_dir).await;
 }
 
-/// The player waits and hears the round that commits.
-async fn play_round(player: &host::PlayerClient) {
-    let offset = player.connection.text_offset();
+/// Rowan's player waits, and the journal of the host's `pack` comes to hold that act.
+async fn run_wait(player: &host::PlayerClient, pack: &Path) {
+    let read_last_act_round = || read_act(&replay_world(pack), "rowan").last_act_round;
+    let round_before = read_last_act_round();
     let id = player.connection.send("wait", serde_json::json!({}));
     player.connection.wait_reply(&id).await;
-    wait::text_after(player.text(), offset, "\"kind\":\"round\"").await;
+    wait::until("rowan's wait in the journal", async || {
+        let round = read_last_act_round();
+        (round > round_before).then_some(()).ok_or(round)
+    })
+    .await;
 }
 
 fn find_second_live(world: &World) -> &host::Host {

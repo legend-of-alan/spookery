@@ -3,7 +3,7 @@
 use spookery_engine::{ActorId, Reason};
 
 use super::dispatch::stamp_message;
-use super::{commit_then_fast_forward, perceive_view, try_parse_args, Host};
+use super::{perceive_view, try_parse_args, Host};
 use crate::connection::ConnId;
 use crate::message_payload;
 use crate::protocol::{
@@ -90,10 +90,7 @@ impl Host {
         }
     }
 
-    /// With the GM claim held, even while its connection is gone, a verb waits for `commit`, and
-    /// the GM hears it queued. Without one it commits its own round, and a busy PC's verb
-    /// commits the rounds its action still needs. Either way the reply follows what the verb
-    /// wrote.
+    /// Queues a verb for the next heartbeat's round. The GM hears it queued.
     fn handle_verb(
         &mut self,
         conn_id: ConnId,
@@ -102,47 +99,25 @@ impl Host {
         verb_id: &str,
         target: Option<String>,
     ) {
-        let is_gm_claimed = self.claims.gm_claim.is_some();
         let presence = self.claims.build_presence();
         let target = target.filter(|target| !target.is_empty());
-        let reply =
-            match self
-                .session
-                .queue_player_verb(&presence, actor_id, verb_id, target.as_deref())
-            {
-                Ok((queued, target)) => HostPayload::Queued {
-                    intent: queued.id,
-                    actor_id: queued.actor_id,
-                    verb_id: queued.verb_id,
-                    target,
-                },
-                Err(refused) if !is_gm_claimed && refused.code == Reason::Busy => {
-                    HostPayload::Refused(message_payload::build_refusal(&refused))
-                }
-                Err(refused) => {
-                    return self.reply(
-                        conn_id,
-                        id,
-                        HostPayload::Refused(message_payload::build_refusal(&refused)),
-                    );
-                }
-            };
-        if is_gm_claimed {
-            let seq = self.next_seq();
-            self.send_to_pc(actor_id, stamp_message(seq, id, reply.clone()));
-            return self.send_to_gm(stamp_message(seq, None, reply));
-        }
-        match commit_then_fast_forward(&mut self.session, &presence) {
-            Ok(outputs) => {
-                self.reply(conn_id, id, reply);
-                self.notify_after_rounds(&outputs);
+        let queued =
+            (self.session).queue_player_verb(&presence, actor_id, verb_id, target.as_deref());
+        let (queued, target) = match queued {
+            Ok(queued) => queued,
+            Err(refusal) => {
+                let refusal = message_payload::build_refusal(&refusal);
+                return self.reply(conn_id, id, HostPayload::Refused(refusal));
             }
-            Err(code) => {
-                if let HostPayload::Queued { intent, .. } = &reply {
-                    self.session.dequeue_intent(intent);
-                }
-                self.reply(conn_id, id, HostPayload::Refused(code.into()));
-            }
-        }
+        };
+        let payload = HostPayload::Queued {
+            intent: queued.id,
+            actor_id: queued.actor_id,
+            verb_id: queued.verb_id,
+            target,
+        };
+        let seq = self.next_seq();
+        self.send_to_pc(actor_id, stamp_message(seq, id, payload.clone()));
+        self.send_to_gm(stamp_message(seq, None, payload));
     }
 }

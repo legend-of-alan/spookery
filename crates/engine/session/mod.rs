@@ -43,6 +43,9 @@ pub struct Session<Lock = PackGuard> {
     instance: game::Instance,
     queue: Vec<Intent>,
     pending: line::Pending,
+    /// How far the world had come at the last round it committed, once empty ticks have moved its
+    /// clock past that round.
+    progress_before_empty_ticks: Option<game::Progress>,
     divergence: Option<Divergence>,
     /// The fewest rounds the journal keeps, trimming older whole bundles at each checkpoint.
     /// `None` keeps every round.
@@ -62,8 +65,13 @@ impl Session {
         &self.lock
     }
 
-    /// Commit the line this session has not committed yet, if it holds a round.
+    /// Commit the line this session has not committed yet, if it holds a round. The clock goes back
+    /// to that line's last round, where the next open resumes.
     pub(crate) fn commit_pending(&mut self) -> Result<(), Reason> {
+        if let Some(progress) = self.progress_before_empty_ticks.take() {
+            let (_, mut world) = self.instance.split_mut();
+            world.set_progress(progress);
+        }
         let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
         let world = self.instance.world();
         writer::commit_pending(&self.root, world, &mut self.pending, &write_guard)
@@ -306,10 +314,10 @@ impl<Lock> Session<Lock> {
         &self.queue
     }
 
-    /// Takes the queued verb `intent_id` back out, so a verb whose round failed to commit can be
-    /// sent again.
-    pub fn dequeue_intent(&mut self, intent_id: &str) {
-        self.queue.retain(|queued| queued.id != intent_id);
+    /// Take every queued intent back out, so the verbs of a round that failed to commit can be sent
+    /// again.
+    pub fn take_queue(&mut self) -> Vec<Intent> {
+        std::mem::take(&mut self.queue)
     }
 
     pub(crate) fn queue_intent(&mut self, intent: Intent) {
@@ -359,6 +367,7 @@ impl Session<()> {
             pending: line::Pending::new(&save)?,
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
+            progress_before_empty_ticks: None,
             divergence: None,
             trim_after: None,
             lock: (),
@@ -372,6 +381,7 @@ impl Session<()> {
             instance: self.instance,
             queue: self.queue,
             pending: self.pending,
+            progress_before_empty_ticks: self.progress_before_empty_ticks,
             divergence: self.divergence,
             trim_after: self.trim_after,
             lock,

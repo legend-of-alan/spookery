@@ -286,10 +286,10 @@ async fn another_player_holds_rowan(world: &mut World) {
     host::claim_actor(world, &pack, "rowan").await;
 }
 
-/// Rowan's wait plays one round, and Rowan reads its view.
+/// Rowan's wait plays one round, and Rowan reads its `round` message.
 #[when(expr = "rowan waits")]
 async fn rowan_waits(world: &mut World) {
-    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"actor_view\"").await;
+    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"round\"").await;
 }
 
 #[given(expr = "a docks session where hp has no name")]

@@ -17,7 +17,7 @@ Feature: The journal keeps each pack version its rounds ran under
     Then the base is the save at round 6
     And state/pack_versions holds 2 pack versions, each whole, and no other file
     When the session plays 2 rounds trimming after 3
-    Then the base is the save at round 8
+    Then the base is the save at round 7
     And state/pack_versions holds 1 pack versions, each whole, and no other file
 
   Scenario: A damaged file of the current pack version is stored again at the next open

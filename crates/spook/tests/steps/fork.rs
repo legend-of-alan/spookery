@@ -10,8 +10,8 @@ use crate::support;
 use crate::World;
 
 use super::host;
+use super::idle_session;
 use super::migrate::append_newline;
-use super::wake;
 
 #[when(expr = "the world after round {int} is remembered")]
 fn the_world_after_round_n_is_remembered(world: &mut World, round_index: u64) {
@@ -161,30 +161,23 @@ async fn the_new_pack_is_served_in_this_process(world: &mut World) {
     host::serve_in_process(world, &fork_dir).await;
 }
 
-#[when(expr = "the wake timer passes one interval with nobody in the session")]
-async fn the_wake_timer_passes_one_interval(world: &mut World) {
+#[when(expr = "one idle interval passes with nobody in the session")]
+async fn one_idle_interval_passes(world: &mut World) {
     host::release_probe_gm(world).await;
-    wake::advance_and_read_status(world, wake::INTERVAL).await;
+    idle_session::advance_and_read_status(world, idle_session::INTERVAL).await;
     host::release_probe_gm(world).await;
-}
-
-#[when(expr = "spook run serves the pack")]
-async fn spook_run_serves_the_pack(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
 }
 
 #[when(expr = "rowan claims, waits and the round commits")]
 async fn rowan_claims_waits_and_the_round_commits(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::claim_rowan(world, &pack).await;
-    wake::commit_rowan_wait(world, &pack).await;
+    host::run_actor_line(world, "rowan", "wait").await;
 }
 
 #[when(expr = "rowan waits and the round commits")]
 async fn rowan_waits_and_the_round_commits(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    wake::commit_rowan_wait(world, &pack).await;
+    host::run_actor_line(world, "rowan", "wait").await;
 }
 
 #[then(expr = "the moved-aside pack still opens at round {int}")]

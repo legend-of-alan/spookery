@@ -52,7 +52,7 @@ async fn is_claimed_and_stands_at(
 ) {
     stands_at(world, actor_id.clone(), position, area_id, String::new());
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, &actor_id).await;
 }
 

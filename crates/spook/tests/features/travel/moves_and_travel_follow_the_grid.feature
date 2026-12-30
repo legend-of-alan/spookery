@@ -85,38 +85,35 @@ Feature: Moves and travel follow the grid
     Then the try is refused with NO_EXIT, rowan is in docks_street and the story has not rung
     And the GM's login lists the loft and Mira, and not the cellar, its keeper or the keeper's habit
 
-  Scenario: With no GM, a lone traveller arrives on the travel line
+  Scenario: A travel that takes 10 ticks arrives on the tenth heartbeat
     Given a travel costs 10 ticks and rowan holds brass_key
     When rowan goes via stairs
+    And 9 heartbeats pass with no verb queued
     Then the world is at tick 1300 and rowan is in mira_rooms
     And rowan's line shows "mira_rooms"
 
   Scenario: Arrival is stamped at its exact tick and the actor acts next round
-    Given rounds are 5 ticks while a PC is claimed and a travel costs 2 ticks
+    Given a heartbeat runs a round of 5 ticks and a travel costs 2 ticks
     When rowan goes via stairs
     Then the round still ends at tick 1295
     And Rowan is in mira_rooms
     And a verb from rowan is accepted from the round starting at tick 1295
 
-  Scenario: Fast-forward when all claimed PCs are busy plays through both arrivals
-    Given rowan and nell are claimed and both busy, with no GM
-    Then the session plays rounds to tick 1295 then tick 1300 without waiting on the wall clock
+  Scenario: Heartbeats carry travelling PCs through their arrivals with no verb queued
+    Given rowan arrives at tick 1300 and nell at tick 1295, both claimed
+    When 5 heartbeats pass with no verb queued
+    Then the world is at tick 1295, nell is in docks_street and rowan is in docks_shop
+    When 5 heartbeats pass with no verb queued
+    Then the world is at tick 1300, nell is in docks_street and rowan is in mira_rooms
     And Bram has flag tolled
-
-  Scenario: GM mode waits for commit
-    Given a GM is in the session and both PCs are busy
-    Then nothing advances until the GM commits
-
-  Scenario: Fast-forward is capped
-    Given busy_until is 200 rounds away and max_fastforward_rounds is 12
-    Then 12 rounds run and the rest continues on the next action
     And spook verify passes
 
-  Scenario: A player map lists the areas rowan visited, across sittings, and takes no round
+  Scenario: A player map lists the areas rowan visited, across sittings, and runs no verb
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the session again
     Then play's map lists the shop and mira_rooms and not the trapdoor
-    And round index is 0
+    And the host status shows no queued verb
+    And rowan has run no verb
 
   Scenario: After a move, the view carries the areas past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session

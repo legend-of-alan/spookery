@@ -72,9 +72,9 @@ fn compile_time(
         round_every_real_seconds >= 1,
         idle_ticks_per_round >= 1,
         live_ticks_per_round >= 0,
+        heartbeat_ms >= 1,
         idle_catchup_max_rounds >= 0,
         idle_max_ticks_per_real_hour >= 0,
-        max_fastforward_rounds >= 0,
     );
     time
 }
@@ -186,9 +186,9 @@ struct TimeYaml {
     round_every_real_seconds: Option<i64>,
     idle_ticks_per_round: Option<i64>,
     live_ticks_per_round: Option<i64>,
+    heartbeat_ms: Option<i64>,
     idle_catchup_max_rounds: Option<i64>,
     idle_max_ticks_per_real_hour: Option<i64>,
-    max_fastforward_rounds: Option<i64>,
 }
 
 fn deserialize_idle_word<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>

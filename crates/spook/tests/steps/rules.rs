@@ -281,10 +281,7 @@ fn a_pc_at_ferry_dock_travels(world: &mut World) {
         .queue_player_verb(&one_human, &"rowan".into(), "travel", Some("ferry_dock"))
         .unwrap_or_else(|err| panic!("travel {}", err.code.as_str()));
     session
-        .commit_then_fast_forward(
-            &one_human,
-            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
-        )
+        .commit_round(&one_human)
         .unwrap_or_else(|err| panic!("travel {err}"));
 }
 
@@ -556,13 +553,10 @@ fn harbormouse_attacks(world: &mut World) {
     session
         .queue_player_verb(&nobody, &"harbormouse".into(), "attack", Some("briar"))
         .unwrap_or_else(|err| panic!("attack {}", err.code.as_str()));
-    let outputs = session
-        .commit_then_fast_forward(
-            &nobody,
-            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
-        )
+    let output = session
+        .commit_round(&nobody)
         .unwrap_or_else(|err| panic!("attack {err}"));
-    let reports = outputs.into_iter().next().unwrap().reports;
+    let reports = output.reports;
     let rolled = reports.into_iter().find_map(|report| match report {
         engine::roll::Report::Rolled { actor_id, roll } if actor_id == *"harbormouse" => Some(roll),
         _ => None,

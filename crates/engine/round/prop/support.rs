@@ -17,7 +17,7 @@ use crate::session;
 use crate::storage::bundle;
 use crate::storage::journal::line;
 use crate::storage::save;
-use crate::testing::edit_save;
+use crate::testing::{edit_save, DOCKS_LAST_ROUND_UNIX_SECS};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
@@ -41,6 +41,17 @@ pub(crate) struct VerbPlan {
 #[derive(Clone, Debug)]
 pub(crate) struct Plan {
     pub verbs: Vec<VerbPlan>,
+    /// How many heartbeats run after the round, with Rowan present and nothing queued.
+    pub heartbeats_after: u32,
+}
+
+/// What `commit_rounds` played.
+pub(crate) struct PlaySummary {
+    /// The rounds the journal holds.
+    pub round_count: usize,
+    pub empty_tick_count: usize,
+    /// The save as it stood after the last round the journal holds.
+    pub save_text: String,
 }
 
 pub(crate) struct TempPack(pub PathBuf);
@@ -67,7 +78,12 @@ pub(crate) fn build_runner_config() -> Config {
 
 pub(crate) fn arb_rounds() -> impl Strategy<Value = Vec<Plan>> {
     prop::collection::vec(
-        prop::collection::vec(pick_verb(), 0..=3).prop_map(|verbs| Plan { verbs }),
+        (prop::collection::vec(pick_verb(), 0..=3), 0..=3u32).prop_map(
+            |(verbs, heartbeats_after)| Plan {
+                verbs,
+                heartbeats_after,
+            },
+        ),
         1..=5,
     )
 }
@@ -80,9 +96,10 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
     })
 }
 
-/// Queue the verbs the gate accepts, then commit the round. Habits are gathered with them. Closing
-/// the session at the end commits the rounds its last line still holds.
-pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
+/// Queue the verbs the gate accepts, then run them and the heartbeats after them. The first round
+/// and every other one after it run their verbs on a heartbeat with Rowan present, the rest with
+/// nobody present. Habits are gathered with them. Closing the session at the end commits the rounds its last line still holds.
+pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<PlaySummary, String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
     let mut session = crate::startup::resume(pack, lock).map_err(|err| err.to_string())?;
@@ -90,6 +107,15 @@ pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> 
         .iter()
         .position(|verb| *verb == "exert")
         .expect("exert");
+    let rowan_presence = Presence {
+        players: 1,
+        actors_present: vec!["rowan".into()],
+    };
+    let mut summary = PlaySummary {
+        round_count: 0,
+        empty_tick_count: 0,
+        save_text: String::new(),
+    };
     for (index, round) in rounds.iter().enumerate() {
         for plan in &round.verbs {
             queue_verb(&mut session, plan);
@@ -105,12 +131,30 @@ pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> 
                 },
             );
         }
-        session
-            .commit_round(&Presence::default())
-            .map_err(|err| format!("round {} refused to commit: {err}", index + 1))?;
+        let mut heartbeat_count = round.heartbeats_after;
+        if index % 2 == 0 {
+            heartbeat_count += 1;
+        } else {
+            session
+                .commit_round(&Presence::default())
+                .map_err(|err| format!("round {} refused to commit: {err}", index + 1))?;
+            summary.round_count += 1;
+            summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
+        }
+        for _ in 0..heartbeat_count {
+            let output = session
+                .run_round(&rowan_presence, DOCKS_LAST_ROUND_UNIX_SECS)
+                .map_err(|err| format!("a heartbeat of round {}: {err}", index + 1))?;
+            if output.is_some() {
+                summary.round_count += 1;
+                summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
+            } else {
+                summary.empty_tick_count += 1;
+            }
+        }
     }
     match crate::startup::close(&mut session) {
-        Ok(None) => Ok(()),
+        Ok(None) => Ok(summary),
         Ok(Some(divergence)) => Err(divergence.to_string()),
         Err(err) => Err(err.to_string()),
     }
@@ -224,15 +268,15 @@ pub(crate) fn verify_every_round(
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
-    let mut played = Vec::new();
-    let mut keep = |round: &line::Round| played.push(round.clone());
+    let mut played_rounds = Vec::new();
+    let mut keep = |round: &line::Round| played_rounds.push(round.clone());
     rounds::run_with(&lines, base, Arc::new(defs), &mut keep)
         .map_err(|divergence| fail(divergence.to_string()))?;
-    if played.len() != round_count {
+    if played_rounds.len() != round_count {
         return Err(fail(format!(
             "played {round_count} rounds but verification played {} again",
-            played.len()
+            played_rounds.len()
         )));
     }
-    Ok(played)
+    Ok(played_rounds)
 }

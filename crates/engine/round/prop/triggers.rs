@@ -62,8 +62,8 @@ fn random_play_stops_trigger_chains_at_the_cap() {
         .run(&(rounds, chain), |(rounds, chain)| {
             let pack = TempPack(copy_pack("docks", "prop-triggers"));
             let rules = install(&pack.0, &chain).map_err(TestCaseError::fail)?;
-            commit_rounds(&pack.0, &rounds).map_err(TestCaseError::fail)?;
-            let started = assert_triggers_stop(&pack.0, &rules, rounds.len())?;
+            let played = commit_rounds(&pack.0, &rounds).map_err(TestCaseError::fail)?;
+            let started = assert_triggers_stop(&pack.0, &rules, played.round_count)?;
             chains_started.fetch_add(started, Ordering::Relaxed);
             Ok(())
         })

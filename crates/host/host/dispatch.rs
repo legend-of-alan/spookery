@@ -68,7 +68,7 @@ impl Host {
             };
             self.send_to_gm(stamp_message(seq, None, payload));
         }
-        self.write_digest(&[]);
+        self.write_digest(None);
     }
 
     /// The next `seq`.

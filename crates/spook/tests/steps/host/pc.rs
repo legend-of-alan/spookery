@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use spookery_engine::testing::replay_world;
 
-use super::{find_live, find_live_mut, wait, Connection, Host};
+use super::{find_live, find_live_mut, run_heartbeat, wait, Connection, Host};
 use crate::support;
 use crate::World;
 
@@ -77,7 +77,7 @@ pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
 }
 
 /// The world times of the rounds the first player hears after `offset`, read once a view
-/// follows them. One commit sends all its rounds before any player's view.
+/// follows them.
 pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64> {
     let text = find_first_player(world).text();
     wait::until("a round and the view after it", async || {
@@ -117,7 +117,7 @@ pub(crate) async fn wait_actor_from(
 /// Waits until a player or the GM hears the round that ends at
 /// `world_time`, and returns that line.
 pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
-    let tag = format!("\"world_time\":{world_time}}}");
+    let tag = format!("\"world_time\":{world_time}");
     let live = find_live(world);
     let texts: Vec<&Arc<Mutex<String>>> = live
         .players
@@ -172,6 +172,38 @@ pub(crate) async fn send_actor_line(
     let id = player.connection.send(command, args);
     player.connection.wait_reply(&id).await;
     wait_actor_from(world, actor_id, offset, pattern).await
+}
+
+/// Sends one typed line from `actor_id` and, unless the host refuses it at once, runs the heartbeat
+/// that plays it. Returns the text added since: through the view after the round, or the refusal.
+pub(crate) async fn run_actor_line(world: &mut World, actor_id: &str, line: &str) -> String {
+    let offset = find_player_client(world, actor_id).connection.text_offset();
+    let reply = send_actor_line(world, actor_id, line, "\"reply_to\":").await;
+    if reply.contains("\"kind\":\"refused\"") {
+        return reply;
+    }
+    run_heartbeat(world).await;
+    let text = find_player_client(world, actor_id).text();
+    wait::until("a round and its view, or a refusal", async || {
+        let added = support::read_text(text)[offset..].to_string();
+        let is_round_run = match added.find("\"kind\":\"round\"") {
+            Some(round_at) => added[round_at..].contains("\"kind\":\"actor_view\""),
+            None => added.contains("\"kind\":\"refused\""),
+        };
+        if is_round_run {
+            Ok(added)
+        } else {
+            Err(added)
+        }
+    })
+    .await
+}
+
+/// `run_actor_line` for the first player, with the text offset before the line.
+pub(crate) async fn run_player_line(world: &mut World, line: &str) -> (usize, String) {
+    let actor_id = find_first_player(world).actor_id.clone();
+    let offset = read_player_text_offset(world);
+    (offset, run_actor_line(world, &actor_id, line).await)
 }
 
 /// Sends one typed line from `actor_id` and returns the text offset before it.

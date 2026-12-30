@@ -90,11 +90,6 @@ fn the_state_directory_is_unchanged(world: &mut World) {
     );
 }
 
-#[when(expr = "the host serves the pack")]
-async fn the_host_serves_the_pack(world: &mut World) {
-    listen_pack(world).await;
-}
-
 #[when(expr = "a player claims a PC")]
 async fn a_player_claims_a_pc(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
@@ -111,7 +106,7 @@ async fn the_player_leaves(world: &mut World) {
 async fn the_host_restarts(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::stop(world);
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
 }
 
 #[then(expr = "nobody is present")]
@@ -185,7 +180,7 @@ async fn a_one_player_docks_session(world: &mut World) {
     remove_actor(&pack, "cast/pc-wren.yaml", "wren");
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "rowan").await;
     world.pack = Some(pack);
 }
@@ -193,7 +188,7 @@ async fn a_one_player_docks_session(world: &mut World) {
 #[given(expr = "a docks session with three claimed PCs")]
 async fn a_docks_session_with_three_claimed_pcs(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "three-players");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     claim_three(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -245,7 +240,7 @@ fn only_that_pcs_perceive_shows_the_private_note(world: &mut World) {
 #[given(expr = "a docks session with two claimed PCs")]
 async fn a_docks_session_with_two_claimed_pcs(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "two-live");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "rowan").await;
     host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
@@ -261,17 +256,17 @@ async fn both_players_wait(world: &mut World) {
     assert_eq!(ids.len(), 2, "{ids:?}");
     for id in ids {
         world.player_text_since_offset =
-            host::send_actor_line(world, &id, "wait", "\"kind\":").await;
+            host::send_actor_line(world, &id, "wait", "\"kind\":\"queued\"").await;
     }
+    host::run_heartbeat(world).await;
 }
 
-#[then(expr = "each wait committed its own round")]
-async fn each_wait_committed_its_own_round(world: &mut World) {
-    host::wait_round(world, 1090).await;
+#[then(expr = "one round played both waits")]
+fn one_round_played_both_waits(world: &mut World) {
     let now = replay_world(host::find_pack(world));
-    assert_eq!(now.round_index, 2);
+    assert_eq!(now.round_index, 1);
     assert_eq!(read_act(&now, "rowan").last_act_round, 1);
-    assert_eq!(read_act(&now, "harbormouse").last_act_round, 2);
+    assert_eq!(read_act(&now, "harbormouse").last_act_round, 1);
 }
 
 #[given(expr = "a docks session with two PCs in the shop")]
@@ -280,7 +275,7 @@ async fn a_docks_session_with_two_pcs_in_the_shop(world: &mut World) {
     crate::support::edit_save(&pack, |now| {
         support::set_area(now, "harbormouse", "docks_shop");
     });
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     claim_three(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -318,7 +313,7 @@ async fn only_the_shop_players_receive_the_speech(world: &mut World) {
 
 async fn listen_pack(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
 }
 
 async fn claim_three(world: &mut World, pack: &std::path::Path) {
@@ -357,21 +352,21 @@ rules:
     assert_ne!(text, next, "bram's cast did not take the habit");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write bram: {err}"));
     crate::support::match_save_to_pack(&pack);
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     world.pack = Some(pack);
 }
 
-#[when(expr = "{string} claims and a round commits")]
-async fn claims_and_a_round_commits(world: &mut World, actor: String) {
+#[when(expr = "{string} claims and a heartbeat runs a round")]
+async fn claims_and_a_heartbeat_runs_a_round(world: &mut World, actor: String) {
     let pack = host::find_pack(world).to_path_buf();
     host::claim_actor(world, &pack, &actor).await;
-    a_round_commits(world).await;
+    run_npc_wait(world).await;
 }
 
-#[when(expr = "{string} leaves and a round commits")]
-async fn leaves_and_a_round_commits(world: &mut World, actor: String) {
+#[when(expr = "{string} leaves and a heartbeat runs a round")]
+async fn leaves_and_a_heartbeat_runs_a_round(world: &mut World, actor: String) {
     leaves(world, actor).await;
-    a_round_commits(world).await;
+    run_npc_wait(world).await;
 }
 
 #[when(expr = "{string} leaves")]
@@ -386,8 +381,8 @@ async fn leaves(world: &mut World, actor: String) {
         .retain(|player| player.actor_id != actor);
 }
 
-/// The GM queues one NPC wait and commits, so a round runs whoever is claimed.
-async fn a_round_commits(world: &mut World) {
+/// The GM queues one NPC wait and a heartbeat runs it, whoever is claimed.
+async fn run_npc_wait(world: &mut World) {
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
@@ -395,8 +390,8 @@ async fn a_round_commits(world: &mut World) {
     let before = replay_world(&pack).round_index;
     let queued = host::send_gm_command(world, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
     assert_eq!(host::read_reply(&queued)["kind"], "queued", "{queued}");
-    let committed = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
-    assert_eq!(replay_world(&pack).round_index, before + 1, "{committed}");
+    let round = host::run_gm_round(world).await;
+    assert_eq!(replay_world(&pack).round_index, before + 1, "{round}");
 }
 
 fn read_street_oil(world: &World) -> u32 {
@@ -423,7 +418,7 @@ async fn a_docks_session_with_one_claimed_and_one_not(
     free_id: String,
 ) {
     let pack = crate::support::copy_pack("docks", "say-claimed");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, &claimed_id).await;
     world.pack = Some(pack);
     assert!(!host::read_presence(world).await.1.contains(&free_id));

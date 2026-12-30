@@ -127,6 +127,28 @@ fn the_journal_holds_rounds(world: &mut World, first: u64, last: u64, bundle_cou
     );
 }
 
+/// The save file is the latest checkpoint.
+#[then(
+    expr = "the journal is trimmed to one closed bundle, and verification has passed through the latest checkpoint"
+)]
+fn the_journal_is_trimmed_to_one_closed_bundle(world: &mut World) {
+    let pack = host::find_pack(world);
+    let open_bundle = journal::find_open_bundle(pack);
+    let bundles = journal::list_bundles(pack).unwrap();
+    let closed_bundles = bundles
+        .iter()
+        .filter(|(_, bundle_path)| Some(bundle_path) != open_bundle.as_ref());
+    assert_eq!(closed_bundles.count(), 1, "{bundles:?}");
+    let kept = list_kept_round_indexes(pack);
+    assert!(kept[0] > 1, "{kept:?}");
+    let checkpoint_round = read_save(&pack.join("state/save.yaml")).round_index;
+    let verified_round = read_verified_round(pack);
+    assert!(
+        verified_round >= checkpoint_round,
+        "{verified_round} {checkpoint_round}"
+    );
+}
+
 #[then(expr = "the base is the save at round {int}")]
 fn the_base_is_the_save_at_round(world: &mut World, round_index: u64) {
     let base = read_save(&host::find_pack(world).join("state/journal/base.yaml"));
@@ -276,11 +298,18 @@ fn the_checkpoint_file_is_still_there(world: &mut World, round_index: u64) {
 
 #[then(expr = "verification has passed through round {int}")]
 fn verification_has_passed_through_round(world: &mut World, round_index: u64) {
-    let ref_path = host::find_pack(world).join("state/journal/verified_ref.json");
+    assert_eq!(read_verified_round(host::find_pack(world)), round_index);
+}
+
+/// The `round_index` of `verified_ref.json`.
+fn read_verified_round(pack: &Path) -> u64 {
+    let ref_path = pack.join("state/journal/verified_ref.json");
     let text =
         fs::read_to_string(&ref_path).unwrap_or_else(|err| panic!("{}: {err}", ref_path.display()));
     let verified_ref: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(verified_ref["round_index"], round_index, "{text}");
+    verified_ref["round_index"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{text}"))
 }
 
 #[when(

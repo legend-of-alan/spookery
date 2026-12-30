@@ -14,11 +14,11 @@ use spookery_model::http_model::{HttpModel, Settings, MODEL_CALL_TIMEOUT, RETRY_
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::ai_gm_loop::list_turn_observations;
+use super::ai_gm_loop::{list_turn_observations, read_newest_round};
 use super::host::{self, wait};
 use super::scripted_gm::{
-    read_tool_results, render_completion, start_ai_gm, start_ai_gm_at, stop_ai_gm, AiGm,
-    DroppingProxy, ScriptedModel, StubLog, HOLD,
+    render_completion, start_ai_gm, start_ai_gm_at, stop_ai_gm, AiGm, DroppingProxy, ScriptedModel,
+    StubLog, HOLD,
 };
 use super::speech;
 
@@ -157,7 +157,7 @@ async fn play_the_gm_and_a_stub_run_four_turns_with_an_otlp_endpoint(
 async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     let pack = copy_pack("docks", "host-stub");
     let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     let addr = host::read_game_addr(world);
     world.ai_gm_dir = support::create_fresh_dir("ai-gm-stub");
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
@@ -203,6 +203,7 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     writeln!(play_in, "travel docks_street").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 2, 0).await;
+    host::run_heartbeat(world).await;
     wait::text_after(&play.stdout, offset, "You are in Docks Street.").await;
     let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "look").unwrap();
@@ -253,7 +254,7 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
         .collect();
     assert_eq!(
         causes,
-        ["Speech", "QueuedVerb", "Commit", "Speech"],
+        ["Speech", "QueuedVerb", "Round", "Speech"],
         "{lines}"
     );
     let start_ticks: Vec<u64> = turns
@@ -383,7 +384,7 @@ fn stdout_stayed_empty(world: &mut World) {
 #[given(expr = "a docks session with the scripted AI GM and a claimed PC")]
 async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World) {
     let pack = copy_pack("docks", "host-turns");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     world.ai_gm = Some(start_ai_gm(world, world.model.clone()).await);
     host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
@@ -396,7 +397,7 @@ async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World
 )]
 async fn a_docks_session_behind_a_proxy(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-proxy");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     put_behind_a_proxy(world, pack).await;
 }
 
@@ -457,9 +458,9 @@ fn a_scripted_model_whose_first_call_fails_in_transport(world: &mut World) {
     ));
 }
 
-#[given(expr = "a scripted model that ends the turn, then says the roll lands")]
-fn a_scripted_model_that_ends_the_turn_then_says_the_roll_lands(world: &mut World) {
-    world.model.push(&[("end_turn", "{}")]);
+#[given(expr = "a scripted model that says the roll lands once the round has run")]
+fn a_scripted_model_that_says_the_roll_lands(world: &mut World) {
+    world.model.push(&[]);
     world
         .model
         .push(&[("say", r#"{"to":"session","text":"the roll lands"}"#)]);
@@ -492,12 +493,15 @@ async fn the_player_says_hello(world: &mut World) {
 async fn the_player_travels_to_docks_street(world: &mut World) {
     let (offset, _) =
         host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
+    host::run_heartbeat(world).await;
     world.round_ticks = host::wait_rounds_to_view(world, offset).await;
 }
 
 #[when(expr = "the player tries exert")]
 async fn the_player_tries_exert(world: &mut World) {
     let (offset, _) = host::send_player_line(world, "exert", "\"kind\":\"queued\"").await;
+    wait_model_call(&world.model).await;
+    host::run_heartbeat(world).await;
     world.round_ticks = host::wait_rounds_to_view(world, offset).await;
     host::wait_player_from(world, offset, "the roll lands").await;
 }
@@ -507,32 +511,36 @@ fn world_time_moved_one_round(world: &mut World) {
     let world_time = replay_world(host::find_pack(world)).world_time;
     assert_eq!(
         world_time,
-        world.world_time_before_ticks + 5,
+        world.world_time_before_ticks + 1,
         "the turn played another round"
     );
 }
 
-#[then(expr = "one round committed")]
-#[then(expr = "the queued line committed one round")]
-fn one_round_committed(world: &mut World) {
+#[then(expr = "one round ran")]
+#[then(expr = "the queued line ran in one round")]
+fn one_round_ran(world: &mut World) {
     assert_eq!(
         world.round_ticks,
-        [world.world_time_before_ticks + 5],
-        "more than one round committed"
+        [world.world_time_before_ticks + 1],
+        "more than one round ran"
     );
 }
 
-#[then(expr = "the model narrated the rolls in the same turn")]
-async fn the_model_narrated_the_rolls_in_the_same_turn(world: &mut World) {
-    let calls = world.model.wait_past_script().await;
-    let rolls = read_tool_results(&calls[1]);
-    assert!(rolls[0].1.contains("\"rolls\""), "{rolls:?}");
+#[then(expr = "the model narrated the rolls in a turn the round started")]
+fn the_model_narrated_the_rolls(world: &mut World) {
+    let observations = list_turn_observations(world);
+    let last = observations.last().expect("a turn");
+    assert_eq!(last["cause"], "round", "{last}");
+    let round = read_newest_round(last);
+    assert_eq!(round["is_new"], true, "{last}");
+    let rolls = round["rolls"].as_array();
+    assert!(rolls.is_some_and(|rolls| !rolls.is_empty()), "{last}");
 }
 
 #[when(expr = "a player queues travel while the model answers their say")]
 async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut World) {
     let pack = copy_pack("docks", "host-close-turns");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     let model = ScriptedModel::default();
     model.push(&[]);
     model.push(&[]);
@@ -541,17 +549,23 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
     host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
-    wait::until("the say's model call", async || match model.calls().len() {
-        1 => Ok(()),
-        calls => Err(calls),
-    })
-    .await;
+    wait_model_call(&model).await;
     let (offset, _) =
         host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
+    host::run_heartbeat(world).await;
     gm.advance(HOLD).await;
     world.round_ticks = host::wait_rounds_to_view(world, offset).await;
     stop_ai_gm(world, gm);
     world.pack = Some(pack);
+}
+
+/// Waits for the model's first call.
+async fn wait_model_call(model: &ScriptedModel) {
+    wait::until("a model call", async || match model.calls().len() {
+        0 => Err("no call"),
+        _ => Ok(()),
+    })
+    .await;
 }
 
 fn bind_free_listener() -> (TcpListener, String) {
@@ -581,10 +595,11 @@ const STUB_SAY: &[(&str, &str)] = &[("say", r#"{"to":"session","text":"STUB-SAY-
 
 #[when(expr = "a hung model call meets a queued player line")]
 async fn a_hung_model_call_meets_a_queued_player_line(world: &mut World) {
-    let (pack, _) = queue_travel(world, "host-hang").await;
+    let pack = queue_travel(world, "host-hang").await;
     let (stub_port, stub_log) = start_model_stub([Reply::Hang, Reply::Hang]);
     let gm = start_ai_gm(world, build_http_model(stub_port)).await;
     wait_stub(&stub_log, 1, 0).await;
+    host::run_heartbeat(world).await;
     gm.advance(MODEL_CALL_TIMEOUT).await;
     wait_stub(&stub_log, 1, 1).await;
     assert_eq!(
@@ -603,7 +618,7 @@ async fn a_hung_model_call_meets_a_queued_player_line(world: &mut World) {
 
 #[when(expr = "a model answers 500 once and then speaks")]
 async fn a_model_answers_500_once_and_then_speaks(world: &mut World) {
-    let (pack, _) = queue_travel(world, "host-retry").await;
+    let pack = queue_travel(world, "host-retry").await;
     let replies = [
         Reply::Status(500, "{\"error\":\"busy\"}"),
         Reply::Tools(STUB_SAY),
@@ -613,12 +628,13 @@ async fn a_model_answers_500_once_and_then_speaks(world: &mut World) {
     let gm = start_ai_gm(world, build_http_model(stub_port)).await;
     wait_stub(&stub_log, 1, 1).await;
     gm.advance(RETRY_BACKOFF).await;
+    wait_stub(&stub_log, 3, 3).await;
     end_http_turn(world, gm, pack, stub_log).await;
 }
 
 #[when(expr = "a model answers 401")]
 async fn a_model_answers_401(world: &mut World) {
-    let (pack, _) = queue_travel(world, "host-unauthorized").await;
+    let pack = queue_travel(world, "host-unauthorized").await;
     let (stub_port, stub_log) = start_model_stub([Reply::Status(401, UNAUTHORIZED_BODY)]);
     let gm = start_ai_gm(world, build_http_model(stub_port)).await;
     wait::text_after(&gm.err, 0, "model call returned 401").await;
@@ -627,7 +643,7 @@ async fn a_model_answers_401(world: &mut World) {
 
 #[when(expr = "a model answers with a redirect")]
 async fn a_model_answers_with_a_redirect(world: &mut World) {
-    let (pack, _) = queue_travel(world, "host-redirect").await;
+    let pack = queue_travel(world, "host-redirect").await;
     let (stub_port, stub_log) =
         start_model_stub([Reply::RedirectSameOrigin, Reply::Status(200, "")]);
     world.model_stub_log = Some(Arc::clone(&stub_log));
@@ -682,9 +698,10 @@ fn the_models_say_did_not_land(world: &mut World) {
     assert!(!tape.contains("STUB-SAY-FIXTURE"), "{tape}");
 }
 
-/// Waits for the queued travel's round, stops the AI GM, checks each post the stub read, and
+/// Runs the queued travel's round, stops the AI GM, checks each post the stub read, and
 /// keeps the AI GM's error text and the pack.
 async fn end_http_turn(world: &mut World, gm: AiGm, pack: PathBuf, stub_log: Arc<Mutex<StubLog>>) {
+    host::run_heartbeat(world).await;
     world.round_ticks = host::wait_rounds_to_view(world, world.player_text_offset).await;
     world.stderr = support::read_text(&gm.err);
     stop_ai_gm(world, gm);
@@ -694,24 +711,18 @@ async fn end_http_turn(world: &mut World, gm: AiGm, pack: PathBuf, stub_log: Arc
     world.pack = Some(pack);
 }
 
-/// A pack copy with Rowan claimed and travel queued while a GM held the claim, then let go.
-pub(crate) async fn queue_travel(world: &mut World, label: &str) -> (PathBuf, u64) {
+/// A pack copy, served in this process, with Rowan claimed and travel queued for the next
+/// heartbeat.
+pub(crate) async fn queue_travel(world: &mut World, label: &str) -> PathBuf {
     let pack = copy_pack("docks", label);
-    host::listen(world, &pack).await;
-    host::claim_gm(world).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     world.player_text_offset =
         host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"")
             .await
             .0;
-    assert_eq!(
-        replay_world(&pack).world_time,
-        world.world_time_before_ticks,
-        "travel committed before the host"
-    );
-    host::release_gm(world).await;
-    (pack, world.world_time_before_ticks)
+    pack
 }
 
 fn build_http_model(port: u16) -> HttpModel {

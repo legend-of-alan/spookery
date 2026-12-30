@@ -73,17 +73,18 @@ async fn the_operator_plays_n_rounds(world: &mut World, count: usize) {
     }
 }
 
-#[when(expr = "two players play, a GM commits one round, and the players leave")]
-async fn two_players_play_a_round(world: &mut World) {
+#[when(
+    expr = "two players play two rounds with a GM in the session for the second, and the players leave"
+)]
+async fn two_players_play_two_rounds(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "rowan").await;
     host::claim_actor(world, &pack, "harbormouse").await;
-    let _ = host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
-    let _ = host::send_actor_line(world, "harbormouse", "wait", "\"kind\":").await;
+    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"queued\"").await;
+    host::run_actor_line(world, "harbormouse", "wait").await;
     host::claim_gm(world).await;
-    let _ = host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
-    let _ = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
+    host::run_actor_line(world, "rowan", "wait").await;
     host::release_actor(world, "harbormouse").await;
     host::wait_players(world, 1).await;
     host::release_actor(world, "rowan").await;

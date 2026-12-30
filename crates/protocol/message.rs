@@ -9,11 +9,11 @@ use serde_json::{Map, Value};
 
 use crate::{
     ActorView, AreaSummary, AreaView, Audience, ChangeView, ClientMessage, CommandView,
-    CommitPayload, HostMessage, HostStatus, Outcome, PackSummary, Refusal, Speaker, WorldView,
+    HostMessage, HostStatus, Outcome, PackSummary, Refusal, RoundReport, Speaker, WorldView,
 };
 
 /// The wire version the login announces.
-pub const VERSION: u32 = 21;
+pub const VERSION: u32 = 22;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player or the GM can come back with its token.
@@ -127,17 +127,19 @@ pub enum HostPayload {
         target: Option<String>,
     },
     Say(Speech),
-    /// One committed round. Every claim gets it: each claimed PC's player and the GM.
+    /// One round that was not an empty tick. Every claim gets it: each claimed PC's player and the
+    /// GM. An empty tick, which changes only the clock, sends nothing, so `round_index` may skip.
     Round {
         round_index: u64,
         world_time: u64,
+        /// In the GM's copy only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        report: Option<RoundReport>,
     },
-    /// A player's own attempt outcome. No faces: the GM reads those in `committed`.
+    /// A player's own attempt outcome. No faces: the GM reads those in its `round`.
     AttemptOutcome {
         outcome: Outcome,
     },
-    /// The GM's reply to `commit`, after its rounds.
-    Committed(CommitPayload),
     /// The GM's reply to `status`.
     Status(Box<HostStatus>),
     ActorView(Box<ActorView>),
@@ -232,7 +234,6 @@ pub const COMMANDS: &[Command] = &[
     Command::new("perceive", Role::Gm),
     Command::new("queue", Role::Gm),
     Command::new("say", Role::Gm),
-    Command::new("commit", Role::Gm),
     Command::new("release", Role::Gm),
     Command::new("claim", Role::Gm),
 ];
@@ -303,7 +304,6 @@ pub fn generate_client_schema() -> schemars::Schema {
     generator.subschema_for::<crate::SayArgs>();
     generator.subschema_for::<crate::PerceiveArgs>();
     generator.subschema_for::<crate::QueueArgs>();
-    generator.subschema_for::<crate::CommitArgs>();
     generator.into_root_schema_for::<ClientMessage>()
 }
 
@@ -399,7 +399,7 @@ mod tests {
         };
         assert_eq!(
             login.to_text(),
-            r#"{"payload":{"kind":"login","version":21,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
+            r#"{"payload":{"kind":"login","version":22,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

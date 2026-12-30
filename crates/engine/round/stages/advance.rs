@@ -22,26 +22,45 @@ pub(crate) fn run(
     timestamp_utc: &str,
 ) -> Result<Time, Reason> {
     let round_index = world.round_index + 1;
-    let world_before = world.world_time;
+    let world_time_before = world.world_time;
     let ticks = choose_round_ticks(presence.players, &defs.world.time);
-    let world_after = world_before.saturating_add(ticks);
+    let world_time_after = world_time_before.saturating_add(ticks);
     let windows = [
         (WindowCount::Idle, habits::IDLE_ACT_WINDOW_TICKS),
         (WindowCount::Live, habits::LIVE_ACT_WINDOW_TICKS),
     ];
     world.set_round(round_index, timestamp_utc);
-    world.set_world_time(world_after);
-    world.expire_modifiers(world_after)?;
+    world.set_world_time(world_time_after);
+    world.expire_modifiers(world_time_after)?;
     for (window, ticks) in windows {
-        if world_before / ticks != world_after / ticks {
+        if world_time_before / ticks != world_time_after / ticks {
             world.reset_window_count(window)?;
         }
     }
     Ok(Time {
         round_index,
-        world_time_before: world_before,
-        world_time_after: world_after,
+        world_time_before,
+        world_time_after,
     })
+}
+
+/// Move `world`'s clock past `empty_tick_count` empty ticks, each a round with a player present
+/// that changed nothing else.
+pub(crate) fn skip_empty_ticks(
+    defs: &PackDefs,
+    world: &mut ecs::Writer<'_, Save>,
+    empty_tick_count: u64,
+) {
+    let ticks = defs
+        .world
+        .time
+        .live_ticks_per_round
+        .saturating_mul(empty_tick_count);
+    let world_time = world.world_time.saturating_add(ticks);
+    let round_index = world.round_index.saturating_add(empty_tick_count);
+    let last_round_at = world.last_round_at.clone();
+    world.set_round(round_index, &last_round_at);
+    world.set_world_time(world_time);
 }
 
 fn choose_round_ticks(players: u32, time: &pack_defs::world::Time) -> u64 {

@@ -1,8 +1,8 @@
 //! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, ActorSummary, CommitPayload, HostPayload, HostStatus, QueuedVerb, RefusedVerb, Roll,
-    ShowEffect, Speech, StatusPresence,
+    self, ActorSummary, HostPayload, HostStatus, QueuedVerb, RefusedVerb, RoundReport, ShowEffect,
+    Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -53,15 +53,6 @@ pub(super) fn build_for_attempts(
         .collect()
 }
 
-fn list_rolls<'a>(
-    reports: impl IntoIterator<Item = &'a engine::roll::Report>,
-) -> impl Iterator<Item = &'a Roll> {
-    reports.into_iter().filter_map(|report| match report {
-        engine::roll::Report::Rolled { roll: out, .. } => Some(out),
-        engine::roll::Report::Refused { .. } => None,
-    })
-}
-
 pub(super) fn build_view(view: &engine::View) -> HostPayload {
     HostPayload::ActorView(Box::new(protocol::ActorView {
         viewer_id: view.viewer_id.to_string(),
@@ -82,35 +73,25 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
     }))
 }
 
-/// The GM's reply to a commit, over every round it played. `journal_path` is the last round's
-/// that wrote the journal, or none when no round did.
-pub(super) fn build_committed(
-    state_rev: u64,
+/// What the round behind `output` did, for the GM.
+pub(super) fn build_round_report(
+    output: &engine::round::Output,
     actors_present: &[ActorId],
-    outputs: &[engine::round::Output],
-) -> HostPayload {
-    let journal_path =
-        (outputs.iter().rev()).find_map(|output| output.commit.as_ref()?.journal_path.clone());
-    let mut changed_keys: Vec<String> = Vec::new();
-    for key in outputs.iter().flat_map(|output| &output.changed_keys) {
-        if !changed_keys.contains(key) {
-            changed_keys.push(key.clone());
-        }
+) -> RoundReport {
+    let rolls = output.reports.iter().filter_map(|report| match report {
+        engine::roll::Report::Rolled { roll, .. } => Some(roll.clone()),
+        engine::roll::Report::Refused { .. } => None,
+    });
+    RoundReport {
+        player_verbs: output.player_verbs.clone(),
+        changed_keys: output.changed_keys.clone(),
+        rolls: rolls.collect(),
+        dice: output.dice.clone(),
+        show_effects: list_show_effects(&output.texts, actors_present),
+        refused: (output.reports.iter())
+            .filter_map(build_refused_verb)
+            .collect(),
     }
-    let reports = outputs.iter().flat_map(|output| &output.reports);
-    HostPayload::Committed(CommitPayload {
-        state_rev,
-        changed_keys,
-        journal_path,
-        rolls: list_rolls(reports.clone()).cloned().collect(),
-        dice: (outputs.iter())
-            .flat_map(|output| output.dice.iter().cloned())
-            .collect(),
-        show_effects: (outputs.iter())
-            .flat_map(|output| list_show_effects(&output.texts, actors_present))
-            .collect(),
-        refused: reports.filter_map(build_refused_verb).collect(),
-    })
 }
 
 /// One round's `show` effects that reached a claimed actor, each once with everyone who got
@@ -170,7 +151,6 @@ pub(super) fn build_status(
     world: &engine::ecs::World<engine::Save>,
     presence: &Presence,
     queued: &[Intent],
-    waiting_on: &[ActorId],
 ) -> HostPayload {
     HostPayload::Status(Box::new(HostStatus {
         presence: StatusPresence {
@@ -202,7 +182,6 @@ pub(super) fn build_status(
                 area_id: area_id.to_string(),
             })
             .collect(),
-        waiting_on: waiting_on.iter().map(ActorId::to_string).collect(),
         is_missed_truncated: false,
     }))
 }

@@ -49,7 +49,7 @@ pub(crate) fn commit_round(
 ) -> Result<Output, Reason> {
     let started = std::time::Instant::now();
     pending.push(world, round)?;
-    let checkpoint_due = is_checkpoint_due(defs.checkpoint_every, world.round_index);
+    let checkpoint_due = is_checkpoint_due(defs.checkpoint_every, world.state_rev);
     let is_full = pending.rounds().len() as u64 >= defs.commit_every;
     let journal_path = if checkpoint_due || is_full {
         let committed = commit_line(
@@ -112,8 +112,7 @@ fn commit_line(
     let save_bytes = save::emit(world)?.into_bytes();
     let state_hash = compute_blake2s_tagged(&save_bytes);
     let (change, header) = pending.build_change(world)?;
-    let round_index_before = world.round_index - change.rounds.len() as u64;
-    let mut tip = tip::read(root, change.state_rev_before, round_index_before)
+    let mut tip = tip::read(root, change.state_rev_before, pending.round_index_before())
         .map_err(|error| error.reason)?;
     if pending
         .state_hash()
@@ -131,10 +130,11 @@ fn commit_line(
     }
     let payload = tip::encode_lines(&mut lines, &state_hash, &mut tip)?;
     let mut journal_path = append_to_bundle(root, &tip.bundle_path, &payload, write_guard)?;
-    pending.restart_after(world.state_rev, header, &state_hash);
+    pending.restart_after(world, header, &state_hash);
     if let [_, line::Line::Checkpoint(committed)] = lines.as_slice() {
         let end_result = store_checkpoint(root, &save_bytes, committed, write_guard)
             .and_then(|()| close_checkpointed(root, write_guard));
+        pending.is_checkpoint_unwritten = end_result.is_err();
         if warn_if_left_open(end_result) {
             journal_path = journal_path.replace(storage::bundle::OPEN, storage::bundle::CLOSED);
             if let Some(trim_after) = trim_after {
@@ -186,8 +186,10 @@ pub(crate) fn write_verified_ref(
     write_atomic(&root.join(journal::refs::VERIFIED_FILE), json.as_bytes())
 }
 
-fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
-    every > 0 && round_index > 0 && round_index.is_multiple_of(every)
+/// Whether the round that moved the save to `state_rev` ends with a checkpoint, one coming
+/// `every` journaled rounds and migrates. Empty ticks do not move `state_rev`.
+fn is_checkpoint_due(every: u64, state_rev: u64) -> bool {
+    every > 0 && state_rev > 0 && state_rev.is_multiple_of(every)
 }
 
 /// Append `payload` to the bundle at `bundle_path`. The caller closed every checkpointed bundle

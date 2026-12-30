@@ -241,12 +241,7 @@ fn commit_mark(pack: &Path) -> ecs::World<Save> {
             Some("mira"),
         )
         .unwrap();
-    session
-        .commit_then_fast_forward(
-            &build_rowan_presence(),
-            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
-        )
-        .unwrap();
+    session.commit_round(&build_rowan_presence()).unwrap();
     replay_world(pack)
 }
 

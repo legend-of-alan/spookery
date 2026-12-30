@@ -30,24 +30,24 @@ Feature: The AI GM plays through model failures
 
   Scenario: A hung model call times out and the session keeps going
     When a hung model call meets a queued player line
-    Then the queued line committed one round
+    Then the queued line ran in one round
     And the AI GM is still connected
 
   Scenario: A model that answers 500 once is retried and its speech lands
     When a model answers 500 once and then speaks
     Then the model's say landed
-    And the queued line committed one round
+    And the queued line ran in one round
 
   Scenario: A model that answers 401 drops its say and shows the provider's error
     When a model answers 401
     Then the model's say did not land
-    And the queued line committed one round
+    And the queued line ran in one round
     And the error line shows the provider's text without the key
 
   Scenario: A model that answers with a redirect drops its say, names the status and is not followed
     When a model answers with a redirect
     Then the model's say did not land
-    And the queued line committed one round
+    And the queued line ran in one round
     And the error line reads "model call returned 307"
     And the redirect's path got no request
 
@@ -59,21 +59,23 @@ Feature: The AI GM plays through model failures
     When the player says "bye"
     Then the tape contains the text "bye"
     And world_time is 1080
+    When a heartbeat passes
+    Then rowan has run no verb
 
-  Scenario: Travel still commits one round after a model transport error
+  Scenario: Travel still runs in one round after a model transport error
     Given a docks session with the scripted AI GM and a claimed PC
     And a scripted model whose first call fails in transport
     When the player travels to Docks Street
-    Then one round committed
+    Then one round ran
     And Rowan is in docks_street
 
   Scenario: The rolls are narrated without another round
     Given a docks session with the scripted AI GM and a claimed PC
-    And a scripted model that ends the turn, then says the roll lands
+    And a scripted model that says the roll lands once the round has run
     When the player tries exert
-    Then one round committed
+    Then one round ran
     And the tape contains the text "the roll lands"
-    And the model narrated the rolls in the same turn
+    And the model narrated the rolls in a turn the round started
     And world time moved one round
 
   Scenario: Through play and a stub model, speech plays no round, travel plays one, and the AI GM writes a span for each turn and model call
@@ -96,9 +98,9 @@ Feature: The AI GM plays through model failures
       | a collector that redirects     | the AI GM did not follow the collector's redirect                                                |
       | a malformed URL                | the AI GM log holds one warning naming the OTLP endpoint but not its value, beside its span file |
 
-  Scenario: A verb queued while the model answers a player's speech still commits one round
+  Scenario: A verb queued while the model answers a player's speech still runs in one round
     When a player queues travel while the model answers their say
-    Then the queued line committed one round
+    Then the queued line ran in one round
 
   Scenario: The AI GM dials the game port
     Given a docks session

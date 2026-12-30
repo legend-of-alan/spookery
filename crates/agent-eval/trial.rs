@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
 use spookery_protocol::{GameAddr, HostPayload};
-use tokio::sync::{oneshot, Notify};
+use tokio::sync::{oneshot, watch, Notify};
 use tokio::task::JoinSet;
 use tracing::Instrument;
 
@@ -173,13 +173,12 @@ async fn run_gm_turns(
     http_model: &Arc<HttpModel>,
     timeout: Duration,
 ) -> Result<Trial, String> {
-    let turn_ends = Arc::new(gm::TurnEnds::default());
+    let (ended_turn_count_tx, mut ended_turn_count_rx) = watch::channel(0);
     let transcript = Arc::new(Mutex::new(Vec::new()));
-    let gm_connection =
-        gm::Connection::open(game_addr, Arc::clone(&transcript), Arc::clone(&turn_ends)).await?;
+    let gm_connection = gm::Connection::open(game_addr, Arc::clone(&transcript)).await?;
     let gm_model = gm::Model {
         http_model: Arc::clone(http_model),
-        turn_ends: Arc::clone(&turn_ends),
+        ended_turn_count_tx,
     };
     let listening = Arc::new(Notify::new());
     let report = {
@@ -190,17 +189,16 @@ async fn run_gm_turns(
             }
         }
     };
-    let mut ended_turn_count = turn_ends.subscribe();
     let players = async {
         listening.notified().await;
         let mut drains = JoinSet::new();
         for (_, mut connection) in send_player_lines(case, game_addr).await? {
             drains.spawn(async move { while let Some(Ok(_)) = connection.recv().await {} });
         }
-        (ended_turn_count
+        (ended_turn_count_rx
             .wait_for(|count| *count >= case.gm_turn_count.get())
             .await)
-            .expect("run_gm_turns holds the turn count's sender");
+            .expect("the agent holds the turn count's sender");
         Ok::<(), String>(())
     };
     let outcome = tokio::select! {

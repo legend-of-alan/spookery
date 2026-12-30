@@ -2,7 +2,7 @@
 source: crates/client-ui/terminal/window.rs
 expression: shown
 ---
- SPOOKERY                                                                                                       Rowan · round 2 · tick 1090
+ SPOOKERY                                                                                                       Rowan · round 2 · tick 1082
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ╭ Transcript ──────────────────────────────────────────────────────────╮╭ Docks Shop ────────────────────╮╭ Stats │ Carried │ Known ───────╮
 │▌ Docks Shop                                                          ││Here: Aldric at 4,1, You at 2,0 ││Assassination debt: 2/6 ━━──────│
@@ -14,11 +14,11 @@ expression: shown
 │GM: good evening                                                      ││Items here                      ││Tide: 3/10              ━━──────│
 │› exert                                                               ││Lamp oil: 3 at 2,0              ││                                │
 │Your action is queued.                                                ││                                ││                                │
-│── round 1 · tick 1085 ──                                             ││                                ││                                │
+│── round 1 · tick 1081 ──                                             ││                                ││                                │
 │◆ Your roll succeeded.                                                ││                                ││                                │
 │› take lamp_oil                                                       ││                                ││                                │
 │Your action is queued.                                                ││                                ││                                │
-│── round 2 · tick 1090 ──                                             ││                                ││                                │
+│── round 2 · tick 1082 ──                                             ││                                ││                                │
 │You gained the Lamp oil.                                              ││                                ││                                │
 │› travel stairs                                                       ││                                ││                                │
 │The stair door is locked. [NO_EXIT]                                   ││                                ││                                │

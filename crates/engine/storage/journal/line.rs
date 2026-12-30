@@ -18,10 +18,11 @@ use crate::storage::save;
 use crate::storage::save::diff::{self, Rows};
 use crate::Reason;
 
-/// The line a session has not committed yet: the rounds committed since the last line, the rows they
-/// changed, and the save's header and `state_rev` where the line starts.
+/// The line a session has not committed yet: the rounds played since the last line, the rows they
+/// changed, and the save's header, `state_rev` and `round_index` where the line starts.
 pub(crate) struct Pending {
     state_rev_before: u64,
+    round_index_before: u64,
     rounds: Vec<Round>,
     changed_row_keys: BTreeSet<RowKey>,
     last_added_row_keys: BTreeSet<RowKey>,
@@ -29,6 +30,8 @@ pub(crate) struct Pending {
     /// The save hash this session's last committed line was checked with. `None` until it
     /// commits one.
     state_hash: Option<String>,
+    /// Whether the last checkpoint this session committed has files left to write.
+    pub(crate) is_checkpoint_unwritten: bool,
 }
 
 impl Pending {
@@ -37,11 +40,13 @@ impl Pending {
         let (_, header) = diff::build(save, &BTreeSet::new(), &Rows::new())?;
         Ok(Self {
             state_rev_before: save.state_rev,
+            round_index_before: save.round_index,
             rounds: Vec::new(),
             changed_row_keys: BTreeSet::new(),
             last_added_row_keys: BTreeSet::new(),
             header,
             state_hash: None,
+            is_checkpoint_unwritten: false,
         })
     }
 
@@ -95,16 +100,22 @@ impl Pending {
         Ok((change, header))
     }
 
+    /// The round the line before this one ended at.
+    pub(crate) fn round_index_before(&self) -> u64 {
+        self.round_index_before
+    }
+
     /// The save hash this session's last committed line was checked with.
     pub(crate) fn state_hash(&self) -> Option<&str> {
         self.state_hash.as_deref()
     }
 
-    /// Start the next line at `state_rev`, the line before it committed with `state_hash`, from
-    /// `header`.
-    pub(crate) fn restart_after(&mut self, state_rev: u64, header: Rows, state_hash: &str) {
+    /// Start the next line at `save`, whose header is `header`, the line before it committed with
+    /// `state_hash`.
+    pub(crate) fn restart_after(&mut self, save: &Save, header: Rows, state_hash: &str) {
         self.state_hash = Some(state_hash.to_string());
-        self.state_rev_before = state_rev;
+        self.state_rev_before = save.state_rev;
+        self.round_index_before = save.round_index;
         self.rounds.clear();
         self.changed_row_keys.clear();
         self.last_added_row_keys.clear();
@@ -144,7 +155,6 @@ pub struct Round {
     pub intents: Vec<Intent>,
     pub refused: Vec<gate::Refusal>,
     pub effects: Vec<Effect>,
-    pub fast_forward: bool,
     /// Dice lines from this round. Empty when the round rolled none.
     pub dice: Vec<String>,
     /// Steps off the standard order. Empty when the round followed it.

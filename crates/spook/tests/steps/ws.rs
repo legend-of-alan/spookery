@@ -12,7 +12,7 @@ use super::host::{self, wait};
 #[when(expr = "a player connects to the game port")]
 async fn a_player_connects_to_the_game_port(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;
     world.last_reply = support::read_text(&connection.text);
@@ -79,24 +79,21 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
     assert!(heard.get("reply_to").is_none(), "{heard}");
 }
 
-#[then(expr = "the GM gets the round and then the commit reply")]
-fn the_gm_gets_the_round_then_the_reply(world: &mut World) {
-    let messages = host::parse_messages(&world.last_reply);
-    let kinds: Vec<&Value> = messages
-        .iter()
-        .map(|message| &message["payload"]["kind"])
-        .collect();
-    assert_eq!(kinds, ["round", "committed"], "{messages:?}");
-    assert!(
-        messages[0]["seq"].as_u64() < messages[1]["seq"].as_u64(),
-        "{messages:?}"
+#[then(expr = "the GM gets the round with a report of the player's wait")]
+fn the_gm_gets_the_round_with_a_report(world: &mut World) {
+    let round = host::parse_message(&world.last_reply);
+    let player_verbs = &round["payload"]["report"]["player_verbs"];
+    assert_eq!(
+        *player_verbs,
+        json!([{ "actor": "rowan", "verb": "wait" }]),
+        "{round}"
     );
-    world.player_text_since_offset = messages[0].to_string();
 }
 
-#[then(expr = "the player hears that round under the same seq")]
+#[then(expr = "the player hears that round under the same seq, without the report")]
 async fn the_player_hears_that_round(world: &mut World) {
-    let round: Value = serde_json::from_str(&world.player_text_since_offset).unwrap();
+    let mut round = host::parse_message(&world.last_reply);
+    round["payload"].as_object_mut().unwrap().remove("report");
     let heard = host::wait_player_from(world, world.player_text_offset, "\"kind\":\"round\"").await;
     let heard = parse_messages(&heard)
         .into_iter()

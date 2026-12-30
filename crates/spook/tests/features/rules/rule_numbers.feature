@@ -3,16 +3,16 @@ Feature: Dice and arithmetic in rule numbers
   Scenario: Damage dice roll from the round seed and replay the same
     Given a docks session
     When the pack's hit adds "2d6" to vigor
-    And the player hits and the GM commits
+    And the player hits and a heartbeat runs it
     Then Rowan's vigor rose by the 2d6 faces
-    And the GM commit reply shows the 2d6 faces
+    And the GM's round shows the 2d6 faces
     And the player text has no dice faces
     And spook verify passes
 
   Scenario Outline: A rule number reads an actor's or an area's meter, min, max and minus, and division rounds down
     Given a docks session
     When the pack's hit adds "<expression>" to vigor
-    And the player hits and the GM commits
+    And the player hits and a heartbeat runs it
     Then Rowan's vigor is <vigor>
 
     Examples:
@@ -27,7 +27,7 @@ Feature: Dice and arithmetic in rule numbers
   Scenario Outline: Advantage keeps the higher d20 and disadvantage the lower
     Given a docks session
     When the pack's hit adds "<dice>" to vigor
-    And the player hits and the GM commits
+    And the player hits and a heartbeat runs it
     Then Rowan's vigor rose by the <kept> face of 2d20k
 
     Examples:
@@ -65,7 +65,7 @@ Feature: Dice and arithmetic in rule numbers
   Scenario Outline: An NPC habit rolls its effect dice
     Given a docks session
     When Mira's habit <adds>
-    And the GM queues Aldric's wait and commits
+    And a GM joins, queues Aldric's wait and a heartbeat runs it
     Then Mira's vigor rose by the 1d4 face
 
     Examples:

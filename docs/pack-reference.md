@@ -61,7 +61,7 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 
 ## Pack
 
-`checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected.
+`checkpoint_every` is optional. It is the number of journaled rounds and migrates between journal checkpoints. A round with a player present that changed nothing but the clock is not journaled and does not count. A migrate writes no checkpoint, so when the count comes due on one, the next checkpoint is a whole count later. The default is 100. Zero is rejected.
 
 `commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 
@@ -984,7 +984,7 @@ meters:
 
 `world/world.yaml` holds what the world itself starts with, how its game time runs against real time, its cycles, and how actors move. `flags`, `meter_bases` and `notes` are start fields, and `time`, `cycles` and `movement` are shared, as [Start and shared fields](#start-and-shared-fields) says. Each note has `id`, `to`, an optional `area` and `text`, like the `note` [effect](#effects). Check refuses two notes with one id, a `to` that is not a cast id and an `area` that is not an area.
 
-Game time is counted in ticks, and players and the GM see plain ticks. `time` may be left out, and so may each of its keys, which then keeps the default the file below shows. `idle` is `on` or `off`, and says whether rounds play while no player is present. `round_every_real_seconds` is real seconds between wakes, `idle_ticks_per_round` and `live_ticks_per_round` are the ticks one round writes, `idle_catchup_max_rounds` is the most rounds one catch-up runs, `idle_max_ticks_per_real_hour` is the ticks one real hour of absence may write, and `max_fastforward_rounds` is the most rounds played while every present PC is busy. `cycles` names each cycle a `cycle` condition reads, with its length in ticks; it may be left out. Check refuses an `idle` that is not `on` or `off`, a negative number, a `round_every_real_seconds` or `idle_ticks_per_round` of 0, and a cycle of 0 ticks.
+Game time is counted in ticks, and players and the GM see plain ticks. `time` may be left out, and so may each of its keys, which then keeps the default the file below shows. `idle` is `on` or `off`, and says whether rounds play while no player is present. `heartbeat_ms` is the real milliseconds between rounds while a player is present, and `round_every_real_seconds` is the real seconds between them while none is. `live_ticks_per_round` and `idle_ticks_per_round` are the ticks one round takes, with and without a player present. So by default a verb that costs 10 ticks takes 6 real seconds. `idle_catchup_max_rounds` is the most rounds one catch-up runs, and `idle_max_ticks_per_real_hour` is the ticks one real hour of absence may write. `cycles` names each cycle a `cycle` condition reads, with its length in ticks; it may be left out. Check refuses an `idle` that is not `on` or `off`, a negative number, a `heartbeat_ms`, `round_every_real_seconds` or `idle_ticks_per_round` of 0, and a cycle of 0 ticks.
 
 `movement.max_climb` is how much higher than their own tile an actor may step, a whole number of 0 or more. It is 1 when left out.
 
@@ -1002,10 +1002,10 @@ time:
   idle: on
   round_every_real_seconds: 300
   idle_ticks_per_round: 60
-  live_ticks_per_round: 5
+  live_ticks_per_round: 1
+  heartbeat_ms: 600
   idle_catchup_max_rounds: 12
   idle_max_ticks_per_real_hour: 480
-  max_fastforward_rounds: 12
 cycles:
   day: 1440
 movement:

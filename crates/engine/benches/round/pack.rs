@@ -1,30 +1,21 @@
 //! A fresh docks copy shaped for one workload.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use spookery_engine::testing;
 
 use crate::workload::{Mode, Shape, Workload, DOCKS_ACTOR_COUNT};
 
-/// The docks NPCs whose idle habits the bench turns off.
-const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
-
 /// The width and height the bench gives the shop's grid, and how many extra actors stand in one
 /// row of it.
 const SHOP_SIDE: usize = 64;
 
-/// A docks copy with no idle NPCs, the workload's extra actors, its commit mode and its shape's
+/// A docks copy with no habits, the workload's extra actors, its commit mode and its shape's
 /// rules, and a save matched to those files.
 pub(crate) fn build(workload: &Workload) -> PathBuf {
     let pack_dir = testing::copy_pack("docks", "bench");
-    for npc_id in IDLE_NPCS {
-        let cast_path = pack_dir.join(format!("cast/{npc_id}.yaml"));
-        let text = fs::read_to_string(&cast_path).expect("the cast file reads");
-        let ineligible_text = text.replace("  eligible: true\n", "  eligible: false\n");
-        assert_ne!(ineligible_text, text, "{npc_id} was already ineligible");
-        fs::write(&cast_path, ineligible_text).expect("the cast file writes");
-    }
+    testing::turn_off_habits(&pack_dir);
     let shop_path = pack_dir.join("world/areas/docks_shop.yaml");
     let text = fs::read_to_string(&shop_path).expect("the shop file reads");
     let wide_text = text.replace("size: [5, 4]", &format!("size: [{SHOP_SIDE}, {SHOP_SIDE}]"));
@@ -48,12 +39,26 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
         Shape::Cascade => {
             let street_path = pack_dir.join("world/areas/docks_street.yaml");
             testing::append(&street_path, STREET_CASCADE);
+            set_position(&pack_dir, "rowan", [2, 0], [3, 0]);
+            set_position(&pack_dir, "wren", [2, 0], [3, 0]);
+            set_position(&pack_dir, "bram", [4, 1], [2, 0]);
         }
         Shape::Refused => testing::append(&pack_dir.join("rules/verbs.yaml"), OVERREACH),
         Shape::Quiet | Shape::Simple | Shape::Rolls => {}
     }
     testing::match_save_to_pack(&pack_dir);
     pack_dir
+}
+
+/// Move `actor_id` from the tile `from` to the tile `to` in the save.
+fn set_position(pack_dir: &Path, actor_id: &str, from: [i32; 2], to: [i32; 2]) {
+    let save_path = pack_dir.join("state/save.yaml");
+    let text = fs::read_to_string(&save_path).expect("the save reads");
+    let render =
+        |[x, y]: [i32; 2]| format!("  {actor_id}:\n    position:\n      - {x}\n      - {y}\n");
+    let moved_text = text.replace(&render(from), &render(to));
+    assert_ne!(moved_text, text, "{actor_id} stands somewhere else");
+    fs::write(&save_path, moved_text).expect("the save writes");
 }
 
 /// Costs 1 rest, adds 5 lamp oil to the shop's 4 and removes 10, which is refused

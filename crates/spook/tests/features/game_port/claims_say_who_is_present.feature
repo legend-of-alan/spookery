@@ -2,9 +2,9 @@ Feature: Claims say who is present
 
   Scenario: The players condition counts claimed PCs
     Given a pack with a habit rule that requires players == 0
-    When "rowan" claims and a round commits
+    When "rowan" claims and a heartbeat runs a round
     Then the habit does not fire
-    When "rowan" leaves and a round commits
+    When "rowan" leaves and a heartbeat runs a round
     Then the habit fires
 
   Scenario: Say routing reaches only claimed PCs

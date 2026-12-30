@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use cucumber::{given, then};
-use spookery_engine::testing::{read_area_id, replay_world};
+use spookery_engine::testing::{read_act, read_area_id, replay_world};
 
 use super::host;
 use crate::support;
@@ -33,6 +33,12 @@ fn round_index_is(world: &mut World, round_index: u64) {
     );
 }
 
+#[then(expr = "{word} has run no verb")]
+fn an_actor_has_run_no_verb(world: &mut World, actor_id: String) {
+    let now = replay_world(host::find_pack(world));
+    assert_eq!(read_act(&now, &actor_id).last_act_round, 0);
+}
+
 #[then(expr = "world_time is {int}")]
 fn world_time_is(world: &mut World, world_time_ticks: u64) {
     assert_eq!(
@@ -58,4 +64,10 @@ fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
     let actor_id = support::resolve_id(&defs, &actor);
     let flags = support::read_flags(&now, &actor_id);
     assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
+}
+
+#[then(expr = "the host status shows no queued verb")]
+async fn the_host_status_shows_no_queued_verb(world: &mut World) {
+    let payload = host::read_status(world).await;
+    assert_eq!(payload["queued"], serde_json::json!([]), "{payload}");
 }

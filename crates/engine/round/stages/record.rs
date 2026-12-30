@@ -11,6 +11,7 @@ use crate::round::stages::recipient_filter;
 pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     let mut output = round::Output {
         reports: std::mem::take(&mut round.ledger.reports),
+        player_verbs: std::mem::take(&mut round.ledger.player_verbs),
         dice: round.ledger.dice.clone(),
         changed_keys: Vec::new(),
         texts: Vec::new(),
@@ -27,10 +28,9 @@ pub(crate) fn run(
     round: &mut round::Round<'_>,
     time: advance::Time,
     queue: &[Intent],
-    fast_forward: bool,
 ) -> (round::Output, line::Round) {
     let output = take_output(round);
-    let line_round = take(round, time, queue, fast_forward);
+    let line_round = take(round, time, queue);
     (output, line_round)
 }
 
@@ -40,7 +40,6 @@ pub(crate) fn take(
     round: &mut round::Round<'_>,
     time: advance::Time,
     queue: &[Intent],
-    fast_forward: bool,
 ) -> line::Round {
     let ledger = std::mem::take(&mut round.ledger);
     line::Round {
@@ -51,7 +50,6 @@ pub(crate) fn take(
         intents: queue.to_vec(),
         refused: ledger.refusals,
         effects: ledger.effects,
-        fast_forward,
         dice: ledger.dice,
         extra_steps: ledger.extra_steps,
         shown_hash: String::new(),

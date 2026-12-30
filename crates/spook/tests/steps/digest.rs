@@ -66,13 +66,8 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
 #[given(expr = "a docks session with {string} claimed and no GM")]
 async fn a_docks_session_with_one_pc_and_no_gm(world: &mut World, actor: String) {
     let pack = crate::support::copy_pack("docks", "host-round");
-    host::listen(world, &pack).await;
-    let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
-    host::claim_actor(world, &pack, &actor).await;
-    host::wait_stdout(world, "the player's printout", |text| {
-        text.matches(PRINTOUT_END).count() > printed
-    })
-    .await;
+    host::serve_in_process(world, &pack).await;
+    claim_and_wait_printout(world, &pack, &actor).await;
     world.pack = Some(pack);
 }
 
@@ -83,7 +78,11 @@ async fn a_docks_session_with_a_pack_key_and_one_pc(
     rounds: u64,
     actor: String,
 ) {
-    serve_with_one_pc(world, &key, rounds, "", &actor).await;
+    let pack = crate::support::copy_pack("docks", "host-check");
+    support::set_pack_rounds(&pack, &key, rounds);
+    host::serve_in_process(world, &pack).await;
+    claim_and_wait_printout(world, &pack, &actor).await;
+    world.pack = Some(pack);
 }
 
 #[given(
@@ -96,23 +95,23 @@ async fn a_docks_session_with_a_pack_key_run_flags_and_one_pc(
     flags: String,
     actor: String,
 ) {
-    serve_with_one_pc(world, &key, rounds, &flags, &actor).await;
-}
-
-/// Serve a docks copy with `key` set to `rounds` from `spook run` given `flags`, and claim
-/// `actor` once its printout arrives.
-async fn serve_with_one_pc(world: &mut World, key: &str, rounds: u64, flags: &str, actor: &str) {
-    let pack = crate::support::copy_pack("docks", "host-check");
-    support::set_pack_rounds(&pack, key, rounds);
+    let pack = crate::support::copy_pack("docks", "host-flags");
+    spookery_engine::testing::turn_off_habits(&pack);
+    support::set_pack_rounds(&pack, &key, rounds);
     let flag_args: Vec<&str> = flags.split_whitespace().collect();
     host::listen_with_flags(world, &pack, &flag_args).await;
+    claim_and_wait_printout(world, &pack, &actor).await;
+    world.pack = Some(pack);
+}
+
+/// Claims `actor` and returns once the claim's printout arrives.
+async fn claim_and_wait_printout(world: &mut World, pack: &std::path::Path, actor: &str) {
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
-    host::claim_actor(world, &pack, actor).await;
+    host::claim_actor(world, pack, actor).await;
     host::wait_stdout(world, "the player's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
     .await;
-    world.pack = Some(pack);
 }
 
 #[when(expr = "round 1's intents are taken out of its line")]
@@ -157,15 +156,15 @@ fn the_host_has_said_once_that_verification_failed(world: &mut World, round_inde
     assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
 }
 
-#[then(expr = "spook run stops having said once that verification failed at round {int}")]
-fn spook_run_stops_having_said_once(world: &mut World, round_index: u64) {
+#[then(expr = "the host stops having said once that verification failed at round {int}")]
+fn the_host_stops_having_said_once(world: &mut World, round_index: u64) {
     let stdout = stop_and_read_stdout(world);
     let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
     assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
 }
 
-#[then(expr = "spook run stops having said two different divergences at round {int}")]
-fn spook_run_stops_having_said_two_different_divergences(world: &mut World, round_index: u64) {
+#[then(expr = "the host stops having said two different divergences at round {int}")]
+fn the_host_stops_having_said_two_different_divergences(world: &mut World, round_index: u64) {
     let stdout = stop_and_read_stdout(world);
     let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
     let divergence_lines: Vec<&str> = stdout
@@ -176,15 +175,13 @@ fn spook_run_stops_having_said_two_different_divergences(world: &mut World, roun
     assert_ne!(divergence_lines[0], divergence_lines[1], "{stdout}");
 }
 
-/// Stop the live spook run, and read everything it printed on stdout.
+/// Stops the host, and reads everything it printed.
 fn stop_and_read_stdout(world: &mut World) -> String {
-    let process = host::find_live_mut(world).process.as_mut();
-    let process = process.unwrap_or_else(|| panic!("spook run is not running"));
-    let (stdout, drains) = (process.stdout.clone(), std::mem::take(&mut process.drains));
+    let in_process = host::find_live_mut(world).in_process.as_mut();
+    let in_process = in_process.unwrap_or_else(|| panic!("no host runs in this process"));
+    let (stdout, drain) = (in_process.stdout.clone(), in_process.stdout_drain.take());
     host::stop(world);
-    for drain in drains {
-        let _ = drain.join();
-    }
+    drain.map(std::thread::JoinHandle::join);
     support::read_text(&stdout)
 }
 
@@ -195,11 +192,11 @@ async fn waits_each_round_printed(world: &mut World, actor: String, count: usize
     }
 }
 
-#[when(expr = "spook run stops and starts again")]
-async fn spook_run_stops_and_starts_again(world: &mut World) {
+#[when(expr = "the host stops and starts again")]
+async fn the_host_stops_and_starts_again(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::stop(world);
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
 }
 
 #[when(expr = "the operator runs status")]
@@ -208,8 +205,8 @@ async fn the_operator_runs_status(world: &mut World) {
     host::run(world, &["status", &pack]).await;
 }
 
-#[when(expr = "the operator stops spook run")]
-fn the_operator_stops_spook_run(world: &mut World) {
+#[when(expr = "the operator stops the host")]
+fn the_operator_stops_the_host(world: &mut World) {
     host::stop(world);
 }
 
@@ -218,7 +215,10 @@ fn the_operator_stops_spook_run(world: &mut World) {
 #[then(expr = "{string} has waited once")]
 async fn has_waited_once(world: &mut World, actor: String) {
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
-    host::send_actor_line(world, &actor, "wait", "\"kind\":").await;
+    host::send_actor_line(world, &actor, "wait", "\"kind\":\"queued\"").await;
+    if host::find_live(world).in_process.is_some() {
+        host::run_heartbeat(world).await;
+    }
     host::wait_stdout(world, "the wait's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
@@ -228,7 +228,7 @@ async fn has_waited_once(world: &mut World, actor: String) {
 #[when(expr = "{string} waits three times")]
 async fn waits_three_times(world: &mut World, actor: String) {
     for _ in 0..3 {
-        host::send_actor_line(world, &actor, "wait", "\"kind\":").await;
+        host::run_actor_line(world, &actor, "wait").await;
     }
 }
 

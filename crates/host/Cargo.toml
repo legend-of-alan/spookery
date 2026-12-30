@@ -8,6 +8,10 @@ license.workspace = true
 
 [lib]
 path = "lib.rs"
+bench = false
+
+[features]
+testing = []
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
@@ -24,7 +28,12 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 spookery-engine = { path = "../engine", features = ["testing"] }
+spookery-host = { path = ".", features = ["testing"] }
 tokio = { version = "1", features = ["test-util"] }
+
+[[bench]]
+name = "broadcast"
+harness = false
 
 [lints]
 workspace = true

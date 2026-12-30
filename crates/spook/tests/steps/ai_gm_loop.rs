@@ -1,6 +1,6 @@
 //! The AI GM's turn loop against a real host: perceive first, carry the pack's gm_brief,
-//! recover from a refusal, queue several NPCs, stop at the model call limit, outwait the
-//! GM turn's step timeout, and read each commit once.
+//! recover from a refusal, queue several NPCs, stop at the model call limit and outwait the
+//! GM turn's step timeout.
 
 use std::fs;
 use std::path::Path;
@@ -20,7 +20,6 @@ use super::scripted_gm::{read_tool_results, start_ai_gm};
 /// The longest the agent lets one step of a GM turn take.
 const STEP_TIMEOUT: Duration = Duration::from_secs(300);
 
-const END_TURN: (&str, &str) = ("end_turn", "{}");
 const QUEUE_MIRA_WAIT: (&str, &str) = ("queue", r#"{"actor":"mira","verb":"wait"}"#);
 pub(super) const QUEUE_BRIAR_STRIKE: (&str, &str) = (
     "queue",
@@ -109,37 +108,35 @@ async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce
     for npc in ["mira", "aldric"] {
         assert_eq!(support::read_area_id(&ecs_world, npc), "docks_shop");
     }
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
 #[given(expr = "a docks session with Harbormouse claimed beside Briar")]
 async fn a_docks_session_with_harbormouse_beside_briar(world: &mut World) {
-    let pack = copy_pack("docks", "ai-gm-commit");
-    host::listen(world, &pack).await;
+    let pack = copy_pack("docks", "ai-gm-round");
+    host::serve_in_process(world, &pack).await;
     host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
 
 #[given(expr = "a docks session with a claimed PC who has queued a verb")]
 async fn a_docks_session_with_a_queued_verb(world: &mut World) {
-    let (pack, _) = super::ai_gm::queue_travel(world, "ai-gm-stuck").await;
+    let pack = super::ai_gm::queue_travel(world, "ai-gm-stuck").await;
     world.pack = Some(pack);
 }
 
 #[given(expr = "a docks session with a claimed PC and the AI GM connected")]
 async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-quiet");
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
     start_ai_gm_once(world).await;
 }
 
-#[given(
-    expr = "a scripted model that perceives as Mira, then has Mira say hello, then ends the turn"
-)]
+#[given(expr = "a scripted model that perceives as Mira, then has Mira say hello")]
 fn a_model_that_perceives_first(world: &mut World) {
     world
         .model
@@ -148,30 +145,25 @@ fn a_model_that_perceives_first(world: &mut World) {
         "say",
         r#"{"to":{"area":"docks_shop"},"text":"hello","as":"mira"}"#,
     )]);
-    world.model.push(&[END_TURN]);
 }
 
-#[given(expr = "a scripted model that perceives as Mira and as Rowan, then ends the turn")]
+#[given(expr = "a scripted model that perceives as Mira and as Rowan")]
 fn a_model_that_perceives_mira_and_rowan(world: &mut World) {
     world.model.push(&[
         ("perceive", r#"{"scope":{"actor":"mira"}}"#),
         ("perceive", r#"{"scope":{"actor":"rowan"}}"#),
     ]);
-    world.model.push(&[END_TURN]);
 }
 
-#[given(expr = "a scripted model that perceives the shop and the world, then ends the turn")]
+#[given(expr = "a scripted model that perceives the shop and the world")]
 fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
     world.model.push(&[
         ("perceive", r#"{"scope":{"area":"docks_shop"}}"#),
         ("perceive", r#"{"scope":"world"}"#),
     ]);
-    world.model.push(&[END_TURN]);
 }
 
-#[given(
-    expr = "a scripted model that perceives the shop, the street, the loft and as Mira, then ends the turn"
-)]
+#[given(expr = "a scripted model that perceives the shop, the street, the loft and as Mira")]
 fn a_model_that_perceives_three_areas_and_mira(world: &mut World) {
     world.model.push(&[
         ("perceive", r#"{"scope":{"area":"docks_shop"}}"#),
@@ -179,7 +171,6 @@ fn a_model_that_perceives_three_areas_and_mira(world: &mut World) {
         ("perceive", r#"{"scope":{"area":"loft"}}"#),
         ("perceive", r#"{"scope":{"actor":"mira"}}"#),
     ]);
-    world.model.push(&[END_TURN]);
 }
 
 #[given(expr = "a scripted model that queues a verb Mira can't play")]
@@ -188,18 +179,18 @@ fn a_model_that_queues_a_bad_verb(world: &mut World) {
         .model
         .push(&[("queue", r#"{"actor":"mira","verb":"fly"}"#)]);
     world.model.push(&[QUEUE_MIRA_WAIT]);
-    world.model.push(&[END_TURN]);
 }
 
-#[given(
-    expr = "a scripted model that queues a verb for Mira and a verb for Aldric, then ends the turn"
-)]
+#[given(expr = "a scripted model that queues a verb for Mira and a verb for Aldric")]
 fn a_model_that_queues_two_npcs(world: &mut World) {
     world.model.push(&[
         QUEUE_MIRA_WAIT,
         ("queue", r#"{"actor":"aldric","verb":"wait"}"#),
     ]);
-    world.model.push(&[END_TURN]);
+}
+
+#[when(expr = "the model's next turn narrates")]
+fn the_next_turn_narrates(world: &mut World) {
     let say = format!(r#"{{"to":"session","text":"{NARRATION}"}}"#);
     world.model.push(&[("say", &say)]);
 }
@@ -209,21 +200,6 @@ fn a_model_that_queues_two_npcs(world: &mut World) {
 )]
 fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
     world.model.push(&[QUEUE_BRIAR_STRIKE]);
-}
-
-/// Each strike rolls a d20, so the rolls tell the commits apart.
-#[given(
-    expr = "a scripted model that queues Briar's strike on Harbormouse and commits, {int} times in one turn"
-)]
-fn a_model_that_strikes_and_commits(world: &mut World, count: usize) {
-    world
-        .model
-        .push(&[QUEUE_BRIAR_STRIKE, END_TURN].repeat(count));
-}
-
-#[given(expr = "a scripted model that ends the turn")]
-fn a_model_that_ends_the_turn(world: &mut World) {
-    world.model.push(&[END_TURN]);
 }
 
 #[given(expr = "a scripted model that only ever calls perceive")]
@@ -300,9 +276,7 @@ async fn the_player_then_says(world: &mut World, text: String) {
 
 #[when(expr = "the GM's turn runs")]
 async fn the_gms_turn_runs(world: &mut World) {
-    world.player_text_offset = host::read_player_text_offset(world);
     start_ai_gm_once(world).await;
-    host::wait_rounds_to_view(world, world.player_text_offset).await;
 }
 
 #[when(expr = "the session stays quiet for longer than the GM turn's step timeout")]
@@ -315,18 +289,6 @@ async fn the_session_stays_quiet(world: &mut World) {
 pub(super) fn read_last_results(world: &World) -> Vec<(String, String)> {
     let calls = world.model.calls();
     read_tool_results(calls.last().expect("a model call"))
-}
-
-#[then(expr = "the end_turn result shows {string} to {string}")]
-fn the_end_turn_result_shows(world: &mut World, text: String, recipient_id: String) {
-    let results = read_last_results(world);
-    let committed = results
-        .iter()
-        .filter_map(|(_, result)| serde_json::from_str::<Value>(result).ok())
-        .find(|result| result["kind"] == "committed")
-        .unwrap_or_else(|| panic!("no end_turn result\n{results:?}"));
-    let show_effects = serde_json::json!([{ "text": text, "recipients": [recipient_id] }]);
-    assert_eq!(committed["show_effects"], show_effects, "{committed}");
 }
 
 /// The observation each turn opened with, in turn order: the observation of the first call of
@@ -347,16 +309,16 @@ pub(super) fn list_turn_observations(world: &World) -> Vec<Value> {
     calls.iter().filter_map(parse_turn_observation).collect()
 }
 
-/// The last entry of the observation's `recent_commits`.
-pub(super) fn read_newest_commit(observation: &Value) -> &Value {
-    let recent_commits = observation["recent_commits"].as_array();
-    (recent_commits.and_then(|commits| commits.last())).unwrap_or_else(|| panic!("{observation}"))
+/// The last entry of the observation's `recent_rounds`.
+pub(super) fn read_newest_round(observation: &Value) -> &Value {
+    let recent_rounds = observation["recent_rounds"].as_array();
+    (recent_rounds.and_then(|rounds| rounds.last())).unwrap_or_else(|| panic!("{observation}"))
 }
 
-#[then(expr = "that observation's newest commit refuses {string}")]
+#[then(expr = "that observation's newest round refuses {string}")]
 fn that_observation_refuses(world: &mut World, refused: String) {
     let observation = &world.last_observation;
-    let listed = super::round_output::list_refused_verbs(read_newest_commit(observation));
+    let listed = super::round_output::list_refused_verbs(read_newest_round(observation));
     assert_eq!(listed, refused, "{observation}");
 }
 
@@ -465,42 +427,26 @@ fn the_next_call_carries_the_refusal(world: &mut World, code: String) {
     );
 }
 
-#[then(expr = "the scripted model queues wait for Mira and ends the turn")]
-fn the_model_queues_wait_and_ends_the_turn(world: &mut World) {
+#[then(expr = "the scripted model queues wait for Mira")]
+fn the_model_queues_wait(world: &mut World) {
     let results = read_last_results(world);
-    assert_eq!(results.len(), 3, "{results:?}");
+    assert_eq!(results.len(), 2, "{results:?}");
     assert!(results[1].1.contains("\"kind\":\"queued\""), "{results:?}");
     assert!(results[1].1.contains("\"actor\":\"mira\""), "{results:?}");
-    assert!(
-        results[2].1.contains("\"kind\":\"committed\""),
-        "{results:?}"
-    );
 }
 
-#[then(expr = "one round is committed")]
-#[then(expr = "the client commits the round itself")]
-async fn one_round_is_committed(world: &mut World) {
-    assert_eq!(
-        host::wait_rounds_to_view(world, world.player_text_offset)
-            .await
-            .len(),
-        1
-    );
-}
-
-#[then(expr = "the round resolves the player's, Mira's and Aldric's verbs together")]
-async fn the_round_resolves_three_verbs(world: &mut World) {
-    assert_one_round_plays(world, &["rowan", "mira", "aldric"]).await;
-}
-
-/// The first player hears one round, and each of `actor_ids` acted in the last round played.
-pub(super) async fn assert_one_round_plays(world: &World, actor_ids: &[&str]) {
+/// The first player hears one round, and each of the actors `names` lists, joined by `, `,
+/// acted in it.
+#[then(expr = "that round played the verbs of {string}")]
+async fn that_round_played_the_verbs_of(world: &mut World, names: String) {
     let rounds = host::wait_rounds_to_view(world, world.player_text_offset).await;
     assert_eq!(rounds.len(), 1, "{rounds:?}");
-    let now = replay_world(host::find_pack(world));
-    for actor_id in actor_ids {
-        let last_act_round = read_act(&now, actor_id).last_act_round;
-        assert_eq!(last_act_round, now.round_index, "{actor_id}");
+    let pack = host::find_pack(world);
+    let defs = support::load_defs(pack);
+    let now = replay_world(pack);
+    for name in names.split(", ") {
+        let last_act_round = read_act(&now, &support::resolve_id(&defs, name)).last_act_round;
+        assert_eq!(last_act_round, now.round_index, "{name}");
     }
 }
 
@@ -510,11 +456,17 @@ async fn the_player_sees_the_narration(world: &mut World) {
     assert!(!seen.contains("\"dice\""), "{seen}");
 }
 
+/// Runs heartbeats until the AI GM prints the warning.
 #[then(expr = "the GM reports that the model call limit stopped its turn after {int} calls")]
 async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
     let warning = format!("model call limit: the GM turn stopped after {count} model calls");
-    wait::text_after(&gm.err, 0, &warning).await;
+    wait::until(&warning, async || {
+        host::run_heartbeat(world).await;
+        let err_text = support::read_text(&gm.err);
+        err_text.contains(&warning).then_some(()).ok_or(err_text)
+    })
+    .await;
 }
 
 #[then(expr = "the AI GM is still connected")]

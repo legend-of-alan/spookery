@@ -17,14 +17,11 @@ use crate::{Agent, Connection, Error, Model, ToolCall};
 /// The ids of the tools that each send the host command of the same id.
 const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
 
-/// The tool the agent answers with `commit`.
-const END_TURN: &str = "end_turn";
-
 /// The `queue` arguments the model's tool list offers.
 const QUEUE_ARG_KEYS: [&str; 3] = ["actor", "verb", "target"];
 
 /// The GM's tools as a chat-completions `tools` list: perceive, say and queue with parameters
-/// from the client schema, `queue` offering only `QUEUE_ARG_KEYS`, and end_turn.
+/// from the client schema, `queue` offering only `QUEUE_ARG_KEYS`.
 pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     let schema: Value = serde_json::from_str(CLIENT_SCHEMA).expect("client schema");
     let args = |type_id: &str| &schema["$defs"][type_id];
@@ -46,13 +43,8 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         build_function(
             queue,
-            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. The result's `kind` is `queued`, with the `actor` and `verb` queued and the `target` when there is one, or `refused`.",
+            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. It runs in the next round. The result's `kind` is `queued`, with the `actor` and `verb` queued and the `target` when there is one, or `refused`.",
             &queue_args,
-        ),
-        build_function(
-            END_TURN,
-            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state, except the act counts. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice`, `show_effects` and `refused` are left out when empty.",
-            &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
 });
@@ -81,15 +73,14 @@ pub(crate) async fn handle<M: Model, Conn: Connection>(
         (tool_id, Some(args)) if HOST_COMMAND_IDS.contains(&tool_id) => {
             agent.send_command(tool_id, args).await?
         }
-        (END_TURN, Some(_)) => agent.commit().await?,
         _ => HostPayload::Refused(Reason::Schema.into()),
     };
     Ok(emit_result(&agent.state().pack, payload))
 }
 
 /// One reply as the model reads it in a tool result: an actor's view or an area as `perceive`
-/// shows it, the kept fields of a `say`, `queued` or `committed` reply, a refusal, and any other
-/// reply, such as the world view, as sent.
+/// shows it, the kept fields of a `say` or `queued` reply, a refusal, and any other reply, such as
+/// the world view, as sent.
 pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
         HostPayload::ActorView(view) => return emit_json(&perceive::ActorReply::new(pack, *view)),
@@ -101,7 +92,6 @@ pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
             target,
             ..
         } => Reply::Queued(observation::QueuedVerb::new(actor_id, verb_id, target)),
-        HostPayload::Committed(commit) => Reply::Committed(observation::Commit::from(commit)),
         HostPayload::Refused(refusal) => Reply::Refused(refusal),
         other => return emit_json(&other),
     };
@@ -113,14 +103,13 @@ fn emit_json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("tool result json")
 }
 
-/// A tool result that answers `say`, `queue` or `end_turn`, or refuses a call, named by its
+/// A tool result that answers `say` or `queue`, or refuses a call, named by its
 /// `kind` as the host's reply is. Sent from the agent to the model.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Reply {
     Say(Say),
     Queued(observation::QueuedVerb),
-    Committed(observation::Commit),
     Refused(Refusal),
 }
 

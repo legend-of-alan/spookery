@@ -427,7 +427,7 @@ mod tests {
         );
 
         let round_index = host.session.world().round_index;
-        host.wake().unwrap();
+        host.run_due_rounds().unwrap();
         assert!(host.session.world().round_index > round_index);
 
         let (conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);

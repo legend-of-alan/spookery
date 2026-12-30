@@ -1,9 +1,10 @@
-//! The host, the one owner of the session and its claims: connections, commands, say and rounds.
+//! The host, the one owner of the session and its claims: connections, commands and say.
 //! Every message it sends but a login takes the next `seq` from its one counter.
 
 mod claims;
 mod dispatch;
 mod player;
+mod rounds;
 mod verification;
 
 use std::collections::BTreeMap;
@@ -13,10 +14,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 use spookery_engine::{startup, ActorId, Presence, Reason};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::oneshot;
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
+use super::heartbeat::Heartbeat;
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
@@ -24,15 +26,6 @@ use crate::protocol::{
     COMMANDS, RECONNECT_WINDOW, VERSION,
 };
 use claims::{Claim, Claims};
-
-/// Commit a queued round, then fast-forward while every claimed PC is busy.
-/// An empty queue only fast-forwards.
-pub(crate) fn commit_then_fast_forward(
-    session: &mut spookery_engine::Session,
-    presence: &Presence,
-) -> Result<Vec<spookery_engine::round::Output>, Reason> {
-    session.commit_then_fast_forward(presence, read_clock_unix_secs())
-}
 
 /// The host clock's seconds since the Unix epoch, the one read of the host's clock. A clock set
 /// before the epoch reads as 0.
@@ -42,7 +35,7 @@ pub fn read_clock_unix_secs() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Sent from the game port, the wake timer and a claim's reconnect timer to the host thread.
+/// Sent from the game port, the heartbeat and a claim's reconnect timer to the host thread.
 pub(super) enum Request {
     /// A new connection for `role`. A GM connection takes the GM claim when it is free.
     Open {
@@ -62,7 +55,8 @@ pub(super) enum Request {
         conn_id: ConnId,
         ack: oneshot::Sender<()>,
     },
-    Wake,
+    /// A heartbeat is due.
+    Heartbeat,
     /// Sent by a claim's reconnect timer: release each claim whose connection stayed gone past
     /// the reconnect window.
     ReleaseLapsedClaims,
@@ -100,8 +94,10 @@ pub(crate) struct Host {
     verb_ids: Vec<String>,
     /// What each login says of the pack's assets.
     asset_bundle: AssetBundle,
-    /// Each send restarts the wake timer.
-    wake_timer_restart_tx: watch::Sender<u64>,
+    heartbeat: Heartbeat,
+    /// Whether the host console already shows that rounds fail. The next round that does not fail
+    /// clears it.
+    is_failure_reported: bool,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
     reconnect_timer_tx: Sender<Request>,
     out: Box<dyn Write>,
@@ -111,7 +107,7 @@ impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
         asset_bundle: AssetBundle,
-        wake_timer_restart_tx: watch::Sender<u64>,
+        heartbeat: Heartbeat,
         reconnect_timer_tx: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
@@ -122,7 +118,8 @@ impl Host {
             seq: 0,
             verb_ids,
             asset_bundle,
-            wake_timer_restart_tx,
+            heartbeat,
+            is_failure_reported: false,
             reconnect_timer_tx,
             out,
         }
@@ -135,6 +132,7 @@ impl Host {
             verification::report_divergence(&mut *self.out, divergence);
         }
         loop {
+            self.heartbeat.set_pace(self.choose_pace());
             let request = rx.recv().map_err(|_| Error::Reason(Reason::NotInSpec))?;
             let mut handled = Ok(());
             match request {
@@ -145,8 +143,8 @@ impl Host {
                     reply,
                 } => {
                     let opened = self.open(conn_id, role, messages_tx);
-                    let took = opened.is_ok();
-                    if reply.send(opened).is_err() && took {
+                    let is_open = opened.is_ok();
+                    if reply.send(opened).is_err() && is_open {
                         if self.claims.gm_conn_id() == Some(conn_id) {
                             self.release_gm();
                         }
@@ -165,7 +163,7 @@ impl Host {
                     self.drop_connection(conn_id);
                     let _ = ack.send(());
                 }
-                Request::Wake => handled = self.wake(),
+                Request::Heartbeat => handled = self.run_due_rounds(),
                 Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
                 Request::Stop => {
                     self.claims = Claims::default();
@@ -189,7 +187,7 @@ impl Host {
     /// its login carries the claim's token. While the GM claim's connection is gone, a GM
     /// connection opens with no claim. A GM connection while another drives the GM claim is
     /// refused, and the connection sends that refusal itself.
-    fn open(
+    pub(crate) fn open(
         &mut self,
         conn_id: ConnId,
         role: Role,
@@ -264,7 +262,11 @@ impl Host {
             })
     }
 
-    fn handle_message(&mut self, conn_id: ConnId, received: Result<ClientMessage, MessageRefusal>) {
+    pub(crate) fn handle_message(
+        &mut self,
+        conn_id: ConnId,
+        received: Result<ClientMessage, MessageRefusal>,
+    ) {
         let Some(role) = self
             .claims
             .get_connection(conn_id)
@@ -295,7 +297,6 @@ impl Host {
         let presence = self.claims.build_presence();
         let reply = gm::run(&mut self.session, &presence, &payload.kind, &payload.args)
             .unwrap_or_else(Reply::new_refusal);
-        self.notify_after_rounds(&reply.outputs);
         match &reply.speech {
             Some(speech) => self.notify_recipients(speech, Some((conn_id, id))),
             None => self.reply(conn_id, id, reply.payload),
@@ -311,96 +312,6 @@ impl Host {
         self.claims.gm_claim = None;
         let _ = writeln!(self.out, "gm claim released");
         let _ = self.out.flush();
-    }
-
-    /// Commits the idle rounds due while nobody holds a claim. When one committed, the wake timer
-    /// restarts, and a verification runs when one of them committed a checkpoint. A claim whose
-    /// connection dropped holds until the host releases it.
-    fn wake(&mut self) -> Result<(), Reason> {
-        if !self.claims.pc_claims.is_empty() || self.claims.gm_claim.is_some() {
-            return Ok(());
-        }
-        let outputs = self
-            .session
-            .commit_due_idle_rounds(read_clock_unix_secs())?;
-        self.restart_wake_timer_and_verify(&outputs);
-        Ok(())
-    }
-
-    /// The one order after rounds: a `round` to every claim, then each player's attempt
-    /// outcomes, view and texts, then the digest, then the wake timer restarts, and a
-    /// verification runs when a round committed a checkpoint.
-    fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
-        if outputs.is_empty() {
-            return;
-        }
-        let players: Vec<ActorId> = self
-            .claims
-            .pc_claims
-            .iter()
-            .map(|claim| claim.actor_id.clone())
-            .collect();
-        for commit in outputs.iter().filter_map(|output| output.commit.as_ref()) {
-            let seq = self.next_seq();
-            let payload = HostPayload::Round {
-                round_index: commit.round_index,
-                world_time: commit.world_time,
-            };
-            let round = dispatch::stamp_message(seq, None, payload);
-            for actor_id in &players {
-                self.send_to_pc(actor_id, round.clone());
-            }
-            self.send_to_gm(round);
-        }
-        let presence = self.claims.build_presence();
-        for actor_id in players {
-            let mut payloads: Vec<HostPayload> = outputs
-                .iter()
-                .flat_map(|output| message_payload::build_for_attempts(&output.reports, &actor_id))
-                .collect();
-            match perceive_view(&self.session, &presence, &actor_id) {
-                Ok(view) => payloads.push(view),
-                Err(code) => payloads.push(HostPayload::Refused(code.into())),
-            }
-            for output in outputs {
-                for text in message_payload::list_viewer_texts(&output.texts, &actor_id) {
-                    payloads.push(HostPayload::Text { text });
-                }
-                for viewer_changes in &output.seen {
-                    if viewer_changes.viewer_id == actor_id && !viewer_changes.changes.is_empty() {
-                        payloads.push(HostPayload::Changes {
-                            viewer_id: actor_id.to_string(),
-                            changes: viewer_changes.changes.clone(),
-                        });
-                    }
-                }
-            }
-            for payload in payloads {
-                self.notify_pc(&actor_id, payload);
-            }
-        }
-        self.write_digest(outputs);
-        self.restart_wake_timer_and_verify(outputs);
-    }
-
-    /// After rounds: restart the wake timer, and run a verification when a round committed a
-    /// checkpoint. No rounds, nothing to do.
-    fn restart_wake_timer_and_verify(&mut self, outputs: &[spookery_engine::round::Output]) {
-        if outputs.is_empty() {
-            return;
-        }
-        self.restart_wake_timer();
-        if outputs
-            .iter()
-            .any(spookery_engine::round::Output::has_checkpoint)
-        {
-            self.verify();
-        }
-    }
-
-    fn restart_wake_timer(&self) {
-        self.wake_timer_restart_tx
-            .send_modify(|count| *count = count.wrapping_add(1));
     }
 
     /// Drops a connection. Dropping it cancels its socket. A claim it drove, the GM's or a PC's,
@@ -424,14 +335,6 @@ impl Host {
         }
         self.claims.take_connection(conn_id);
     }
-
-    fn write_digest(&mut self, outputs: &[spookery_engine::round::Output]) {
-        let text = self.session.render_digest(outputs);
-        if !text.is_empty() {
-            let _ = self.out.write_all(text.as_bytes());
-            let _ = self.out.flush();
-        }
-    }
 }
 
 /// A command's arguments, or `None` when they do not fit its type.
@@ -451,14 +354,14 @@ fn perceive_view(
 /// A host on `pack` with no console, and the requests its reconnect timers send.
 #[cfg(test)]
 fn build_for_test(pack: &std::path::Path) -> (Host, Receiver<Request>) {
-    let (wake_timer_restart_tx, _) = watch::channel(0);
+    let (heartbeat, _) = Heartbeat::new(std::time::Duration::ZERO, std::time::Duration::ZERO);
     let (reconnect_timer_tx, requests_rx) = std::sync::mpsc::channel();
     let session = spookery_engine::testing::resume(pack);
     let asset_bundle = super::assets::build_bundle(&session).unwrap().summary;
     let host = Host::new(
         session,
         asset_bundle,
-        wake_timer_restart_tx,
+        heartbeat,
         reconnect_timer_tx,
         Box::new(std::io::sink()),
     );

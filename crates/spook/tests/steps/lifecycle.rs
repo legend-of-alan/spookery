@@ -191,7 +191,8 @@ fn rowan_plays_both(world: &mut World, first: String, second: String) {
 fn rounds_pass_until(world: &mut World, tick: u64) {
     let mut session = open(world.pack.as_ref().unwrap());
     while session.world().world_time < tick {
-        commit_pair_round(&mut session);
+        let output = commit_pair_round(&mut session);
+        world.refusals = support::list_refusals(&output.reports);
     }
     assert_eq!(session.world().world_time, tick);
 }
