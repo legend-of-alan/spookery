@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 
+use serde::Serialize;
 use serde_json::{Map, Value};
 use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
 use tokio::time;
@@ -168,23 +169,37 @@ impl Claim {
         last_seq: u64,
         view_or_status: &HostPayload,
     ) -> (Vec<HostMessage>, bool) {
-        let mut total_bytes = serde_json::to_string(view_or_status)
-            .expect("a HostPayload always serializes")
-            .len();
-        let mut is_missed_truncated = last_seq < self.last_lost_seq;
-        let mut missed_messages = VecDeque::new();
         let newest_first = (self.kept_messages.iter().rev())
-            .take_while(|message| message.seq.is_some_and(|seq| seq > last_seq));
-        for message in newest_first {
-            total_bytes += message.to_text().len() + ",".len();
-            if total_bytes > RECONNECT_CAP_BYTES {
-                is_missed_truncated = true;
-                break;
-            }
-            missed_messages.push_front(message.clone());
-        }
-        (missed_messages.into(), is_missed_truncated)
+            .take_while(|message| message.seq.is_some_and(|seq| seq > last_seq))
+            .cloned();
+        let (missed_messages, is_any_left_out) = take_newest_that_fit(newest_first, view_or_status);
+        let is_missed_truncated = is_any_left_out || last_seq < self.last_lost_seq;
+        (missed_messages, is_missed_truncated)
     }
+}
+
+/// The entries of `newest_first` that fit in `RECONNECT_CAP_BYTES` with the payload sent after
+/// them, returned oldest first. Also whether any was left out.
+fn take_newest_that_fit<T: Serialize>(
+    newest_first: impl Iterator<Item = T>,
+    view_or_status: &HostPayload,
+) -> (Vec<T>, bool) {
+    let mut total_bytes = count_json_bytes(view_or_status);
+    let mut fitting_entries = VecDeque::new();
+    for entry in newest_first {
+        total_bytes += count_json_bytes(&entry) + ",".len();
+        if total_bytes > RECONNECT_CAP_BYTES {
+            return (fitting_entries.into(), true);
+        }
+        fitting_entries.push_front(entry);
+    }
+    (fitting_entries.into(), false)
+}
+
+fn count_json_bytes(value: &impl Serialize) -> usize {
+    serde_json::to_string(value)
+        .expect("a wire type always serializes")
+        .len()
 }
 
 impl Host {
@@ -343,8 +358,9 @@ impl Host {
     }
 }
 
-/// The reply to a claim: the PC, its token, the round and tick of `world`, `scrollback`, and the
-/// newest messages after `last_seq` that fit with the `view` sent after it.
+/// The reply to a claim: the PC, its token, the round and tick of `world`, the newest lines of
+/// `scrollback` and the newest messages after `last_seq`, each cut to what fits with the `view`
+/// sent after it.
 fn build_claim_reply(
     world: &engine::ecs::World<engine::Save>,
     claim: &Claim,
@@ -353,15 +369,15 @@ fn build_claim_reply(
     view: &HostPayload,
 ) -> HostPayload {
     let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq, view);
+    let newest_speech_first =
+        (scrollback.iter().rev()).map(|tape_line| message_payload::build_speech(tape_line, false));
+    let (scrollback, _) = take_newest_that_fit(newest_speech_first, view);
     HostPayload::Claimed {
         actor_id: claim.actor_id.to_string(),
         token: claim.token.clone(),
         round_index: world.round_index,
         world_time: world.world_time,
-        scrollback: scrollback
-            .iter()
-            .map(|speech| message_payload::build_speech(speech, false))
-            .collect(),
+        scrollback,
         missed_messages,
         is_missed_truncated,
     }

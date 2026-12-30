@@ -13,7 +13,7 @@ use spookery_protocol::{Audience, Speaker};
 /// Size bound for `state/tape.jsonl`. An append that would pass it first drops the oldest half.
 const MAX_BYTES: u64 = 1024 * 1024;
 
-/// How many lines of speech a new claim's scrollback carries.
+/// The most lines of speech a new claim's scrollback carries.
 const SCROLLBACK_LINES: usize = 20;
 
 /// One tape line, written by the engine and relayed by the host to players and the GM.

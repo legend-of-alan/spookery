@@ -10,6 +10,7 @@ use spookery_client_ui::text;
 use crate::support::{self, copy_pack};
 use crate::World;
 
+use super::claims;
 use super::host::{self, wait};
 
 #[when(expr = "the player says {string}")]
@@ -224,21 +225,37 @@ async fn serve_docks_copy(world: &mut World) -> PathBuf {
     pack
 }
 
-#[given(expr = "the GM has said {int} numbered lines to {string}")]
-async fn the_gm_has_said_numbered_lines(world: &mut World, count: usize, actor: String) {
-    say_lines(world, &actor, count).await;
+#[given(expr = "the GM has said {int} lines of {int} bytes to {string}")]
+async fn the_gm_has_said_lines_of_bytes(
+    world: &mut World,
+    count: usize,
+    text_bytes: usize,
+    actor_id: String,
+) {
+    say_lines(world, &actor_id, claims::build_texts(count, text_bytes)).await;
 }
 
 #[given(expr = "the GM has said {int} lines to {string} and then {int} lines to {string}")]
 async fn the_gm_has_said_lines_then_more(
     world: &mut World,
     first_count: usize,
-    first: String,
+    first_actor_id: String,
     second_count: usize,
-    second: String,
+    second_actor_id: String,
 ) {
-    say_lines(world, &first, first_count).await;
-    world.said_lines = say_lines(world, &second, second_count).await;
+    let text_bytes = 8;
+    say_lines(
+        world,
+        &first_actor_id,
+        claims::build_texts(first_count, text_bytes),
+    )
+    .await;
+    say_lines(
+        world,
+        &second_actor_id,
+        claims::build_texts(second_count, text_bytes),
+    )
+    .await;
 }
 
 #[when(expr = "{string} leaves and claims again")]
@@ -255,13 +272,11 @@ async fn leaves_and_claims_again(world: &mut World, actor: String) {
     host::claim_actor(world, &pack, &actor).await;
 }
 
-#[then(expr = "the replayed lines are {string} through {string}, in order")]
-fn the_replayed_lines_are(world: &mut World, start: String, end: String) {
-    let start = parse_line_index(&start);
-    let end = parse_line_index(&end);
-    let expected: Vec<String> = (start..=end).map(|index| format!("line{index}")).collect();
-    let actor = find_latest_actor(world);
-    assert_eq!(list_replayed_texts(world, &actor), expected);
+#[then(expr = "the replayed lines are the newest {int}, in order")]
+fn the_replayed_lines_are_the_newest(world: &mut World, kept_count: usize) {
+    let actor_id = find_latest_actor(world);
+    let newest_lines = &world.said_lines[world.said_lines.len() - kept_count..];
+    assert_eq!(list_replayed_texts(world, &actor_id), newest_lines);
 }
 
 #[then(expr = "the replayed lines ride in the claim's reply")]
@@ -288,20 +303,20 @@ fn gets_exactly_those_lines(world: &mut World, actor: String, count: usize) {
     assert_eq!(list_replayed_texts(world, &actor), world.said_lines);
 }
 
-async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> {
+/// The GM says each of `texts` to `actor_id`. `said_lines` keeps them.
+async fn say_lines(world: &mut World, actor_id: &str, texts: Vec<String>) {
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
-    let texts: Vec<String> = (0..count).map(|index| format!("line{index}")).collect();
-    let to = serde_json::json!({ "actor": actor });
+    let to = serde_json::json!({ "actor": actor_id });
     for speech in host::say_lines_as_gm(world, &to, &texts).await {
         let recipient_ids = speech["recipients"].as_array();
         assert!(
-            recipient_ids.is_some_and(|ids| ids.iter().any(|id| id == actor)),
-            "the line was not addressed to {actor}: {speech}"
+            recipient_ids.is_some_and(|ids| ids.iter().any(|id| id == actor_id)),
+            "the line was not addressed to {actor_id}: {speech}"
         );
     }
-    texts
+    world.said_lines = texts;
 }
 
 fn find_latest_actor(world: &mut World) -> String {
@@ -342,10 +357,4 @@ fn find_last_claimed(world: &World, actor: &str) -> Value {
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .rfind(|message| message["payload"]["kind"] == "claimed")
         .unwrap_or_else(|| panic!("{actor} has no claimed message"))
-}
-
-fn parse_line_index(text: &str) -> usize {
-    text.strip_prefix("line")
-        .and_then(|rest| rest.parse().ok())
-        .unwrap_or_else(|| panic!("{text} is not a numbered line"))
 }

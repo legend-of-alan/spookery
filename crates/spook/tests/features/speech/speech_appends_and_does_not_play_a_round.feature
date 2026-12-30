@@ -33,12 +33,18 @@ Feature: Speech appends to the tape and does not play a round
     And save.yaml matches the bytes from before the line
     And round index is 0
 
-  Scenario: A rejoining player gets the newest speech
+  Scenario Outline: A rejoining player gets the newest speech, at most 20 lines and 48 KiB with the view
     Given a docks session with "rowan" claimed
-    And the GM has said 300 numbered lines to "rowan"
+    And the GM has said <count> lines of <text_bytes> bytes to "rowan"
     When "rowan" leaves and claims again
-    Then the replayed lines are "line280" through "line299", in order
+    Then the replayed lines are the newest <kept>, in order
     And the replayed lines ride in the claim's reply
+    And rowan can look
+
+    Examples:
+      | count | text_bytes | kept |
+      | 300   | 8          | 20   |
+      | 20    | 4000       | 11   |
 
   Scenario: Speech for someone else doesn't use up the replay window
     Given a docks session with "rowan" and "wren" claimed
