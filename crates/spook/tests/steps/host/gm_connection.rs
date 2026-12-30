@@ -8,7 +8,7 @@ use crate::World;
 pub(crate) const MESSAGES_PER_SECOND: usize = 5;
 
 /// Connects a GM, which takes the free GM claim, and keeps the token its login carries. It then
-/// reads `status`, because the host closes a connection that sends nothing.
+/// reads `status`, because the host closes a connection that sends no message.
 pub(crate) async fn claim_gm(world: &mut World) {
     let (gm, first_line) = open_gm(world).await;
     let login = parse_message(&first_line);

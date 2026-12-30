@@ -64,7 +64,7 @@ impl Claims {
     }
 
     /// The PC held by the claim `token` names.
-    fn get_actor_by_token(&self, token: &str) -> Option<ActorId> {
+    fn get_actor_id_by_token(&self, token: &str) -> Option<ActorId> {
         self.pc_claims
             .iter()
             .find(|claim| claim.token == token)
@@ -76,6 +76,10 @@ impl Claims {
         self.pc_claims
             .iter_mut()
             .find(|claim| claim.actor_id == *actor_id)
+    }
+
+    fn remove_actor_claim(&mut self, actor_id: &ActorId) {
+        self.pc_claims.retain(|claim| claim.actor_id != *actor_id);
     }
 
     pub(super) fn get_connection(&self, conn_id: ConnId) -> Option<&Connection> {
@@ -186,7 +190,8 @@ impl Claim {
 impl Host {
     /// A claim takes a free PC, or by its token takes back one this player held. The reply
     /// is `claimed`, then a view. On success the claim moves to this connection, so any
-    /// connection that held it lets go.
+    /// connection that held it lets go. When the reply cannot be queued, this
+    /// connection is dropped, a free PC stays free and a claim named by its token stays as it was.
     pub(super) fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
         let claim_args = try_parse_args::<ClaimArgs>(args)
             .filter(|_| self.claims.get_pc_claim(conn_id).is_none());
@@ -197,7 +202,7 @@ impl Host {
                 .map(|(actor_id, scrollback)| (actor_id, scrollback, 0)),
             Some(ClaimArgs::Token(TokenClaimArgs { token, last_seq })) => self
                 .claims
-                .get_actor_by_token(&token)
+                .get_actor_id_by_token(&token)
                 .map(|actor_id| (actor_id, Vec::new(), last_seq))
                 .ok_or(Reason::UnknownId),
             None => Err(Reason::Schema),
@@ -210,9 +215,7 @@ impl Host {
             Ok(view) => view,
             Err(code) => {
                 if is_new_claim {
-                    self.claims
-                        .pc_claims
-                        .retain(|claim| claim.actor_id != actor_id);
+                    self.claims.remove_actor_claim(&actor_id);
                 }
                 return self.reply(conn_id, id, HostPayload::Refused(code.into()));
             }
@@ -221,6 +224,12 @@ impl Host {
         let world = self.session.world();
         let claim_reply = build_claim_reply(world, claim, &scrollback, last_seq, &view);
         self.reply(conn_id, id, claim_reply);
+        if self.claims.get_connection(conn_id).is_none() {
+            if is_new_claim {
+                self.claims.remove_actor_claim(&actor_id);
+            }
+            return;
+        }
         tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !is_new_claim, "PC claimed");
         if let Some(claim) = self.claims.get_actor_claim_mut(&actor_id) {
             claim.conn_id = Some(conn_id);
@@ -355,5 +364,112 @@ fn build_claim_reply(
             .collect(),
         missed_messages,
         is_missed_truncated,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::atomic::AtomicU64;
+    use std::time::Duration;
+
+    use serde_json::{json, Value};
+    use spookery_engine::testing;
+
+    use crate::connection::{self, ConnId, MessageReceiver};
+    use crate::host::{self, Host, Request};
+    use crate::protocol::{Role, RECONNECT_WINDOW};
+
+    /// Dropping the receiver closes the connection's outbound queue.
+    fn open_player_connection(
+        host: &mut Host,
+        next_conn_id: &AtomicU64,
+    ) -> (ConnId, MessageReceiver) {
+        let conn_id = ConnId::new(next_conn_id);
+        let (messages_tx, messages_rx) = connection::open_queue();
+        assert!(host.open(conn_id, Role::Pc, messages_tx).is_ok());
+        (conn_id, messages_rx)
+    }
+
+    fn send_claim(host: &mut Host, conn_id: ConnId, args: &Value) {
+        let message = json!({ "id": "claim", "payload": { "kind": "claim", "args": args } });
+        let message = serde_json::from_value(message).unwrap();
+        host.handle_message(conn_id, Ok(message));
+    }
+
+    /// The payload that answers the claim, once the connection has dropped.
+    async fn read_claim_reply(messages_rx: MessageReceiver) -> Value {
+        let mut messages: Vec<Value> = Vec::new();
+        let sink = async |text: String| {
+            messages.push(serde_json::from_str(&text).unwrap());
+            true
+        };
+        connection::write_messages(sink, messages_rx).await;
+        let reply = messages
+            .iter_mut()
+            .find(|message| message["reply_to"] == "claim")
+            .expect("a reply to the claim");
+        reply["payload"].take()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_claim_whose_reply_is_not_queued_leaves_the_pc_free_and_idle_rounds_running() {
+        let pack = testing::copy_pack("docks", "unsent-claim");
+        let (mut host, _requests_rx) = host::build_for_test(&pack);
+        let next_conn_id = AtomicU64::new(1);
+
+        let (closed_queue_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+        drop(messages_rx);
+        send_claim(
+            &mut host,
+            closed_queue_conn_id,
+            &json!({ "actor": "rowan" }),
+        );
+
+        let round_index = host.session.world().round_index;
+        host.run_due_rounds().unwrap();
+        assert!(host.session.world().round_index > round_index);
+
+        let (conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+        send_claim(&mut host, conn_id, &json!({ "actor": "rowan" }));
+        drop(host);
+        assert_eq!(read_claim_reply(messages_rx).await["kind"], "claimed");
+        let _ = fs::remove_dir_all(&pack);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_token_claim_whose_reply_is_not_queued_keeps_the_earlier_reconnect_window() {
+        let pack = testing::copy_pack("docks", "unsent-token-claim");
+        let (mut host, requests_rx) = host::build_for_test(&pack);
+        let next_conn_id = AtomicU64::new(1);
+
+        let (dropped_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+        send_claim(&mut host, dropped_conn_id, &json!({ "actor": "rowan" }));
+        host.drop_connection(dropped_conn_id);
+        let token = read_claim_reply(messages_rx).await["token"].take();
+
+        tokio::time::sleep(RECONNECT_WINDOW / 2).await;
+        let (closed_queue_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+        drop(messages_rx);
+        let token_args = json!({ "token": token, "last_seq": 0 });
+        send_claim(&mut host, closed_queue_conn_id, &token_args);
+
+        let (other_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+        send_claim(&mut host, other_conn_id, &json!({ "actor": "rowan" }));
+        host.drop_connection(other_conn_id);
+        assert_eq!(read_claim_reply(messages_rx).await["code"], "PC_TAKEN");
+
+        tokio::time::sleep(RECONNECT_WINDOW / 2 + Duration::from_secs(1)).await;
+        assert!(matches!(
+            requests_rx.try_recv(),
+            Ok(Request::ReleaseLapsedClaims)
+        ));
+        host.release_lapsed_claims();
+
+        let (conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+        send_claim(&mut host, conn_id, &json!({ "actor": "rowan" }));
+        drop(host);
+        assert_eq!(read_claim_reply(messages_rx).await["kind"], "claimed");
+        let _ = fs::remove_dir_all(&pack);
     }
 }

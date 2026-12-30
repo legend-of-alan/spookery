@@ -39,11 +39,10 @@ pub(super) fn report_divergence(out: &mut dyn Write, divergence: &Divergence) {
 mod tests {
     use std::fs;
     use std::path::Path;
-    use std::time::Duration;
 
-    use super::Host;
-    use crate::heartbeat::Heartbeat;
     use spookery_engine::testing;
+
+    use crate::host;
 
     fn read_verified_state_rev(pack: &Path) -> Option<u64> {
         let text = fs::read_to_string(pack.join("state/journal/verified_ref.json")).ok()?;
@@ -56,17 +55,7 @@ mod tests {
         let pack = testing::copy_pack("docks", "later-checkpoint");
         testing::append(&pack.join("pack.yaml"), "checkpoint_every: 1\n");
         testing::match_save_to_pack(&pack);
-        let (heartbeat, _) = Heartbeat::new(Duration::ZERO, Duration::ZERO);
-        let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
-        let session = testing::resume(&pack);
-        let asset_bundle = crate::assets::build_bundle(&session).unwrap().summary;
-        let mut host = Host::new(
-            session,
-            asset_bundle,
-            heartbeat,
-            reconnect_timer_tx,
-            Box::new(std::io::sink()),
-        );
+        let (mut host, _requests_rx) = host::build_for_test(&pack);
         for round_index in 1..=2 {
             testing::commit_round(&mut host.session, round_index);
             host.verify();

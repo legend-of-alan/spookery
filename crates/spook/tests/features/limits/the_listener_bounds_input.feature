@@ -19,9 +19,9 @@ Feature: The listener bounds input
     Then the player is refused with "SCHEMA"
     And the player can wait
 
-  Scenario: A socket that sends nothing is closed after the first-message timeout
+  Scenario: A socket that sends only pings is closed after the first-message timeout
     Given a docks session
-    When a socket connects and sends nothing
+    When a socket connects and sends only pings
     Then the socket is closed
     And save.yaml is unchanged since the session opened
 

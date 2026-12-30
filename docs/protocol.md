@@ -481,7 +481,7 @@ Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for e
 ## Limits
 
 - A client message is at most 8 KiB. A longer one is `LINE_TOO_LONG` and the connection stays up. One over 64 KiB closes the connection with no reply.
-- A connection that sends nothing for 10 seconds after the login is closed.
+- A connection that sends no message for 10 seconds after the login is closed, even if it sends pings.
 - A player connection may send 5 messages a second, bursting to 10. A message past that waits on its own connection, and other connections are not slowed.
 - Each connection queues at most 512 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
 - The reconnect window is five minutes. A claim whose connection stays gone past it is released, and the GM hears a `presence` without it.
