@@ -7,7 +7,6 @@ Start with the [README](../README.md) to build and play. This page points at eve
 | [Engine guarantees](engine-guarantees.md) | What the engine promises. The feature files test it, and they win if the two disagree. |
 | [Write your first pack](first-pack.md) | A walkthrough that starts from `spook new` and makes your first edits. |
 | [Pack reference](pack-reference.md) | Every pack field, for people and agents writing packs. |
-| [Expressions](spec.md) | The small number language pack fields use, like `2d6` or `self.might`. |
 | [Protocol](protocol.md) | The protocol for player clients and GMs. |
 | [Game terms](GAME-TERMS.md) | Game terms for players and pack authors. |
 | [Glossary](../GLOSSARY.md) | The one word each concept gets in code and docs, and the words not to substitute for it. |
