@@ -3,6 +3,7 @@
 //! login, and a GM releases its claim once.
 
 use std::io::Write;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cucumber::{given, then, when};
@@ -396,6 +397,17 @@ async fn the_gm_can_still_say(world: &mut World) {
     );
 }
 
+/// The GM's connection stays open, and `text` keeps only what the GM read before this.
+#[when(expr = "the GM stops reading")]
+fn the_gm_stops_reading(world: &mut World) {
+    let gm = host::find_live_mut(world)
+        .gm
+        .as_mut()
+        .unwrap_or_else(|| panic!("no GM is connected"));
+    let text_before = support::read_text(&gm.text);
+    gm.text = Arc::new(Mutex::new(text_before));
+}
+
 /// The GM's connection closes, and the host lets go of it. `gm_last_seq` keeps the
 /// `seq` of the last message it read.
 #[when(expr = "the GM's connection drops")]
@@ -423,6 +435,12 @@ async fn rowan_queues_a_wait(world: &mut World) {
 #[when(expr = "rowan says {string}")]
 async fn rowan_says(world: &mut World, text: String) {
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
+}
+
+#[when(expr = "rowan says {string} and the GM reads it")]
+async fn rowan_says_and_the_gm_reads_it(world: &mut World, text: String) {
+    host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
+    host::wait_gm_text(world, &format!("\"text\":\"{text}\"")).await;
 }
 
 /// Sends the lines `MESSAGES_PER_SECOND` at a time, waiting for the last of each batch to come back
