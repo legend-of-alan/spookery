@@ -564,7 +564,7 @@ reads as *while the day is from tick 480 to tick 960, add 4 lamp_oil of area:doc
 
 In the `shrug` rule below, `attempt: { by: target, total: 2d6 + target.nerve, success_at: 4 }` reads as *the target saves: it rolls 2d6 plus its nerve, and succeeds at 4.* Its `success` list runs when the save succeeds, and its `miss` list, the nerve loss of self and the `shrugged` flag, when it fails. `by` is the actor who makes the save; omitted, it is `self`. `self` inside it is still the rule's actor.
 
-In the `give_oil` rule below, the nested attempt's `success_at: "self.nerve + 2"` reads as *nerve of self, plus 2*: in an [expression](spec.md) the entity comes first, then its meter.
+In the `give_oil` rule below, the nested attempt's `success_at: "self.nerve + 2"` reads as *nerve of self, plus 2*: in an [expression](#expressions) the entity comes first, then its meter.
 
 An attempt's `total`, `success_at` and `partial_at` are each a number, and each may roll dice (`crates/engine/rules/roll.rs`):
 
@@ -573,6 +573,51 @@ An attempt's `total`, `success_at` and `partial_at` are each a number, and each 
 - Any lower total is a miss. An attempt without `partial_at` is a success or a miss.
 
 The attempt rolls when the verb lands, after the gate admits it, its start cost is paid and its `let` has rolled: `total`, then `success_at`, then `partial_at`, each writing its own dice line. A contested defense is a `let` value that reads the target's stats, used as `success_at`, not a nested attempt (see `lunge` below). A nested attempt is a save with its own outcome: it rolls when the effects reach it, on the rule's own dice, and may have a partial band.
+
+### Expressions
+
+A rule number is an expression. The pack parses it once at load, and play evaluates that tree without parsing text again.
+
+Every number in a rule line is an expression:
+
+- an attempt's `total`, `success_at` and `partial_at`, on a rule or nested under a dash
+- a meter effect's `add` and `set`, and an item effect's `add` and `max`
+- a modifier effect's `add` and `ticks`
+- a condition's numbers: `has_item.count`, `meter.value`, `players.value`, `within.tiles`, and `cycle.from` and `cycle.to`
+- a cost's `ticks`, meter amounts and item counts
+
+A rule's `let:` numbers are expressions too, and the rule's other numbers read them by id.
+
+A number in a condition or a cost cannot roll dice. Dice there fail `spook check` on that line. A `let:` id counts as dice, because the gate reads a condition and a cost before `let:` rolls, so an id read there fails the same way. An integer is still an integer.
+
+#### Forms
+
+| Form | Meaning |
+|---|---|
+| `12`, `-4` | An integer. |
+| `2d6` | Roll two six-sided dice and add the faces. |
+| `2d20kh1`, `2d20kl1` | Roll two twenty-sided dice and keep the higher or lower face. |
+| `self.might`, `target.hp` | That actor's meter. |
+| `here.light` | The actor's area's meter. |
+| `world.dawn` | The world's meter, declared in `world/meters.yaml`. |
+| `area:loft.light` | The named area's meter, as for `here`. |
+| `story:ending.dread` | The named story's meter. |
+| `mira.vigor` | That cast member's meter. |
+| `attack` | The value the rule's `let:` stored under that id. |
+| `high(dmg)`, `low(dmg)` | The higher or lower face of a `let:` id whose number is one dice group with no keep, such as `dmg: 2d8`. |
+| `a + b`, `a - b`, `a * b`, `a / b` | Arithmetic. `/` rounds toward negative infinity. |
+| `min(a, b)`, `max(a, b)` | The lower or higher value. |
+| `(a + b) * c` | Parentheses. |
+
+A bare word is a `let:` id, so it never names a meter or an entity. A `let:` number reads only the ids written above it. An id the rule's `let:` does not hold, an id a `let:` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep fail `spook check` at the rule's line. A `let:` id that is not such a bare word, or that is an entity word or `min`, `max`, `high` or `low`, fails at its own line.
+
+Because `/` rounds toward negative infinity, halving a loss rounds the loss up: `-(1d8 + self.might) / 2` turns 7 into −4. `-((1d8 + self.might) / 2)` turns it into −3.
+
+`0d6`, `2d0`, more than 1000 dice in one group, a literal divisor of `0`, and a token the grammar does not accept fail `spook check` on the file and line of the expression. An unknown meter, a meter that its fixed entity (`world`, `area:<id>`, `story:<id>`, a cast id, or `self` on a cast member's own habit) does not carry, or an entity that is not `self`, `target`, `here`, `world`, `area:<id>`, `story:<id>`, or a cast id, fails the same way.
+
+Overflow is refused when the effect is applied. That effect changes nothing. Dividing by zero at play, when the divisor is not a literal `0`, is refused the same way.
+
+Dice derive from the world's seed and the round. A save with no `seed:` gets a fresh one the first time the world opens for play, before its first round, so two copies of a shipped pack roll differently. Writing `seed:` into `state/save.yaml` pins the dice. Each die group in one expression continues where the last one stopped. The journal line keeps a hash of the faces, and the GM reads them in its report of the round, in the form `2d6 → 4, 5 = 9 + 3`. A `let:` id that rolls writes its line with its id in front, `attack: 1d20 → 14 = 14 + 3`. Reading it writes nothing. The player does not see the faces.
 
 ### Rule fields
 
@@ -610,7 +655,7 @@ Every verb is an action that starts and ends. `cost` is what the start costs, an
 
 `attempt` has a `total` and a `success_at`. `partial_at` is an absolute total, strictly below `success_at` when both are integers, and it needs a `partial` list. Outcome lists need an `attempt`, and a `partial` or `miss` list needs a `success` list. `do` runs on every band. `success`, `partial`, and `miss` run on that band. A yield is `do: []` with no outcome lists.
 
-A number is an integer or an [expression](spec.md). A number in a condition or a cost cannot roll dice: check refuses it on its line.
+A number is an integer or an [expression](#expressions). A number in a condition or a cost cannot roll dice: check refuses it on its line.
 
 `let` is a map of ids to numbers that the rule rolls once and reads by id. It runs first, after the gate: once the verb is admitted and its start cost is paid, each id rolls in the order written, then the attempt, then the effects. A verb that takes time rolls its `let` at its end, where its attempt rolls. A number reads an id as a bare word, `total: attack`, and a `let` number reads only the ids written above it. An id is letters, digits and `_`, not starting with a digit. It is not an entity word, such as `self` or `world`, and not `min`, `max`, `high` or `low`. Check refuses any other id at its line. An id written twice, or a second `let` in one rule, fails check at the second one's line with `'attack' is listed twice; keep one`. A roll used in more than one place goes in `let`. Dice written inline roll where they are written, so each list rolls its own inline dice, and a list that does not run rolls nothing. Each id that rolls writes one dice line with its id in front, `attack: 2d6 → 5, 2 = 7 + 1`. `high(dmg)` and `low(dmg)` read the higher and lower face of an id whose number is one dice group with no keep, such as `dmg: 2d4`. A contested defense is a `let` value that reads the target's stats, used as `success_at` and for `partial_at`, as in `lunge` below. A condition or a cost cannot read an id, since the gate reads them before `let` rolls: check refuses the read as dice. Check also refuses, at the rule's line, an id the rule's `let` does not hold, an id a `let` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep. A number with a comma, such as `"-max(1, high(dmg) - 1)"`, needs quotes.
 
