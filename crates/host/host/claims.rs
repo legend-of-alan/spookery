@@ -110,7 +110,7 @@ pub(super) struct Claim {
     pub(super) conn_id: Option<ConnId>,
     /// When its latest connection dropped. `None` while a connection drives it.
     pub(super) dropped_at: Option<time::Instant>,
-    /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
+    /// The newest `MISSED_MESSAGE_CAP` messages `keep` took, oldest first.
     kept_messages: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
     last_lost_seq: u64,
@@ -147,8 +147,8 @@ impl Claim {
             .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW)
     }
 
-    /// Keeps `message` for a reconnect, unless it is a view or answers the player's own
-    /// command. The oldest is dropped past `MISSED_MESSAGE_CAP`.
+    /// Keeps `message` for a reconnect, unless it is a view or answers the claim holder's
+    /// own command. The oldest is dropped past `MISSED_MESSAGE_CAP`.
     pub(super) fn keep(&mut self, message: &HostMessage) {
         if message.reply_to.is_some() || matches!(message.payload, HostPayload::ActorView(_)) {
             return;

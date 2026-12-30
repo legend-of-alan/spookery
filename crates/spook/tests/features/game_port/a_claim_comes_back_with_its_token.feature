@@ -70,13 +70,16 @@ Feature: A claim comes back with its token
     Then play shows the shop again as rowan
     And status shows players 1 and actors_present "rowan"
 
-  Scenario: A GM comes back with its token inside the reconnect window, reads what it missed, closes the other GM connection, and keeps the claim past the earlier timer
+  Scenario: A GM comes back with its token inside the reconnect window, reads only what it had not read, closes the other GM connection, and keeps the claim past the earlier timer
     Given a docks session with a GM where no habit acts
     And a player claimed rowan and got token t1
-    When the GM's connection drops
-    And another GM connects on the game port
-    And rowan queues a wait
+    When rowan says "good evening" and the GM reads it
+    And the GM stops reading
     And rowan says "anyone there"
+    And rowan queues a wait
+    And 600 milliseconds pass on the host's clock
+    And the GM's connection drops
+    And another GM connects on the game port
     And 200 seconds pass on the host's clock
     And the GM connects again and claims with its token
     Then the GM reads the missed say "anyone there", then the round that ran rowan's wait, then a status

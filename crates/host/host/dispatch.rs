@@ -1,6 +1,6 @@
 //! How the host sends: every message but a login takes the next `seq` from the host's one
-//! counter, a PC's claim keeps a copy for a reconnect, the GM claim keeps a `say` or `round`
-//! while its connection is gone, and the message goes to its connection.
+//! counter, a PC's claim keeps a copy for a reconnect, the GM claim keeps a copy of a `say` or
+//! `round`, and the message goes to its connection.
 
 use std::io::Write;
 
@@ -113,22 +113,20 @@ impl Host {
         }
     }
 
-    /// Sends the message to the GM claim's connection. While that connection is gone, the
-    /// claim keeps a `say` or a `round` for the GM's return.
+    /// Keeps a `say` or a `round` on the GM claim for a reconnect, unless it answers the GM's own
+    /// command, and sends the message if a connection drives that claim.
     pub(super) fn send_to_gm(&mut self, message: HostMessage) {
         let Some(claim) = self.claims.gm_claim.as_mut() else {
             return;
         };
-        match claim.conn_id {
-            Some(conn_id) => self.send(conn_id, &message),
-            None if matches!(
-                message.payload,
-                HostPayload::Say(_) | HostPayload::Round { .. }
-            ) =>
-            {
-                claim.keep(&message);
-            }
-            None => {}
+        if matches!(
+            message.payload,
+            HostPayload::Say(_) | HostPayload::Round { .. }
+        ) {
+            claim.keep(&message);
+        }
+        if let Some(conn_id) = claim.conn_id {
+            self.send(conn_id, &message);
         }
     }
 
