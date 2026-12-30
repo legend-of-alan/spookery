@@ -9,6 +9,7 @@ use spookery_agent::{connection, Model};
 use spookery_client_net::ws;
 use spookery_protocol::{ClientMessage, HostMessage, HostPayload};
 use tokio::sync::Mutex;
+use tokio::time::{error::Elapsed, Instant};
 
 /// Connect as the GM on the game port at `addr` and run each turn through `model` until
 /// the host closes the connection and the GM claim cannot be taken back. `listening` and each
@@ -72,6 +73,49 @@ impl ConnectionState {
         }
         message
     }
+
+    /// The next message read but not yet handed to the agent.
+    fn pop_unread(&mut self) -> Option<HostMessage> {
+        let message = self.unread_messages.pop_front()?;
+        Some(self.hand_over(message))
+    }
+}
+
+impl GmConnection {
+    /// Hands over `next_message`, read from `state`'s connection. When that says the connection
+    /// dropped while no reply is awaited, it opens again and takes the GM claim back, and the first
+    /// message of its catch-up is next. A drop while a reply is awaited ends the run, since that
+    /// command's reply is lost.
+    async fn hand_over_or_reconnect(
+        &self,
+        state: &mut ConnectionState,
+        next_message: Option<Result<HostMessage, ws::Error>>,
+    ) -> Option<Result<HostMessage, connection::Error>> {
+        match next_message {
+            Some(Ok(message)) => Some(Ok(state.hand_over(message))),
+            Some(Err(ws::Error::Io(_))) | None
+                if state.awaited_reply_id.is_none() && !self.claim_token.is_empty() =>
+            {
+                let claimed =
+                    ws::Connection::claim_gm_by_token(self.addr, &self.claim_token, state.last_seq)
+                        .await;
+                match claimed {
+                    Ok((connection, messages)) => {
+                        state.connection = connection;
+                        state.unread_messages = messages.into();
+                        state.pop_unread().map(Ok)
+                    }
+                    Err(ws::Error::Open(error)) => {
+                        tracing::debug!(%error, "could not connect to the host again");
+                        None
+                    }
+                    Err(err) => Some(Err(to_connection_error(err))),
+                }
+            }
+            Some(Err(err)) => Some(Err(to_connection_error(err))),
+            None => None,
+        }
+    }
 }
 
 impl spookery_agent::Connection for GmConnection {
@@ -85,42 +129,27 @@ impl spookery_agent::Connection for GmConnection {
             .map_err(to_connection_error)
     }
 
-    /// The next message. A connection that drops while no reply is awaited opens again and
-    /// takes the GM claim back, and its catch-up comes next. A drop while a reply is awaited
-    /// ends the run, since that command's reply is lost.
+    /// The next message, reconnecting as `hand_over_or_reconnect` says.
     async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
         let mut state = self.state.lock().await;
-        loop {
-            if let Some(message) = state.unread_messages.pop_front() {
-                return Some(Ok(state.hand_over(message)));
-            }
-            match state.connection.recv().await {
-                Some(Ok(message)) => return Some(Ok(state.hand_over(message))),
-                Some(Err(ws::Error::Io(_))) | None
-                    if state.awaited_reply_id.is_none() && !self.claim_token.is_empty() =>
-                {
-                    let claimed = ws::Connection::claim_gm_by_token(
-                        self.addr,
-                        &self.claim_token,
-                        state.last_seq,
-                    )
-                    .await;
-                    match claimed {
-                        Ok((connection, messages)) => {
-                            state.connection = connection;
-                            state.unread_messages = messages.into();
-                        }
-                        Err(ws::Error::Open(error)) => {
-                            tracing::debug!(%error, "could not connect to the host again");
-                            return None;
-                        }
-                        Err(err) => return Some(Err(to_connection_error(err))),
-                    }
-                }
-                Some(Err(err)) => return Some(Err(to_connection_error(err))),
-                None => return None,
-            }
+        if let Some(message) = state.pop_unread() {
+            return Some(Ok(message));
         }
+        let next_message = state.connection.recv().await;
+        self.hand_over_or_reconnect(&mut state, next_message).await
+    }
+
+    /// `deadline` ends only the wait for the open connection. A reconnect under way runs to its end.
+    async fn recv_deadline(
+        &self,
+        deadline: Instant,
+    ) -> Result<Option<Result<HostMessage, connection::Error>>, Elapsed> {
+        let mut state = self.state.lock().await;
+        if let Some(message) = state.pop_unread() {
+            return Ok(Some(Ok(message)));
+        }
+        let next_message = tokio::time::timeout_at(deadline, state.connection.recv()).await?;
+        Ok(self.hand_over_or_reconnect(&mut state, next_message).await)
     }
 }
 

@@ -54,6 +54,7 @@ Feature: The AI GM plays a turn as a loop
     When the player says "evening" to the AI GM
     And the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, noting the world time
     And the player queues "ask briar" for the AI GM
+    And the player says "well" to the AI GM
     Then that observation holds exactly "actors, cause, menu, new_player_lines, queued_verbs, tape_lines, world_time"
     And that observation's actors are at "aldric docks_shop, bram docks_street, briar gate_yard, harbormouse gate_yard, mira mira_rooms, rowan docks_shop, wren docks_street"
     And that observation shows the noted world time
@@ -71,26 +72,92 @@ Feature: The AI GM plays a turn as a loop
     And the round starts a narration turn
     Then that observation's newest round holds exactly "changed_keys, dice, is_new, player_verbs, rolls, world_time"
     And that observation's newest round ran the player verbs "harbormouse ask"
+    And that observation's queued verbs hold ""
     And that observation's newest round changes no act count
     And the system message names each key of that observation
 
   Scenario: The GM still reads text a rule showed two rounds ago, which recent_rounds does not repeat
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM
-    And Harbormouse queues "ask briar" for the AI GM and says "wait for me" while the model's turn runs
+    And the player queues "ask briar" for the AI GM
     And the next heartbeat runs a round
-    And the player says "first", then queues "wait", and a heartbeat runs it
-    And the player says "second", then queues "wait", and a heartbeat runs it
+    And the round starts a narration turn
+    And the player then says "first"
+    And the player queues "exert" for the AI GM
+    And the next heartbeat runs a round
+    And the round starts a narration turn
     And the player then says "later"
-    Then that observation's recent_rounds hold 3 rounds and no show_effects
+    Then that observation's recent_rounds hold 2 rounds and no show_effects
     And the system message names each key of that observation
     And that observation's tape lines read:
       | from               | text               | recipients  |
       | player:harbormouse | evening            | harbormouse |
-      | player:harbormouse | wait for me        | harbormouse |
       | rules              | Briar steps aside. | harbormouse |
       | player:harbormouse | first              | harbormouse |
-      | player:harbormouse | second             | harbormouse |
+
+  Scenario: A turn starts one second after the player speaks and shows all that happened in that second
+    Given a docks session with a claimed PC and the AI GM connected
+    When the player says "evening", then queues "travel docks_street", and a heartbeat runs it
+    And 900 ms pass for the AI GM
+    Then the model has not been called
+    When rowan says "goodbye"
+    And 100 ms pass for the AI GM
+    And the model reads "goodbye" with no more time passing for the AI GM
+    Then that observation's newest round ran the player verbs "rowan travel"
+    And that observation's newest round is new to the model
+    When the player then says "thanks"
+    Then the model's turns were caused by "speech, speech"
+
+  Scenario: What players say and do while the model answers starts one more turn, as soon as the model is done
+    Given a docks session with Harbormouse claimed beside Briar
+    When the player says "evening" and the model takes a while to answer
+    And the player says "wait for me", then queues "ask briar", and a heartbeat runs it
+    And the model answers
+    And the model reads "wait for me" with no more time passing for the AI GM
+    Then that observation's newest round ran the player verbs "harbormouse ask"
+    When the player then says "thanks"
+    Then the model's turns were caused by "speech, speech, speech"
+
+  Scenario: The GM takes no turn for a round where actors only wait or step within an area, and never reads it
+    Given a docks session with a claimed PC and the NPC Mira in the shop
+    And a scripted model that has Mira step to "3,0"
+    When the player says "evening" to the AI GM
+    And a heartbeat runs the player's "move 1,0"
+    Then Mira has stepped to "3,0"
+    When a heartbeat runs the player's "wait"
+    And 1000 ms pass for the AI GM
+    And the player then says "thanks"
+    Then that observation holds exactly "actors, cause, menu, new_player_lines, queued_verbs, tape_lines, world_time"
+    And the model's turns were caused by "speech, speech"
+
+  Scenario: The GM takes no turn for a round that only NPCs acted in, and reads it in its next turn
+    Given a docks session with Harbormouse claimed beside Briar
+    And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
+    When the player says "evening" to the AI GM
+    And the next heartbeat runs a round
+    And 1000 ms pass for the AI GM
+    And the player then says "thanks"
+    Then that observation's newest round is new to the model
+    And the model's turns were caused by "speech, speech"
+
+  Scenario: The GM narrates a round where the player only waited and an NPC struck them
+    Given a docks session with Harbormouse claimed beside Briar
+    And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
+    When the player says "evening" to the AI GM
+    And the player queues "wait" for the AI GM
+    And the next heartbeat runs a round
+    And the round starts a narration turn
+    Then that observation's newest round ran the player verbs "harbormouse wait"
+    And that observation's newest round is new to the model
+    And the model's turns were caused by "speech, round"
+
+  Scenario: The GM narrates a round that only refused a player's verb
+    Given a docks session with a claimed PC and the AI GM connected
+    When a heartbeat runs the player's "move 1,0"
+    And the player queues "take lamp_oil" for the AI GM
+    And the next heartbeat runs a round
+    And the round starts a narration turn
+    Then that observation's newest round refuses "rowan take MISSING_ITEM"
 
   Scenario: The GM recovers after a refusal
     Given a docks session with a claimed PC and the NPC Mira in the shop
@@ -106,16 +173,17 @@ Feature: The AI GM plays a turn as a loop
   Scenario: The GM runs several NPCs in one round and narrates it
     Given a docks session with a claimed PC and the NPCs Mira and Aldric in the shop
     And a scripted model that queues a verb for Mira and a verb for Aldric
-    When the player queues travel
+    When the player says "evening" to the AI GM
+    And the player queues travel
     And the model's next turn narrates
     And the next heartbeat runs a round
     Then that round played the verbs of "Rowan, Mira, Aldric"
     And the player sees the GM narrate the result, not the dice
 
   Scenario: The model call limit stops a stuck model's turn
-    Given a docks session with a claimed PC who has queued a verb
+    Given a docks session with a claimed PC and the AI GM connected
     And a scripted model that only ever calls perceive
-    When the GM's turn runs
+    When the player says "evening" to the AI GM
     Then the GM reports that the model call limit stopped its turn after 20 calls
     And the AI GM is still connected
 
@@ -136,7 +204,7 @@ Feature: The AI GM plays a turn as a loop
   Scenario: The model reads its newest 8 rounds, oldest first
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM
-    And the player waits in 9 rounds
+    And the player exerts in 9 rounds
     And the player then says "thanks"
     Then that observation's recent_rounds are the last 8 rounds, oldest first
 
@@ -144,6 +212,7 @@ Feature: The AI GM plays a turn as a loop
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
     When the player queues "travel wheel_shed" for the AI GM
+    And the player says "evening" to the AI GM
     And the next heartbeat runs a round
     And the round starts a narration turn
     Then that observation's newest round refuses "briar strike NOT_IN_SPEC"
@@ -152,15 +221,16 @@ Feature: The AI GM plays a turn as a loop
     Then that observation's newest round refuses "briar strike NOT_IN_SPEC"
     And that observation's newest round is known to the model
 
-  Scenario: One round runs what two players and the GM queued, and the GM's own queue starts no turn
+  Scenario: One round runs what two players and the GM queued, and starts the only turn after their queueing
     Given a docks session with Harbormouse and Rowan claimed
     And a scripted model that queues Briar's wait and answers with no tool call
-    When Harbormouse queues "ask briar" for the AI GM
+    When the player says "evening" to the AI GM
+    And Harbormouse queues "ask briar" for the AI GM
     And Rowan queues "wait" for the AI GM
     And the next heartbeat runs a round
     Then that round played the verbs of "Harbormouse, Briar, Rowan"
     When the round starts a narration turn
-    Then the model's turns were caused by "queued_verb, queued_verb, round"
+    Then the model's turns were caused by "speech, round"
     And that observation's newest round changes "world_flag passage"
 
   Scenario: A travel that takes two rounds is narrated when it starts and when it ends

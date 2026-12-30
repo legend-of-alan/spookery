@@ -8,12 +8,29 @@ use crate::protocol::{
     Speaker, Speech,
 };
 
-/// The starts of the changed keys that only count acts, which `recent_rounds` leaves out.
+/// The starts of the changed keys that only count acts, which `recent_rounds` leaves out and which
+/// leave a round quiet.
 const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
     "actor_last_act_round ",
     "actor_idle_acts_this_window ",
     "actor_live_acts_this_window ",
 ];
+
+/// Whether `key` is a changed key that only counts acts.
+fn is_act_count(key: &str) -> bool {
+    (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix))
+}
+
+/// Whether the round that `report` tells of gave the GM nothing to narrate: it changed only act
+/// counts, rolled nothing, showed no text and refused no verb. A round in which actors only wait,
+/// change rotation or step within one area is quiet.
+pub(crate) fn is_quiet(report: &RoundReport) -> bool {
+    report.changed_keys.iter().all(|key| is_act_count(key))
+        && report.rolls.is_empty()
+        && report.dice.is_empty()
+        && report.show_effects.is_empty()
+        && report.refused.is_empty()
+}
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
@@ -43,13 +60,12 @@ impl Observation<'_> {
 }
 
 /// What started a turn: a player's speech, which the observation shows in
-/// `new_player_lines`, a queued verb, or a round that ran a player's verb, which the observation
-/// shows in `recent_rounds`.
-#[derive(Debug, PartialEq, Serialize)]
+/// `new_player_lines`, or a round that ran a player's verb and was not quiet, which the
+/// observation shows in `recent_rounds`.
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
     Speech,
-    QueuedVerb,
     Round,
 }
 
@@ -161,8 +177,6 @@ pub(crate) struct Round {
 impl Round {
     /// The round at `world_time_ticks` that `report` tells of, new to the model.
     pub(crate) fn new(world_time_ticks: u64, report: RoundReport) -> Self {
-        let is_act_count =
-            |key: &String| (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix));
         let changed_keys = report.changed_keys.into_iter();
         Self {
             world_time_ticks,

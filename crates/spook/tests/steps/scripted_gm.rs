@@ -20,6 +20,9 @@ use super::host::{self, wait};
 /// How long a paused model call waits on the AI GM's paused clock.
 pub(crate) const HOLD: Duration = Duration::from_secs(1);
 
+/// How far `AiGm::advance_until` moves the AI GM's paused clock between two checks.
+const CLOCK_STEP: Duration = Duration::from_millis(100);
+
 /// A model that answers each call with the next scripted tool calls, read through
 /// `chat_completions::parse_reply` the way `HttpModel` reads a reply. With no script left it answers with
 /// its `repeat` calls, none unless set.
@@ -71,9 +74,9 @@ impl ScriptedModel {
     }
 
     /// Waits until the model was called once past its script: the turn that read the last
-    /// scripted reply has asked again, and was told it is done.
-    pub async fn wait_past_script(&self) -> Vec<Vec<model::Message>> {
-        wait::until("a model call past the script", async || {
+    /// scripted reply has asked again, and was told it is done. `gm` runs on this model.
+    pub(crate) async fn wait_past_script(&self, gm: &AiGm) -> Vec<Vec<model::Message>> {
+        gm.advance_until("a model call past the script", async || {
             let script = self.script.lock().unwrap();
             if script.calls_past_script > 0 {
                 Ok(script.calls.clone())
@@ -187,6 +190,28 @@ impl AiGm {
             .await
             .unwrap_or_else(|_| ended());
     }
+
+    /// `wait::until`, moving the AI GM's paused clock on by `CLOCK_STEP` after each failed check, so
+    /// that a turn waiting out `SETTLE` starts.
+    pub(crate) async fn advance_until<T, Seen: std::fmt::Display>(
+        &self,
+        label: &str,
+        mut check: impl AsyncFnMut() -> Result<T, Seen>,
+    ) -> T {
+        wait::until(label, async || {
+            let checked = check().await;
+            if checked.is_err() {
+                self.advance(CLOCK_STEP).await;
+            }
+            checked
+        })
+        .await
+    }
+}
+
+/// The scenario's AI GM, which has started.
+pub(crate) fn find_ai_gm(world: &World) -> &AiGm {
+    world.ai_gm.as_ref().expect("the AI GM runs")
 }
 
 /// Starts the AI GM with `model` and returns once it has written `listening`.

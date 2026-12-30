@@ -4,21 +4,22 @@
 //! `tape_lines`.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use cucumber::{gherkin::Step, then, when};
 use serde_json::Value;
 use spookery::agent::{model, TOOLS};
 use spookery_engine::testing::replay_world;
 
-use crate::support;
 use crate::World;
 
 use super::ai_gm_loop::{
-    assert_shop_prose, find_perceive_result, read_last_results, read_newest_round,
-    read_perceive_result, wait_observation_with, QUEUE_BRIAR_STRIKE,
+    advance_ai_gm, assert_shop_prose, find_observation_with, find_perceive_result,
+    read_last_results, read_newest_round, read_perceive_result, start_ai_gm_once,
+    QUEUE_BRIAR_STRIKE,
 };
 use super::host::{self, wait};
-use super::scripted_gm::HOLD;
+use super::scripted_gm::{find_ai_gm, HOLD};
 
 /// The keys whose object value holds ids or an audience rather than fields.
 const KEYS_WITHOUT_FIELDS: [&str; 2] = ["cast", "to"];
@@ -77,9 +78,9 @@ fn that_observation_holds_exactly(world: &mut World, keys: String) {
 #[then(expr = "that observation shows the noted world time")]
 fn that_observation_shows_the_world_time(world: &mut World) {
     let observation = &world.last_observation;
-    let world_time = observation["world_time"].as_u64();
+    let world_time_ticks = observation["world_time"].as_u64();
     assert_eq!(
-        world_time,
+        world_time_ticks,
         Some(world.world_time_before_ticks),
         "{observation}"
     );
@@ -190,36 +191,59 @@ fn the_queue_parameters_are(_world: &mut World, keys: String) {
     assert_eq!(join_top_keys(parameters), keys, "{parameters}");
 }
 
-/// The model's call for the queued verb waits `HOLD`, and the player speaks while it waits.
-#[when(expr = "{word} queues {string} for the AI GM and says {string} while the model's turn runs")]
-async fn a_player_queues_and_says_during_the_turn(
-    world: &mut World,
-    actor_name: String,
-    line: String,
-    text: String,
-) {
-    let defs = support::load_defs(host::find_pack(world));
-    let actor_id = support::resolve_id(&defs, &actor_name);
+/// The model's first call waits `HOLD` before it answers.
+#[when(expr = "the player says {string} and the model takes a while to answer")]
+async fn the_model_takes_a_while_to_answer(world: &mut World, text: String) {
+    start_ai_gm_once(world).await;
     world.model.hold_next();
-    world.model.push(&[]);
-    let call_count = world.model.calls().len();
-    host::send_actor_line(world, &actor_id, &line, "\"kind\":\"queued\"").await;
-    wait::until("the held model call", async || {
-        match world.model.calls().len() {
-            count if count > call_count => Ok(()),
-            count => Err(count),
-        }
-    })
-    .await;
-    let say_line = format!("say {text}");
-    host::send_actor_line(world, &actor_id, &say_line, "\"kind\":\"say\"").await;
-    let gm = world.ai_gm.as_ref().expect("the AI GM runs");
-    gm.advance(HOLD).await;
-    world.last_observation = wait_observation_with(world, &text).await;
+    host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
+    find_ai_gm(world)
+        .advance_until("the held model call", async || {
+            find_observation_with(world, &text)
+        })
+        .await;
 }
 
-/// Returns once the round, the view after it and the model call that shows `text` have arrived,
-/// so the next player line goes to a later model call.
+#[when(expr = "the model answers")]
+async fn the_model_answers(world: &mut World) {
+    advance_ai_gm(world, HOLD).await;
+}
+
+#[when(expr = "{int} ms pass for the AI GM")]
+async fn ms_pass_for_the_ai_gm(world: &mut World, elapsed_ms: u64) {
+    advance_ai_gm(world, Duration::from_millis(elapsed_ms)).await;
+}
+
+/// Gives a turn that is due the time to reach the model, then checks that the model was not called.
+#[then(expr = "the model has not been called")]
+async fn the_model_has_not_been_called(world: &mut World) {
+    advance_ai_gm(world, Duration::ZERO).await;
+    let calls = world.model.calls();
+    assert!(calls.is_empty(), "{calls:?}");
+}
+
+/// Waits for the turn whose new player lines hold `text` without moving the AI GM's clock.
+#[when(expr = "the model reads {string} with no more time passing for the AI GM")]
+async fn the_model_reads_with_no_more_time_passing(world: &mut World, text: String) {
+    world.last_observation = wait::until(&format!("a model call that shows {text}"), async || {
+        find_observation_with(world, &text)
+    })
+    .await;
+}
+
+#[when(expr = "a heartbeat runs the player's {string}")]
+async fn a_heartbeat_runs_the_players(world: &mut World, line: String) {
+    run_accepted_line(world, &line).await;
+}
+
+/// Runs the round that plays the first player's `line`, which the host must not refuse.
+async fn run_accepted_line(world: &mut World, line: &str) {
+    let (_, text) = host::run_player_line(world, line).await;
+    let is_refused = text.contains("\"kind\":\"refused\"");
+    assert!(text.contains("\"kind\":\"round\"") && !is_refused, "{text}");
+}
+
+/// Returns once the round and the view after it have arrived.
 #[when(expr = "the player says {string}, then queues {string}, and a heartbeat runs it")]
 async fn the_player_says_then_queues_and_a_heartbeat_runs_it(
     world: &mut World,
@@ -231,18 +255,16 @@ async fn the_player_says_then_queues_and_a_heartbeat_runs_it(
     host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
     host::run_heartbeat(world).await;
     host::wait_rounds_to_view(world, offset).await;
-    wait_observation_with(world, &text).await;
 }
 
-#[when(expr = "the player waits in {int} rounds")]
-async fn the_player_waits_in_rounds(world: &mut World, count: usize) {
-    let actor_id = host::find_first_player(world).actor_id.clone();
+#[when(expr = "the player exerts in {int} rounds")]
+async fn the_player_exerts_in_rounds(world: &mut World, count: usize) {
     for _ in 0..count {
-        host::run_actor_line(world, &actor_id, "wait").await;
+        run_accepted_line(world, "exert").await;
     }
 }
 
-#[then(expr = "that observation's recent_rounds hold {int} rounds and no show_effects")]
+#[then(expr = "that observation's recent_rounds hold {int} round(s) and no show_effects")]
 fn that_observations_recent_rounds_hold(world: &mut World, count: usize) {
     let observation = &world.last_observation;
     let rounds = (observation["recent_rounds"].as_array()).expect("recent_rounds");
@@ -256,15 +278,17 @@ fn that_observations_recent_rounds_hold(world: &mut World, count: usize) {
 #[then(expr = "that observation's recent_rounds are the last {int} rounds, oldest first")]
 fn that_observations_recent_rounds_are_the_last(world: &mut World, count: u64) {
     let observation = &world.last_observation;
-    let world_time = observation["world_time"].as_u64().expect("world_time");
+    let world_time_ticks = observation["world_time"].as_u64().expect("world_time");
     let rounds = observation["recent_rounds"]
         .as_array()
         .expect("recent_rounds");
-    let world_times: Vec<Option<u64>> = (rounds.iter())
+    let round_end_ticks: Vec<Option<u64>> = (rounds.iter())
         .map(|round| round["world_time"].as_u64())
         .collect();
-    let expected: Vec<Option<u64>> = (world_time - count + 1..=world_time).map(Some).collect();
-    assert_eq!(world_times, expected, "{observation}");
+    let expected: Vec<Option<u64>> = (world_time_ticks - count + 1..=world_time_ticks)
+        .map(Some)
+        .collect();
+    assert_eq!(round_end_ticks, expected, "{observation}");
 }
 
 /// `actors` lists each actor as `id area`, joined by `, `.

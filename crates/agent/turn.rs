@@ -1,5 +1,5 @@
-//! One GM turn: it handles one turn cause, may span several model calls, and is not a Spookery
-//! round.
+//! One GM turn: it answers all that was read since the last turn started, may span several model
+//! calls, and is not a Spookery round.
 
 use std::future::Future;
 use std::time::Duration;

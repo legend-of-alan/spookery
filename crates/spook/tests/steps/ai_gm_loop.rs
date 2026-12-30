@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
-use spookery::agent::model;
+use spookery::agent::{model, SETTLE};
 use spookery_engine::testing::{read_act, replay_world};
 
 use crate::support::{self, copy_pack};
 use crate::World;
 
 use super::host::{self, wait};
-use super::scripted_gm::{read_tool_results, start_ai_gm};
+use super::scripted_gm::{find_ai_gm, read_tool_results, start_ai_gm};
 
 /// The longest the agent lets one step of a GM turn take.
 const STEP_TIMEOUT: Duration = Duration::from_secs(300);
@@ -121,12 +121,6 @@ async fn a_docks_session_with_harbormouse_beside_briar(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks session with a claimed PC who has queued a verb")]
-async fn a_docks_session_with_a_queued_verb(world: &mut World) {
-    let pack = super::ai_gm::queue_travel(world, "ai-gm-stuck").await;
-    world.pack = Some(pack);
-}
-
 #[given(expr = "a docks session with a claimed PC and the AI GM connected")]
 async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-quiet");
@@ -202,6 +196,19 @@ fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
     world.model.push(&[QUEUE_BRIAR_STRIKE]);
 }
 
+#[given(expr = "a scripted model that has Mira step to {string}")]
+fn a_model_that_has_mira_step(world: &mut World, tile: String) {
+    let args = serde_json::json!({ "actor": "mira", "verb": "move", "target": tile });
+    world.model.push(&[("queue", &args.to_string())]);
+}
+
+#[then(expr = "Mira has stepped to {string}")]
+fn mira_has_stepped_to(world: &mut World, tile: String) {
+    let now = replay_world(host::find_pack(world));
+    let [x, y] = support::read_transform(&now, "mira").position;
+    assert_eq!(format!("{x},{y}"), tile);
+}
+
 #[given(expr = "a scripted model that only ever calls perceive")]
 fn a_model_that_only_perceives(world: &mut World) {
     world
@@ -210,7 +217,7 @@ fn a_model_that_only_perceives(world: &mut World) {
 }
 
 /// Starts the AI GM with the scenario's model, unless it already runs.
-async fn start_ai_gm_once(world: &mut World) {
+pub(super) async fn start_ai_gm_once(world: &mut World) {
     if world.ai_gm.is_none() {
         world.ai_gm = Some(start_ai_gm(world, world.model.clone()).await);
     }
@@ -227,12 +234,14 @@ async fn the_host_refuses_the_queue(world: &mut World) {
     say_as_player(world, "evening").await;
 }
 
-/// Starts the AI GM, has the player say `text`, and waits until the turn it started is done.
+/// Starts the AI GM, has the player say `text`, reads the observation of the turn it started, and
+/// waits until that turn is done.
 pub(super) async fn say_as_player(world: &mut World, text: &str) {
     start_ai_gm_once(world).await;
     world.player_text_offset = host::read_player_text_offset(world);
     host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
-    world.model.wait_past_script().await;
+    world.last_observation = wait_observation_with(world, text).await;
+    world.model.wait_past_script(find_ai_gm(world)).await;
 }
 
 #[when(expr = "the player queues travel")]
@@ -254,17 +263,18 @@ async fn a_player_queues_for_the_ai_gm(world: &mut World, actor_name: String, li
     queue_as_player(world, &actor_id, &line).await;
 }
 
-/// Starts the AI GM, has `actor_id`'s player queue `line`, waits until the model was called
-/// past its script, and reads the last turn's observation. The first player's text offset is
-/// kept from the first queue on.
+/// Starts the AI GM, has `actor_id`'s player queue `line`, and moves the AI GM's clock on by
+/// `SETTLE`.
 async fn queue_as_player(world: &mut World, actor_id: &str, line: &str) {
-    if world.ai_gm.is_none() {
-        world.player_text_offset = host::read_player_text_offset(world);
-    }
     start_ai_gm_once(world).await;
     host::send_actor_line(world, actor_id, line, "\"kind\":\"queued\"").await;
-    world.model.wait_past_script().await;
-    world.last_observation = (list_turn_observations(world).pop()).expect("a turn observation");
+    advance_ai_gm(world, SETTLE).await;
+}
+
+/// Moves the AI GM's clock on by `by`, once the host has sent it what the scenario did so far.
+pub(super) async fn advance_ai_gm(world: &World, by: Duration) {
+    host::settle(world).await;
+    find_ai_gm(world).advance(by).await;
 }
 
 /// The player says `text`, and the model's call that shows it is read.
@@ -274,15 +284,11 @@ async fn the_player_then_says(world: &mut World, text: String) {
     world.last_observation = wait_observation_with(world, &text).await;
 }
 
-#[when(expr = "the GM's turn runs")]
-async fn the_gms_turn_runs(world: &mut World) {
-    start_ai_gm_once(world).await;
-}
-
 #[when(expr = "the session stays quiet for longer than the GM turn's step timeout")]
 async fn the_session_stays_quiet(world: &mut World) {
-    let gm = world.ai_gm.as_ref().expect("the AI GM runs");
-    gm.advance(STEP_TIMEOUT + Duration::from_secs(1)).await;
+    find_ai_gm(world)
+        .advance(STEP_TIMEOUT + Duration::from_secs(1))
+        .await;
 }
 
 /// The tool results the model's last call carried, in order, each beside its tool's id.
@@ -324,15 +330,22 @@ fn that_observation_refuses(world: &mut World, refused: String) {
 
 /// The observation of the first turn whose new player lines hold `text`.
 pub(super) async fn wait_observation_with(world: &World, text: &str) -> Value {
-    wait::until(&format!("a model call that shows {text}"), async || {
-        let observations = list_turn_observations(world);
-        let shows_text = |observation: &&Value| {
-            let lines = observation["new_player_lines"].as_array();
-            lines.is_some_and(|lines| lines.iter().any(|line| line["text"] == text))
-        };
-        (observations.iter().find(shows_text).cloned()).ok_or_else(|| format!("{observations:?}"))
-    })
-    .await
+    find_ai_gm(world)
+        .advance_until(&format!("a model call that shows {text}"), async || {
+            find_observation_with(world, text)
+        })
+        .await
+}
+
+/// The observation of the first turn whose new player lines hold `text`, or every turn's when
+/// none does.
+pub(super) fn find_observation_with(world: &World, text: &str) -> Result<Value, String> {
+    let observations = list_turn_observations(world);
+    let shows_text = |observation: &&Value| {
+        let lines = observation["new_player_lines"].as_array();
+        lines.is_some_and(|lines| lines.iter().any(|line| line["text"] == text))
+    };
+    (observations.iter().find(shows_text).cloned()).ok_or_else(|| format!("{observations:?}"))
 }
 
 #[then(expr = "every model call carries the pack's gm_brief {string}")]
@@ -452,14 +465,32 @@ async fn that_round_played_the_verbs_of(world: &mut World, names: String) {
 
 #[then(expr = "the player sees the GM narrate the result, not the dice")]
 async fn the_player_sees_the_narration(world: &mut World) {
-    let seen = host::wait_player_from(world, world.player_text_offset, NARRATION).await;
+    let seen = advance_until_player_text(world, world.player_text_offset, NARRATION).await;
     assert!(!seen.contains("\"dice\""), "{seen}");
+}
+
+/// The text the first player got after `offset`, once the AI GM's turn has added `pattern` to it.
+pub(super) async fn advance_until_player_text(
+    world: &World,
+    offset: usize,
+    pattern: &str,
+) -> String {
+    find_ai_gm(world)
+        .advance_until(pattern, async || {
+            let added = host::read_player_text(world)[offset..].to_string();
+            if added.contains(pattern) {
+                Ok(added)
+            } else {
+                Err(added)
+            }
+        })
+        .await
 }
 
 /// Runs heartbeats until the AI GM prints the warning.
 #[then(expr = "the GM reports that the model call limit stopped its turn after {int} calls")]
 async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
-    let gm = world.ai_gm.as_ref().expect("the AI GM runs");
+    let gm = find_ai_gm(world);
     let warning = format!("model call limit: the GM turn stopped after {count} model calls");
     wait::until(&warning, async || {
         host::run_heartbeat(world).await;
@@ -471,7 +502,7 @@ async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
 
 #[then(expr = "the AI GM is still connected")]
 fn the_ai_gm_is_still_connected(world: &mut World) {
-    let gm = world.ai_gm.as_ref().expect("the AI GM runs");
+    let gm = find_ai_gm(world);
     assert!(
         !gm.thread.is_finished(),
         "{}",
