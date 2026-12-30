@@ -134,7 +134,7 @@ impl Host {
                     None => Ok(requests_rx.recv().await),
                 }
             });
-            self.handle_passed_deadlines().map_err(Error::Reason)?;
+            self.run_due_deadlines().map_err(Error::Reason)?;
             let Ok(request) = received_request else {
                 continue;
             };
@@ -185,7 +185,7 @@ impl Host {
 
     /// Runs the rounds of a due heartbeat, then releases each claim past its reconnect deadline.
     /// Chooses the heartbeat's pace again after each.
-    fn handle_passed_deadlines(&mut self) -> Result<(), Reason> {
+    fn run_due_deadlines(&mut self) -> Result<(), Reason> {
         let next_heartbeat_at = self.heartbeat.next_at();
         if next_heartbeat_at.is_some_and(|due_at| due_at <= time::Instant::now()) {
             self.run_due_rounds()?;
