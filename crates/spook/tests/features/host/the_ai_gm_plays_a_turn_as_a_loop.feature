@@ -140,6 +140,17 @@ Feature: The AI GM plays a turn as a loop
     Then that observation's newest round is new to the model
     And the model's turns were caused by "speech, speech"
 
+  Scenario: The GM narrates a round where the player only waited and an NPC struck them
+    Given a docks session with Harbormouse claimed beside Briar
+    And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
+    When the player says "evening" to the AI GM
+    And the player queues "wait" for the AI GM
+    And the next heartbeat runs a round
+    And the round starts a narration turn
+    Then that observation's newest round ran the player verbs "harbormouse wait"
+    And that observation's newest round is new to the model
+    And the model's turns were caused by "speech, round"
+
   Scenario: The GM narrates a round that only refused a player's verb
     Given a docks session with a claimed PC and the AI GM connected
     When a heartbeat runs the player's "move 1,0"

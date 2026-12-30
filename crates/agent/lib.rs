@@ -151,7 +151,7 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         Ok(ControlFlow::Continue(()))
     }
 
-    /// Records the message a read between turns `received`. Breaks when the host closed the
+    /// Records `received`, what one read between turns returned. Breaks when the host closed the
     /// connection.
     fn record_received(
         &self,

@@ -217,7 +217,6 @@ async fn ms_pass_for_the_ai_gm(world: &mut World, elapsed_ms: u64) {
 /// Gives a turn that is due the time to reach the model, then checks that the model was not called.
 #[then(expr = "the model has not been called")]
 async fn the_model_has_not_been_called(world: &mut World) {
-    find_ai_gm(world).advance(Duration::ZERO).await;
     advance_ai_gm(world, Duration::ZERO).await;
     let calls = world.model.calls();
     assert!(calls.is_empty(), "{calls:?}");
