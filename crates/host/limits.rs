@@ -31,7 +31,7 @@ pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 /// Bytes queued toward one socket before that socket is dropped.
 pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 
-/// The most bytes of missed messages a claim by token sends, counted with the view or `status`
+/// The most bytes of scrollback or missed messages a claim sends, counted with the view or `status`
 /// after them. The outbound queue has room left for the reply's envelope, whose `reply_to` can be
 /// as long as a client message.
 pub(super) const RECONNECT_CAP_BYTES: usize = OUTBOUND_CAP_BYTES - 2 * CLIENT_MESSAGE_CAP_BYTES;

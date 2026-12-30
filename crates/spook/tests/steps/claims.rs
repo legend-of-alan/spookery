@@ -91,7 +91,7 @@ async fn the_connection_drops_and_messages_pass(
 }
 
 /// `count` numbered texts, oldest first, each padded to `text_bytes`.
-fn build_texts(count: usize, text_bytes: usize) -> Vec<String> {
+pub(super) fn build_texts(count: usize, text_bytes: usize) -> Vec<String> {
     (1..=count)
         .map(|index| format!("{:.<text_bytes$}", format!("line {index}")))
         .collect()

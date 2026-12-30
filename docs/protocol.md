@@ -132,7 +132,7 @@ A connection that closes or is dropped leaves its PC held and present, so no oth
 {"seq":23,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1082,"missed_messages":[{"seq":22,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
 ```
 
-A new claim's `claimed` carries `scrollback` instead, the newest 20 lines of speech this PC heard before, oldest first.
+A new claim's `claimed` carries `scrollback` instead, the newest lines of speech this PC heard before, at most 20 and as many as fit in 48 KiB with the view after them, oldest first.
 
 A GM's `release` releases the GM claim before its reply, and its token takes nothing back. A later command on that connection is `NOT_IN_SPEC`. A dropped GM connection holds the GM claim for the reconnect window, as the login section says.
 
