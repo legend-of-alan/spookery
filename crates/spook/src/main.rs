@@ -342,10 +342,10 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         }
         #[cfg(feature = "host")]
         Command::Check { pack, json, rules } => {
-            let mut found = spookery_engine::check::run(&pack);
-            if rules && found.is_empty() {
-                let defs = spookery_engine::loader::run(&pack).map_err(|diagnostics| {
-                    spookery_engine::diagnostic::find_reason(&diagnostics).to_string()
+            let mut diagnostics = spookery_engine::check::run(&pack);
+            if rules && diagnostics.is_empty() {
+                let defs = spookery_engine::loader::run(&pack).map_err(|load_diagnostics| {
+                    spookery_engine::diagnostic::find_reason(&load_diagnostics).to_string()
                 })?;
                 for id in defs.rules.list_ids_in_order() {
                     println!("{id}");
@@ -353,7 +353,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 return Ok(());
             }
             if json {
-                found.sort_by(|left, right| {
+                diagnostics.sort_by(|left, right| {
                     left.file
                         .cmp(&right.file)
                         .then(left.line.cmp(&right.line))
@@ -361,16 +361,19 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 });
                 println!(
                     "{}",
-                    serde_json::to_string(&found).expect("diagnostic json")
+                    serde_json::to_string(&diagnostics).expect("diagnostic json")
                 );
-            } else if found.is_empty() {
+            } else if diagnostics.is_empty() {
                 println!("no problems");
             } else {
-                for item in &found {
-                    eprintln!("{item}");
+                for diagnostic in &diagnostics {
+                    eprintln!("{diagnostic}");
                 }
             }
-            if found.iter().any(spookery_engine::Diagnostic::is_error) {
+            if diagnostics
+                .iter()
+                .any(spookery_engine::Diagnostic::is_error)
+            {
                 std::process::exit(1);
             }
             Ok(())
@@ -402,7 +405,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                         render_round_outside_journal(from)
                     } else {
                         format!(
-                            "rounds {from} to {to} are not a span the journal holds [NOT_IN_SPEC]"
+                            "rounds {from} to {to} are not a range the journal holds [NOT_IN_SPEC]"
                         )
                     }
                 })?;

@@ -44,17 +44,18 @@ impl Tip {
 pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, journal::Error> {
     let bundle_path = storage::bundle::build_next_path(pack);
     if bundle_path.is_file() {
-        let bundle = bundle_path
+        let bundle_file = bundle_path
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
-        let (lines, _) = storage::bundle::read_open_texts(&bundle, &bundle_path)?;
+        let (lines, _) = storage::bundle::read_open_texts(&bundle_file, &bundle_path)?;
         let mut position = encoding::BundlePosition::default();
         let mut text = Vec::new();
-        for (at, (stored, _)) in lines.iter().enumerate() {
-            encoding::advance(stored.trim_end(), &mut position)
-                .map_err(|err| storage::bundle::name_line_error(&bundle, &position, at, err))?;
+        for (line_index, (stored, _)) in lines.iter().enumerate() {
+            encoding::advance(stored.trim_end(), &mut position).map_err(|err| {
+                storage::bundle::build_line_error(&bundle_file, &position, line_index, err)
+            })?;
             text.extend(stored.as_bytes());
         }
         if let Some((stored, checksum)) = lines.last() {

@@ -126,8 +126,8 @@ enum Pick {
     Tie,
 }
 
-/// One call's answer: a pick per asked dimension, and its reason.
-struct Answer {
+/// What one `record_verdict` call holds: a pick per asked dimension, and its reason.
+struct ToolArguments {
     picks: Vec<Pick>,
     reason: String,
 }
@@ -135,7 +135,7 @@ struct Answer {
 /// Judges side A of `subject` against side B in two calls, one after the other: A shown
 /// first, then B shown first. `label` names the pair or set in each retry warning sent to
 /// `report_warning` and in the error. An error is a failed call, a reply without a
-/// `record_verdict` call, or a second invalid answer, and stops the comparison.
+/// `record_verdict` call, or arguments still invalid after the retry, and stops the comparison.
 pub(crate) async fn decide(
     http_model: &HttpModel,
     subject: &Subject<'_>,
@@ -175,15 +175,15 @@ pub(crate) async fn decide(
     })
 }
 
-/// One judge call on `user_text`. Arguments that are not a valid answer get one retry with
-/// the error sent back as the tool result.
+/// One judge call on `user_text`. Invalid arguments get one retry with the error sent back as the
+/// tool result.
 async fn ask(
     http_model: &HttpModel,
     dimensions: &[Dimension],
     user_text: String,
     label: &str,
     report_warning: &mut impl FnMut(&str),
-) -> Result<Answer, String> {
+) -> Result<ToolArguments, String> {
     let tools = json!([build_tool(dimensions)]);
     let mut messages = vec![
         model::Message::System {
@@ -199,8 +199,8 @@ async fn ask(
         let call = (tool_calls.into_iter())
             .find(|call| call.tool_id == TOOL_ID)
             .ok_or_else(|| format!("the judge replied without a {TOOL_ID} call"))?;
-        let error = match parse_answer(&call.arguments, dimensions) {
-            Ok(answer) => return Ok(answer),
+        let error = match parse_arguments(&call.arguments, dimensions) {
+            Ok(arguments) => return Ok(arguments),
             Err(error) if is_retry => {
                 return Err(format!("the judge's {TOOL_ID} is still invalid: {error}"))
             }
@@ -245,7 +245,7 @@ fn build_tool(dimensions: &[Dimension]) -> Value {
 /// Parses a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to
 /// `first`, `second` or `tie`, and a `reason` string. The error says what is wrong, for the
 /// judge to fix.
-fn parse_answer(arguments: &str, dimensions: &[Dimension]) -> Result<Answer, String> {
+fn parse_arguments(arguments: &str, dimensions: &[Dimension]) -> Result<ToolArguments, String> {
     let value: Value = serde_json::from_str(arguments).map_err(|err| format!("not JSON: {err}"))?;
     let picks = (dimensions.iter())
         .map(
@@ -259,7 +259,7 @@ fn parse_answer(arguments: &str, dimensions: &[Dimension]) -> Result<Answer, Str
         .collect::<Result<_, _>>()?;
     let reason = (value.get("reason").and_then(Value::as_str))
         .ok_or_else(|| "reason must be a string".to_string())?;
-    Ok(Answer {
+    Ok(ToolArguments {
         picks,
         reason: reason.to_string(),
     })
