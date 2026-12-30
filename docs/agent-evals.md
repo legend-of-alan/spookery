@@ -34,7 +34,7 @@ The variety set is four cases that run with 3 trials each, so a case's trials ca
 ## Adding a case
 
 1. Copy a case's two files into a new folder named with a short form of the start area, the actor's id, then what they do, such as `street_wren_mends_nets`.
-2. Change the actor in both lines and the second line's payload. Keep exactly one line that starts a GM turn: one `say` or one verb after the claim. Set `gm_turns` in `case.json` to 1 for a `say`, and to 2 for a verb, which starts a turn when it is queued and another when its round has run.
+2. Change the actor in both lines and the second line's payload. Keep exactly one line that starts a GM turn: one `say` or one verb after the claim. Set `gm_turns` in `case.json` to 1. A `say` starts one turn, and so does a verb whose round is not quiet, once that round has run. Don't use a verb whose round is quiet, such as a `wait` or a `move` within the area ([Model GM](HOSTING.md#model-gm)), since it starts no turn and the trial times out.
 3. Use only lines the host accepts, since a refused line stops `spook agent-eval run` with an error (`crates/agent-eval/trial.rs`). To try a locked exit, the player says they take it, since a `travel` through it is refused.
 4. Run the one case with `spook agent-eval run <CASE> --out <DIR> --trials 1`, and add it to a group above.
 

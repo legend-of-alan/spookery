@@ -65,7 +65,8 @@ Feature: The AI GM plays through model failures
   Scenario: Travel still runs in one round after a model transport error
     Given a docks session with the scripted AI GM and a claimed PC
     And a scripted model whose first call fails in transport
-    When the player travels to Docks Street
+    When the player says "evening" and the model is called
+    And the player travels to Docks Street
     Then one round ran
     And Rowan is in docks_street
 
@@ -79,7 +80,7 @@ Feature: The AI GM plays through model failures
     And world time moved one round
 
   Scenario: Through play and a stub model, speech plays no round, travel plays one, and the AI GM writes a span for each turn and model call
-    When play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn
+    When play and the AI GM and a stub run a speech turn, a travel's narration turn, and another speech turn
     Then the speech played no round
     And rowan is in docks_street
     And the travel played one round
@@ -87,7 +88,7 @@ Feature: The AI GM plays through model failures
     And the span file holds a gm_turn span for each turn, each with a chat span inside and the world time it started at
 
   Scenario Outline: With an OTLP endpoint set to <endpoint>, the AI GM plays, exits 0 when the host stops, and <outcome>
-    When play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn, with the OTLP endpoint set to <endpoint>
+    When play and the AI GM and a stub run a speech turn, a travel's narration turn, and another speech turn, with the OTLP endpoint set to <endpoint>
     Then the command exits 0
     And <outcome>
 
@@ -113,6 +114,21 @@ Feature: The AI GM plays through model failures
     When the AI GM's connection drops
     And the player says hello
     Then the tape contains the text "evening"
+
+  Scenario: The AI GM whose connection drops just after the player speaks reads what it missed and then takes one turn
+    Given a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC
+    When rowan says "evening"
+    And 100 ms pass for the AI GM
+    And the AI GM's connection drops while the proxy holds new connections
+    And a heartbeat runs the player's "travel docks_street"
+    And a heartbeat runs the player's "wait"
+    And 1000 ms pass for the AI GM
+    And the proxy lets the AI GM connect again
+    And the model reads "evening" with no more time passing for the AI GM
+    Then that observation's recent_rounds hold 1 round and no show_effects
+    And that observation's newest round ran the player verbs "rowan travel"
+    When the player then says "thanks"
+    Then the model's turns were caused by "speech, speech"
 
   Scenario: The AI GM reads that older messages it missed were dropped
     Given a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC

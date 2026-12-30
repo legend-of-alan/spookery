@@ -135,6 +135,9 @@ _Avoid_: wake timer
 A round with a player present that ran nothing and changed nothing but the clock. It stays in memory, so nothing is journaled and no **message** is sent.
 _Avoid_: no-op round
 
+**Quiet round**:
+A round that gave the GM nothing to narrate: it changed only act counts, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn.
+
 ### Sessions and the wire
 
 **Session**:
@@ -192,6 +195,10 @@ A hold on a network resource.
 **Reconnect window**:
 How long the **host** holds a **claim** after its **connection** drops, so the player or the GM can come back with its token.
 _Avoid_: grace period
+
+**Settle window**:
+How long an idle model GM keeps reading after the first thing that starts a turn, so that speech and rounds close together share one turn, as `SETTLE`.
+_Avoid_: debounce, delay
 
 **Role**:
 A player character, or the GM, as `Pc` or `Gm`. A player claims a PC.

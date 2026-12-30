@@ -10,17 +10,24 @@ pub mod tool;
 mod turn;
 
 use std::fmt;
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use spookery_protocol as protocol;
+use tokio::time::Instant;
 
 pub use crate::connection::Connection;
 use crate::context::ClientState;
 pub use crate::model::{CompletionError, Model, ToolCall};
-use crate::protocol::{ClientMessage, HostPayload, Refusal};
+use crate::protocol::{ClientMessage, HostMessage, HostPayload, Refusal};
 pub use crate::tool::TOOLS;
+
+/// How long an idle agent keeps reading after the first message that starts a turn, so that what
+/// happens close together shares one turn.
+pub const SETTLE: Duration = Duration::from_millis(1000);
 
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,27 +86,8 @@ pub async fn run<M: Model, Conn: Connection>(
         Err(err) => return agent.ignore_err_if_closed(err),
     }
     (agent.report)("listening");
-    loop {
-        let is_turn_due = agent.state().is_turn_due();
-        if is_turn_due {
-            if let Err(err) = agent.send_command("status", json!({})).await {
-                return agent.ignore_err_if_closed(err);
-            }
-            let turn = agent.state().start_turn();
-            if let Some((cause, conversation)) = turn {
-                if let Err(err) = turn::run(&agent, conversation, cause).await {
-                    return agent.ignore_err_if_closed(err);
-                }
-            }
-            continue;
-        }
-        let message = match agent.connection.recv().await {
-            Some(Ok(message)) => message,
-            Some(Err(err)) => return Err(Error::Connection(err)),
-            None => return Ok(()),
-        };
-        agent.state().record_message(&message);
-    }
+    let result = agent.run_turns().await;
+    result.or_else(|err| agent.ignore_err_if_closed(err))
 }
 
 /// The AI GM on one connection: the adapters, the client state read so far, and the
@@ -124,6 +112,56 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
 
     fn command_id_in_flight(&self) -> MutexGuard<'_, Option<String>> {
         self.command_id_in_flight.lock().expect("in flight")
+    }
+
+    /// Runs turns until the host closes the connection. A cause read while idle starts a turn after
+    /// `SETTLE`, and one that came while a turn ran starts the next turn at once.
+    async fn run_turns(&self) -> Result<(), Error> {
+        loop {
+            while !self.state().is_turn_due() {
+                let received = self.connection.recv().await;
+                if self.record_received(received)?.is_break() {
+                    return Ok(());
+                }
+            }
+            if self.read_until(Instant::now() + SETTLE).await?.is_break() {
+                return Ok(());
+            }
+            while self.state().is_turn_due() {
+                self.send_command("status", json!({})).await?;
+                let turn = self.state().start_turn();
+                if let Some((cause, conversation)) = turn {
+                    turn::run(self, conversation, cause).await?;
+                }
+                if self.read_until(Instant::now()).await?.is_break() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    /// Records every message the host sends by `deadline`, those already here first. Breaks when
+    /// the host closed the connection.
+    async fn read_until(&self, deadline: Instant) -> Result<ControlFlow<()>, Error> {
+        while let Ok(received) = self.connection.recv_deadline(deadline).await {
+            if self.record_received(received)?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+
+    /// Records the message a read between turns `received`. Breaks when the host closed the
+    /// connection.
+    fn record_received(
+        &self,
+        received: Option<Result<HostMessage, connection::Error>>,
+    ) -> Result<ControlFlow<()>, Error> {
+        let Some(message) = received.transpose().map_err(Error::Connection)? else {
+            return Ok(ControlFlow::Break(()));
+        };
+        self.state().record_message(&message);
+        Ok(ControlFlow::Continue(()))
     }
 
     /// Sends the command `command_id` with `args`, a JSON object, and reads until its reply. Every
@@ -179,14 +217,10 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::protocol::HostMessage;
 
     const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"actors":[],"pack":{"menu":[],"control_types":{"pc":"pc"},"areas":{},"cast":{}}}"#;
     const VIEW: &str = r#"{"kind":"actor_view","viewer":"pc","area":{"area":"docks","name":"Docks"},"position":[0,0,0],"rotation":"s","actors":[{"id":"pc","name":"Pc","position":[0,0,0],"rotation":"s"}],"notes":[],"items":[],"habits":[]}"#;
-    const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
-    const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
     const PLAYER_SAY: &str = r#"{"kind":"say","from":"player:pc","to":"session","text":"ok"}"#;
-    const GM_SAY: &str = r#"{"kind":"say","from":"gm","to":"session","text":"ok"}"#;
     /// Read as a failed read rather than as a payload.
     const BROKEN: &str = "broken";
     /// Read as a read that never ends.
@@ -221,8 +255,8 @@ mod tests {
         }
     }
 
-    /// A host that answers each command in the order scripted, and closes once nothing is
-    /// left to read.
+    /// A host that answers each command in the order scripted, and closes once every scripted
+    /// reply was sent and nothing is left to read.
     #[derive(Default)]
     struct ScriptedConnection {
         replies: Mutex<VecDeque<Reply>>,
@@ -284,7 +318,13 @@ mod tests {
         }
 
         async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
-            let message = self.inbox.lock().unwrap().pop_front()?;
+            let message = self.inbox.lock().unwrap().pop_front();
+            let Some(message) = message else {
+                if self.replies.lock().unwrap().is_empty() {
+                    return None;
+                }
+                return std::future::pending().await;
+            };
             match &message.payload {
                 HostPayload::Text { text } if text == BROKEN => {
                     Some(Err(connection::Error("reset".to_string())))
@@ -367,25 +407,6 @@ mod tests {
         let refused = r#"{"kind":"refused","code":"SCHEMA"}"#;
         assert_eq!([results[1].1, results[2].1], [refused, refused]);
         assert_eq!(connection.list_command_ids(), ["perceive"]);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_round_or_its_failure_drops_the_queued_verb_cause() {
-        let round_failed = r#"{"kind":"refused","code":"STORE_IO"}"#;
-        for after_queued in [ROUND, round_failed] {
-            let model = ScriptedModel::new(vec![vec![SAY]]);
-            let connection = ScriptedConnection::new(vec![
-                build_status_then_player_say(),
-                build_reply("status", &[STATUS]),
-                build_reply("say", &[QUEUED, after_queued, GM_SAY]),
-            ]);
-            assert_eq!(
-                run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
-                Ok(())
-            );
-            assert_eq!(model.calls().len(), 2);
-            assert_eq!(connection.list_command_ids(), ["say"]);
-        }
     }
 
     /// A read that fails, and a read the turn's step timeout cuts off.

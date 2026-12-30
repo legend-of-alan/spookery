@@ -9,7 +9,8 @@ use crate::support::{self, copy_pack};
 use crate::World;
 
 use super::ai_gm_loop::{list_turn_observations, read_newest_round};
-use super::host::{self, wait};
+use super::host;
+use super::scripted_gm::find_ai_gm;
 
 #[given(expr = "a docks session with Harbormouse and Rowan claimed")]
 async fn a_docks_session_with_harbormouse_and_rowan(world: &mut World) {
@@ -40,16 +41,19 @@ fn a_model_that_queues_briars_wait(world: &mut World) {
 /// Waits for the turn that narrates the newest round.
 #[when(expr = "the round starts a narration turn")]
 async fn the_round_starts_a_narration_turn(world: &mut World) {
-    let world_time = replay_world(host::find_pack(world)).world_time;
-    world.last_observation = wait::until("a turn caused by the newest round", async || {
-        let observations = list_turn_observations(world);
-        let narrates_newest = |observation: &&Value| {
-            observation["cause"] == "round" && observation["world_time"] == world_time
-        };
-        let observation = observations.iter().find(narrates_newest).cloned();
-        observation.ok_or_else(|| format!("{observations:?}"))
-    })
-    .await;
+    let world_time_ticks = replay_world(host::find_pack(world)).world_time;
+    let gm = find_ai_gm(world);
+    let observation = gm
+        .advance_until("a turn caused by the newest round", async || {
+            let observations = list_turn_observations(world);
+            let narrates_newest = |observation: &&Value| {
+                observation["cause"] == "round" && observation["world_time"] == world_time_ticks
+            };
+            let observation = observations.iter().find(narrates_newest).cloned();
+            observation.ok_or_else(|| format!("{observations:?}"))
+        })
+        .await;
+    world.last_observation = observation;
 }
 
 #[then(expr = "that observation's newest round changes {string}")]
