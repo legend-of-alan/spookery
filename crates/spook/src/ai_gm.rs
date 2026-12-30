@@ -82,16 +82,16 @@ impl ConnectionState {
 }
 
 impl GmConnection {
-    /// The message `received` from `state`'s connection. When that says the connection dropped
-    /// while no reply is awaited, it opens again and takes the GM claim back, and the first message
-    /// of its catch-up is next. A drop while a reply is awaited ends the run, since that command's
-    /// reply is lost.
+    /// Hands over `next_message`, read from `state`'s connection. When that says the connection
+    /// dropped while no reply is awaited, it opens again and takes the GM claim back, and the first
+    /// message of its catch-up is next. A drop while a reply is awaited ends the run, since that
+    /// command's reply is lost.
     async fn hand_over_or_reconnect(
         &self,
         state: &mut ConnectionState,
-        received: Option<Result<HostMessage, ws::Error>>,
+        next_message: Option<Result<HostMessage, ws::Error>>,
     ) -> Option<Result<HostMessage, connection::Error>> {
-        match received {
+        match next_message {
             Some(Ok(message)) => Some(Ok(state.hand_over(message))),
             Some(Err(ws::Error::Io(_))) | None
                 if state.awaited_reply_id.is_none() && !self.claim_token.is_empty() =>
@@ -135,8 +135,8 @@ impl spookery_agent::Connection for GmConnection {
         if let Some(message) = state.pop_unread() {
             return Some(Ok(message));
         }
-        let received = state.connection.recv().await;
-        self.hand_over_or_reconnect(&mut state, received).await
+        let next_message = state.connection.recv().await;
+        self.hand_over_or_reconnect(&mut state, next_message).await
     }
 
     /// `deadline` ends only the wait for the open connection. A reconnect under way runs to its end.
@@ -148,8 +148,8 @@ impl spookery_agent::Connection for GmConnection {
         if let Some(message) = state.pop_unread() {
             return Ok(Some(Ok(message)));
         }
-        let received = tokio::time::timeout_at(deadline, state.connection.recv()).await?;
-        Ok(self.hand_over_or_reconnect(&mut state, received).await)
+        let next_message = tokio::time::timeout_at(deadline, state.connection.recv()).await?;
+        Ok(self.hand_over_or_reconnect(&mut state, next_message).await)
     }
 }
 

@@ -119,8 +119,8 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
     async fn run_turns(&self) -> Result<(), Error> {
         loop {
             while !self.state().is_turn_due() {
-                let received = self.connection.recv().await;
-                if self.record_received(received)?.is_break() {
+                let next_message = self.connection.recv().await;
+                if self.record_next_message(next_message)?.is_break() {
                     return Ok(());
                 }
             }
@@ -143,21 +143,21 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
     /// Records every message the host sends by `deadline`, those already here first. Breaks when
     /// the host closed the connection.
     async fn read_until(&self, deadline: Instant) -> Result<ControlFlow<()>, Error> {
-        while let Ok(received) = self.connection.recv_deadline(deadline).await {
-            if self.record_received(received)?.is_break() {
+        while let Ok(next_message) = self.connection.recv_deadline(deadline).await {
+            if self.record_next_message(next_message)?.is_break() {
                 return Ok(ControlFlow::Break(()));
             }
         }
         Ok(ControlFlow::Continue(()))
     }
 
-    /// Records `received`, what one read between turns returned. Breaks when the host closed the
-    /// connection.
-    fn record_received(
+    /// Records `next_message`, what one read between turns returned. Breaks when the host closed
+    /// the connection.
+    fn record_next_message(
         &self,
-        received: Option<Result<HostMessage, connection::Error>>,
+        next_message: Option<Result<HostMessage, connection::Error>>,
     ) -> Result<ControlFlow<()>, Error> {
-        let Some(message) = received.transpose().map_err(Error::Connection)? else {
+        let Some(message) = next_message.transpose().map_err(Error::Connection)? else {
             return Ok(ControlFlow::Break(()));
         };
         self.state().record_message(&message);
