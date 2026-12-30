@@ -18,7 +18,7 @@ const SAY_TEXT_BYTES: usize = 4 * 1024;
 
 /// A message past 8 KiB is `LINE_TOO_LONG`.
 const CLIENT_MESSAGE_CAP_BYTES: usize = 8 * 1024;
-/// A connection that sends nothing for 10 seconds closes.
+/// A connection that sends no message for 10 seconds closes.
 const FIRST_MESSAGE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A connection may burst to 10 messages. A player's claim spent one.
 const BURST: usize = 10;
@@ -75,20 +75,24 @@ async fn the_player_can_wait(world: &mut World) {
     host::send_player_line(world, "wait", r#""kind":"round""#).await;
 }
 
-#[when(expr = "a socket connects and sends nothing")]
-async fn a_socket_connects_and_sends_nothing(world: &mut World) {
+#[when(expr = "a socket connects and sends only pings")]
+async fn a_socket_connects_and_sends_only_pings(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;
-    host::advance(world, FIRST_MESSAGE_TIMEOUT).await;
+    let ping_delay = FIRST_MESSAGE_TIMEOUT * 3 / 4;
+    host::advance(world, ping_delay).await;
+    connection.send_raw(Message::Ping(Default::default()));
+    wait::text_after(&connection.text, 0, "pong").await;
+    host::advance(world, FIRST_MESSAGE_TIMEOUT - ping_delay).await;
     connection.wait_closed().await;
-    world.silent_closed = true;
+    world.messageless_socket_closed = true;
 }
 
 #[then(expr = "the socket is closed")]
 fn the_socket_is_closed(world: &mut World) {
-    assert!(world.silent_closed);
+    assert!(world.messageless_socket_closed);
 }
 
 #[when(expr = "one player sends 200 lines as fast as it can")]
