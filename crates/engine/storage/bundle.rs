@@ -144,12 +144,12 @@ pub(crate) fn read_one(
 ) -> Result<Vec<line::Line>, journal::Error> {
     let mut position = encoding::BundlePosition::default();
     let mut lines = Vec::new();
-    for (at, (stored, checksum)) in read_texts(bundle_file, bundle_path)?
+    for (line_index, (stored, checksum)) in read_texts(bundle_file, bundle_path)?
         .into_iter()
         .enumerate()
     {
         let stored = stored.trim_end();
-        let mut line = decode_line(bundle_file, at, stored, &mut position)?;
+        let mut line = decode_line(bundle_file, line_index, stored, &mut position)?;
         if let line::Line::Change(change) = &mut line {
             change.text_hash = encoding::hash_text(stored);
             change.checksum = checksum;
@@ -209,20 +209,20 @@ fn read_file(file_path: &Path) -> Result<Vec<u8>, journal::Error> {
 
 fn decode_line(
     bundle_file: &str,
-    at: usize,
+    line_index: usize,
     stored: &str,
     position: &mut encoding::BundlePosition,
 ) -> Result<line::Line, journal::Error> {
     encoding::decode(stored, position)
-        .map_err(|error| name_line_error(bundle_file, position, at, error))
+        .map_err(|error| build_line_error(bundle_file, position, line_index, error))
 }
 
-/// The journal error of the line at 0-based `at` of `bundle_file`, which follows `position` and
+/// The journal error of the line at `line_index` of `bundle_file`, which follows `position` and
 /// does not read.
-fn name_line_error(
+fn build_line_error(
     bundle_file: &str,
     position: &encoding::BundlePosition,
-    at: usize,
+    line_index: usize,
     error: DecodeError,
 ) -> journal::Error {
     match error {
@@ -234,7 +234,7 @@ fn name_line_error(
         DecodeError::Diverged(detail) => journal::Error::new(
             Path::new(bundle_file),
             Reason::JournalDiverged,
-            &format!("{}: {detail}", position.name_line(at)),
+            &format!("{}: {detail}", position.render_line(line_index)),
         ),
     }
 }

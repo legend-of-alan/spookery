@@ -123,10 +123,10 @@ Feature: spook trace prints past rounds as text, one event on each line
     And stderr shows "<refusal>"
 
     Examples:
-      | from | to | refusal                                                      |
-      | 3    | 3  | round 3 is not in the journal [NOT_IN_SPEC]                  |
-      | 0    | 2  | rounds 0 to 2 are not a span the journal holds [NOT_IN_SPEC] |
-      | 2    | 1  | rounds 2 to 1 are not a span the journal holds [NOT_IN_SPEC] |
+      | from | to | refusal                                                       |
+      | 3    | 3  | round 3 is not in the journal [NOT_IN_SPEC]                   |
+      | 0    | 2  | rounds 0 to 2 are not a range the journal holds [NOT_IN_SPEC] |
+      | 2    | 1  | rounds 2 to 1 are not a range the journal holds [NOT_IN_SPEC] |
 
   Scenario: Trace refuses a round that was an empty tick
     Given a docks session with a GM and a claimed PC where no habit acts

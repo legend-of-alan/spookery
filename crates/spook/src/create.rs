@@ -187,7 +187,7 @@ mod tests {
     struct StopBefore;
 
     impl StopBefore {
-        fn arm(index: usize) -> Self {
+        fn fail_next(index: usize) -> Self {
             STOP_BEFORE.with(|cell| cell.set(Some(index)));
             Self
         }
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn a_failed_write_leaves_an_existing_directory_empty() {
         let dir = create_fresh_dir("new-fail");
-        let stop = StopBefore::arm(2);
+        let stop = StopBefore::fail_next(2);
         let err = expect_starter_error(&dir);
         drop(stop);
         assert_eq!(err, "the pack write stopped");
@@ -227,7 +227,7 @@ mod tests {
     fn a_failed_write_removes_a_directory_it_created() {
         let root = create_fresh_dir("new-gone");
         let dir = root.join("pack");
-        let stop = StopBefore::arm(2);
+        let stop = StopBefore::fail_next(2);
         let err = expect_starter_error(&dir);
         drop(stop);
         assert_eq!(err, "the pack write stopped");

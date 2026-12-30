@@ -38,17 +38,17 @@ impl BundlePosition {
         }
     }
 
-    /// The line at 0-based `at` of a bundle, which follows this position, as a reader names it:
+    /// How an error shows the line at `line_index` of a bundle, which follows this position:
     /// its number, and the `state_rev` and round the bundle had come to before it.
-    pub(crate) fn name_line(&self, at: usize) -> String {
+    pub(crate) fn render_line(&self, line_index: usize) -> String {
         if self.has_line {
             let (state_rev, round_index) = (self.state_rev, self.round_index);
             format!(
                 "line {} after state_rev {state_rev} round {round_index}",
-                at + 1
+                line_index + 1
             )
         } else {
-            format!("line {}", at + 1)
+            format!("line {}", line_index + 1)
         }
     }
 }
@@ -264,17 +264,17 @@ impl From<&str> for DecodeError {
 }
 
 /// The line `text` stores, after the one `position` has come to. It moves `position` past it. On
-/// `Err`, `position` still names the line, as `BundlePosition::name_line` does.
+/// `Err`, `position` stays before the line, so its `render_line` still renders it.
 pub(crate) fn decode(text: &str, position: &mut BundlePosition) -> Result<line::Line, DecodeError> {
     read::<FullDepth>(text, position)
 }
 
 /// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field
 /// it stops at. It reads the line again only to find that path, so a line that reads pays nothing.
-fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
+fn build_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     let mut de = serde_json::Deserializer::from_str(text);
     match serde_path_to_error::deserialize::<_, DecodedLine<D>>(&mut de) {
-        Err(err) => err.to_string(),
+        Err(field_error) => field_error.to_string(),
         Ok(_) => err.to_string(),
     }
 }
@@ -293,7 +293,7 @@ fn read<D: Depth>(text: &str, position: &mut BundlePosition) -> Result<line::Lin
     }
     let stored: DecodedLine<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
-        Err(err) => return Err(name_field_error::<D>(text, err).into()),
+        Err(err) => return Err(build_field_error::<D>(text, err).into()),
     };
     start_bundle(stored.start, position)?;
     let line = match stored.checkpoint {
