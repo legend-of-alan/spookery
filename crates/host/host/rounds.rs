@@ -164,15 +164,17 @@ impl Host {
         let mut due_decisions = Vec::new();
         for decision in &output.npc_decisions {
             let npc_decision = &decision.npc_decision;
-            let told_round_index = self
-                .npc_decision_rounds
+            let last_reported_round_index = self
+                .last_reported_npc_decision_rounds
                 .get(&npc_decision.actor_id)
                 .copied();
-            let last_round_index = told_round_index.unwrap_or(0).max(decision.last_act_round);
+            let last_round_index = last_reported_round_index
+                .unwrap_or(0)
+                .max(decision.last_act_round);
             let is_due = last_round_index == 0
                 || round_index.saturating_sub(last_round_index) >= NPC_DECISION_COOLDOWN_ROUNDS;
             if is_due {
-                self.npc_decision_rounds
+                self.last_reported_npc_decision_rounds
                     .insert(npc_decision.actor_id.clone(), round_index);
                 due_decisions.push(npc_decision.clone());
             }
