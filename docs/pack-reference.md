@@ -307,7 +307,7 @@ rules: []
 
 `control_type` is `npc` or `pc`. `examine_text` is prose about the actor, which the GM reads, and optional. A cast file does not claim a PC for a player. A player does. The file name is not the id: `cast/pc-ada.yaml` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
 
-`area`, `position`, `rotation`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands. An NPC's habits run while it has acts left: 3 in each 1440-tick window while no player is present, and 6 in each 60-tick window while one is.
+`area`, `position`, `rotation`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. Each round the runner takes the habit with the highest score among those whose `if` holds and whose `do` list expands, whether or not a player shares the area, as [Factors](#factors) says. An NPC's habits run while it has acts left: 3 in each 1440-tick window while no player is present, and 6 in each 60-tick window while one is.
 
 To stop a rule from advancing a meter while no player is in the session, give the rule `if: players >= 1`.
 
@@ -585,10 +585,11 @@ Every number in a rule line is an expression:
 - a modifier effect's `add` and `ticks`
 - a condition's numbers: `has_item.count`, `meter.value`, `players.value`, `within.tiles`, and `cycle.from` and `cycle.to`
 - a cost's `ticks`, meter amounts and item counts
+- a factor's `weight`
 
 A rule's `let:` numbers are expressions too, and the rule's other numbers read them by id.
 
-A number in a condition or a cost cannot roll dice. Dice there fail `spook check` on that line. A `let:` id counts as dice, because the gate reads a condition and a cost before `let:` rolls, so an id read there fails the same way. An integer is still an integer.
+A number in a condition, a cost or a factor cannot roll dice. Dice there fail `spook check` on that line. A `let:` id counts as dice, because the gate reads a condition and a cost, and scoring reads a factor, before `let:` rolls, so an id read there fails the same way. An integer is still an integer.
 
 #### Forms
 
@@ -621,7 +622,7 @@ Dice derive from the world's seed and the round. A save with no `seed:` gets a f
 
 ### Rule fields
 
-A rule has `id`, `when`, and `do`. It may have `if`, `cost`, `start`, `end`, `cooldown_ticks`, `cancellable`, `let`, `attempt`, `success`, `partial`, and `miss`.
+A rule has `id`, `when`, and `do`. It may have `if`, `factors` on a habit, `cost`, `start`, `end`, `cooldown_ticks`, `cancellable`, `let`, `attempt`, `success`, `partial`, and `miss`.
 
 `when` is `habit`, a map with `verb` and `target`, or a map with `change`. `target` is `none`, `actor`, `area`, `exit`, `tile`, or `item`. A player types a tile as `x,y`, such as `2,3`. An omitted `target` means `none`. `say` is speech, so that id is not a rule. A built-in player command, such as `say` or `look`, cannot be a verb. `when` has one of `verb` or `change`, not both.
 
@@ -655,9 +656,28 @@ Every verb is an action that starts and ends. `cost` is what the start costs, an
 
 `attempt` has a `total` and a `success_at`. `partial_at` is an absolute total, strictly below `success_at` when both are integers, and it needs a `partial` list. Outcome lists need an `attempt`, and a `partial` or `miss` list needs a `success` list. `do` runs on every band. `success`, `partial`, and `miss` run on that band. A yield is `do: []` with no outcome lists.
 
-A number is an integer or an [expression](#expressions). A number in a condition or a cost cannot roll dice: check refuses it on its line.
+A number is an integer or an [expression](#expressions). A number in a condition, a cost or a factor cannot roll dice: check refuses it on its line.
 
-`let` is a map of ids to numbers that the rule rolls once and reads by id. It runs first, after the gate: once the verb is admitted and its start cost is paid, each id rolls in the order written, then the attempt, then the effects. A verb that takes time rolls its `let` at its end, where its attempt rolls. A number reads an id as a bare word, `total: attack`, and a `let` number reads only the ids written above it. An id is letters, digits and `_`, not starting with a digit. It is not an entity word, such as `self` or `world`, and not `min`, `max`, `high` or `low`. Check refuses any other id at its line. An id written twice, or a second `let` in one rule, fails check at the second one's line with `'attack' is listed twice; keep one`. A roll used in more than one place goes in `let`. Dice written inline roll where they are written, so each list rolls its own inline dice, and a list that does not run rolls nothing. Each id that rolls writes one dice line with its id in front, `attack: 2d6 → 5, 2 = 7 + 1`. `high(dmg)` and `low(dmg)` read the higher and lower face of an id whose number is one dice group with no keep, such as `dmg: 2d4`. A contested defense is a `let` value that reads the target's stats, used as `success_at` and for `partial_at`, as in `lunge` below. A condition or a cost cannot read an id, since the gate reads them before `let` rolls: check refuses the read as dice. Check also refuses, at the rule's line, an id the rule's `let` does not hold, an id a `let` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep. A number with a comma, such as `"-max(1, high(dmg) - 1)"`, needs quotes.
+`let` is a map of ids to numbers that the rule rolls once and reads by id. It runs first, after the gate: once the verb is admitted and its start cost is paid, each id rolls in the order written, then the attempt, then the effects. A verb that takes time rolls its `let` at its end, where its attempt rolls. A number reads an id as a bare word, `total: attack`, and a `let` number reads only the ids written above it. An id is letters, digits and `_`, not starting with a digit. It is not an entity word, such as `self` or `world`, and not `min`, `max`, `high` or `low`. Check refuses any other id at its line. An id written twice, or a second `let` in one rule, fails check at the second one's line with `'attack' is listed twice; keep one`. A roll used in more than one place goes in `let`. Dice written inline roll where they are written, so each list rolls its own inline dice, and a list that does not run rolls nothing. Each id that rolls writes one dice line with its id in front, `attack: 2d6 → 5, 2 = 7 + 1`. `high(dmg)` and `low(dmg)` read the higher and lower face of an id whose number is one dice group with no keep, such as `dmg: 2d4`. A contested defense is a `let` value that reads the target's stats, used as `success_at` and for `partial_at`, as in `lunge` below. A condition, a cost or a factor cannot read an id, since they are read before `let` rolls: check refuses the read as dice. Check also refuses, at the rule's line, an id the rule's `let` does not hold, an id a `let` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep. A number with a comma, such as `"-max(1, high(dmg) - 1)"`, needs quotes.
+
+#### Factors
+
+`factors` is a list that scores a habit. Each entry has a `weight`, an integer or an expression, and may have an `if`, written as a rule's `if` is. A habit's score is the sum of the weights whose `if` holds, and 0 with no `factors`. Of the habits that can run, the one with the highest score runs. When two or more share it, the world's seed picks one, which rolls no dice. A habit whose factor cannot be read, such as a sum past the largest integer, sits the round out. Check refuses `factors` on a rule that is not a habit.
+
+An NPC beside a player whose habits all fail their `if`, or tie for the top score, is a choice the engine tells the GM of, and no more often than every 50 rounds. To keep an NPC off the model GM's hands, give it a habit with no `if`, such as `do: []`, and score its other habits above that one.
+
+```yaml
+- id: sweep_the_yard
+  when: habit
+  do: []
+- id: greet
+  when: habit
+  if: [not: { note_exists: note_hello }]
+  factors:
+    - weight: 1
+    - { weight: 2, if: { players: { op: ">=", value: 1 } } }
+  do: [note: { id: note_hello, to: [ada], area: yard, text: Good day. }]
+```
 
 The flag id `busy` is rejected. An actor is busy from the start of a timed action until it ends, and then through its cooldown. A verb from a busy actor is refused `BUSY`, except `cancel`.
 

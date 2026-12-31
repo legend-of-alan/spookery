@@ -6,7 +6,7 @@ use spookery_protocol::Rotation;
 use super::cond::{self, Cond};
 use super::cost::Cost;
 use super::entity::{ActorId, AreaId};
-use super::expr::Expr;
+use super::expr::{Expr, FileLocation};
 use super::grammar;
 use super::grid::Position;
 
@@ -16,6 +16,8 @@ pub(crate) struct Rule {
     pub scope: Scope,
     pub kind: Kind,
     pub if_: Vec<Cond>,
+    /// `factors:`, on a habit only: what its score adds up from.
+    pub factors: Vec<Factor>,
     /// `let:`: each id and the number it stores, in the order written. They roll first, and
     /// the rule's attempt, effects and later ids read them by id.
     pub lets: Vec<(String, Expr)>,
@@ -38,6 +40,14 @@ pub(crate) struct Rule {
     pub miss: Vec<EffectTemplate>,
     pub file: String,
     pub index: usize,
+}
+
+/// One part of a habit's score: `weight`, added when every condition of `if_` holds.
+pub(crate) struct Factor {
+    pub weight: Expr,
+    pub if_: Vec<Cond>,
+    /// Where the pack file holds `weight`.
+    pub file_location: Option<FileLocation>,
 }
 
 /// An `attempt:`, a rule's or a nested one: `total` against `success_at`, with an optional lower

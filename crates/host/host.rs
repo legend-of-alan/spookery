@@ -92,6 +92,8 @@ pub(crate) struct Host {
     /// What each login says of the pack's assets.
     asset_bundle: AssetBundle,
     heartbeat: Heartbeat,
+    /// The round index at which the GM was last told of each NPC's choice.
+    npc_decision_ticks: BTreeMap<String, u64>,
     /// Whether the host console already shows that rounds fail. The next round that does not fail
     /// clears it.
     is_failure_reported: bool,
@@ -113,6 +115,7 @@ impl Host {
             verb_ids,
             asset_bundle,
             heartbeat,
+            npc_decision_ticks: BTreeMap::new(),
             is_failure_reported: false,
             out,
         }

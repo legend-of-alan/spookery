@@ -32,7 +32,7 @@ impl<'l> Mentions<'l> {
     /// cond, then a cost's `items:`), and in `expr_entities` what `exprs` read. A `target` in a
     /// number has the key `a number`.
     pub(crate) fn of(
-        conds: &'l [Cond],
+        conds: impl IntoIterator<Item = &'l Cond>,
         costs: impl IntoIterator<Item = &'l Cost>,
         exprs: Vec<&Expr>,
     ) -> Self {
@@ -137,7 +137,7 @@ impl Rule {
     /// `area:`, a nested attempt's `by:`, `id:`, `move to:` and `move via:`. A show to `self`,
     /// `here` or every present player names none.
     pub(crate) fn collect_mentions(&self) -> Mentions<'_> {
-        let mut mentions = Mentions::of(&self.if_, self.costs(), self.collect_exprs());
+        let mut mentions = Mentions::of(self.conds(), self.costs(), self.collect_exprs());
         if let pack_defs::rule::Kind::Change(
             ChangeWatch::Arrive { area_id, subject } | ChangeWatch::Leave { area_id, subject },
         ) = &self.kind

@@ -4,6 +4,8 @@ mod changes;
 mod commit;
 #[path = "steps/exit_locks.rs"]
 mod exit_locks;
+#[path = "steps/habit_scores.rs"]
+mod habit_scores;
 #[path = "steps/habits.rs"]
 mod habits;
 #[path = "steps/map.rs"]
@@ -62,6 +64,11 @@ pub struct World {
     /// Each mark Rowan played at Mira and what its round left.
     pub mark_rounds: Vec<rolls::MarkRound>,
     pub summary_lines: Vec<String>,
+    /// The flags Mira held after each run from each seed, the runs of a seed together.
+    pub flags_by_seed: Vec<Vec<String>>,
+    /// Each NPC decision the scenario's rounds told of, as `actor area reason`, then each top
+    /// habit and its score.
+    pub npc_decisions: Vec<String>,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,
 }

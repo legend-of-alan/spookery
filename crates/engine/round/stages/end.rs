@@ -5,7 +5,7 @@ use crate::game::ecs;
 use crate::game::entity::component::{self, PendingAction};
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::Save;
-use crate::intent::{Intent, Target};
+use crate::intent::{Intent, Source, Target};
 use crate::rules::gate;
 use crate::Reason;
 
@@ -30,6 +30,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
             return Err(Reason::UnknownId);
         }
         let area = round.world.reader().get::<component::Area>(&entity_id);
+        let notable_count_before = round.ledger.count_notable();
         let left_exits_area = matches!(target, Target::Exit(_)) && area.get() != Some(&area_id);
         let intent = Intent::end(round.world.round_index, actor_id, source, &verb_id, target);
         round.ledger.add_player_verb(&intent);
@@ -44,6 +45,9 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
         let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
         start::end(round, &intent, rule, due_action.until_ticks);
         triggers::run(round);
+        if source == Source::Engine {
+            round.habit_notable_count += round.ledger.count_notable() - notable_count_before;
+        }
     }
     Ok(())
 }

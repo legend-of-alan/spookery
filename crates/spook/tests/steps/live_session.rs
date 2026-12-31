@@ -156,6 +156,12 @@ async fn neither_got_a_message(world: &mut World) {
     assert_eq!(host::parse_messages(&gm_text).len(), 1, "{gm_text}");
     let gm_text = host::read_gm_text(world)[world.gm_text_offset..].to_string();
     assert_eq!(host::parse_messages(&gm_text).len(), 1, "{gm_text}");
+    the_player_got_no_message(world).await;
+}
+
+/// The player reads its own `look` reply next, so nothing came before it.
+#[then(expr = "the player got no message")]
+async fn the_player_got_no_message(world: &mut World) {
     let offset = world.player_text_offset;
     host::send_player_line(world, "look", "\"kind\":\"actor_view\"").await;
     let player_text = host::read_player_text(world)[offset..].to_string();

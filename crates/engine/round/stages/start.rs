@@ -31,6 +31,7 @@ pub(crate) fn run(
 ) {
     for Candidate { intent, resolution } in candidates {
         let intent = &intent;
+        let notable_count_before = round.ledger.count_notable();
         let savepoint = round.world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
@@ -52,6 +53,9 @@ pub(crate) fn run(
             round.world.rollback(savepoint);
         }
         triggers::run(round);
+        if intent.source == Source::Engine {
+            round.habit_notable_count += round.ledger.count_notable() - notable_count_before;
+        }
     }
 }
 

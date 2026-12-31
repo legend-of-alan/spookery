@@ -29,21 +29,34 @@ fn miras_habit_stores_and_adds(world: &mut World, lets: String, add: String) {
     insert_miras_habit(world, &format!("    let: {{ {lets} }}\n"), &add);
 }
 
-/// Insert Mira's habit `toss`, with its `lets` line, adding `add` to her vigor.
-fn insert_miras_habit(world: &World, lets: &str, add: &str) {
+/// Insert Mira's habit `toss`, with its `extra_line`, adding `add` to her vigor.
+fn insert_miras_habit(world: &World, extra_line: &str, add: &str) {
     let pack = host::find_pack(world).to_path_buf();
     let path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read mira: {err}"));
     let next = text.replacen(
         "rules:\n  - id: leave_door_note\n",
         &format!(
-            "rules:\n  - id: toss\n    when: habit\n{lets}    do:\n      - meter:\n          of: self\n          id: vigor\n          add: \"{add}\"\n  - id: leave_door_note\n"
+            "rules:\n  - id: toss\n    when: habit\n{extra_line}    do:\n      - meter:\n          of: self\n          id: vigor\n          add: \"{add}\"\n  - id: leave_door_note\n"
         ),
         1,
     );
     assert_ne!(next, text, "mira habit was not inserted");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
     crate::support::match_save_to_pack(&pack);
+}
+
+#[given(expr = "Mira's habit has the factor {string}")]
+fn miras_habit_has_the_factor(world: &mut World, factor: String) {
+    insert_miras_habit(world, &format!("    factors: [{{ {factor} }}]\n"), "1");
+}
+
+#[given(expr = "the pack's hit has a factor")]
+fn the_packs_hit_has_a_factor(world: &mut World) {
+    append_rule(
+        world,
+        "\n  - id: hit\n    when: { verb: hit }\n    factors: [{ weight: 1 }]\n    do: []\n",
+    );
 }
 
 #[when(expr = "a GM joins, queues Aldric's wait and a heartbeat runs it")]

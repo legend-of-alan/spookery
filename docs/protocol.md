@@ -301,7 +301,7 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 
 ### Rounds
 
-While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message. A verb that is queued with no player there, by the GM or by a player who has left, runs on the next heartbeat too.
+While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message, unless an NPC's choice is due for the GM. A verb that is queued with no player there, by the GM or by a player who has left, runs on the next heartbeat too.
 
 Every other round sends each claim one `round` under one `seq`, and the GM's copy carries `report`, what the round did:
 
@@ -318,6 +318,12 @@ Every other round sends each claim one `round` under one `seq`, and the GM's cop
 `round_index` and `world_time` count the empty ticks too, so they can jump between two `round` messages. When a round fails, the host drops the queue. It sends a player one `refused` with no `reply_to` for each verb they had queued, and the GM one.
 
 `player_verbs` lists each player's verb the round ran or refused, by `actor` and `verb`. A verb that takes time is in the round that starts it and in the round that ends it. Each list in `report` is left out when it is empty.
+
+`npc_decisions` lists NPCs beside a claimed player whose habits left the choice open. Each entry holds the `actor`, its `area` and the `reason`: `no_habit` when none of its habits could run, or `tie` when two or more had the top score. On a tie, `top_habits` holds each of those with its `habit` and `score`, and `chosen` is the one the engine ran. An NPC is listed at once when it has never acted, and otherwise once 50 rounds have passed since its last act and since the GM was last told of it. After an empty tick with an entry due, the GM alone gets a `round`. `is_engine_habits_only` is `true` when all the round did, besides count acts, came of habits the engine ran and the change rules they fired:
+
+```json
+"npc_decisions":[{"actor":"mira","area":"docks_shop","reason":"tie","top_habits":[{"habit":"sweep","score":2},{"habit":"polish","score":2}],"chosen":"polish"}],"is_engine_habits_only":true
+```
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `area`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and an item on a floor is `area_floor_item <area> <item> <x>,<y>`. The keys are:
 
@@ -350,7 +356,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `refused` | the sender | `code` and, when the refusal names something, `detail` |
 | `queued` | the sender and the GM | `intent`, `actor`, `verb`, `target` |
 | `say` | every claim that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
-| `round` | every claim | `round_index` and `world_time` of one round that was no empty tick, and for the GM its `report`: `player_verbs`, `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
+| `round` | every claim | `round_index` and `world_time` of one round, and for the GM its `report`: `player_verbs`, `changed_keys`, `rolls`, `dice`, `show_effects`, `refused`, `npc_decisions` and `is_engine_habits_only` |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
 | `status` | the GM | the reply to `status`: the world time, the queue, who is present and where every actor is |
 | `actor_view` | a player, or the GM on `perceive` with an actor `scope` | what one actor can see |

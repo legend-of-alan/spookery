@@ -9,7 +9,7 @@ use std::time::Duration;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery::agent::{model, SETTLE};
-use spookery_engine::testing::{read_act, replay_world};
+use spookery_engine::testing::{read_act, replay_world, turn_off_habits};
 
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -96,10 +96,11 @@ fn write_raised_tile_and_meters(pack: &Path) {
     support::match_save_to_pack(pack);
 }
 
-/// Copies the docks pack, has `edit_pack` change its files, moves Mira to the shop, and claims a
+/// Copies the docks pack, turns its habits off, has `edit_pack` change its files, moves Mira to the shop, and claims a
 /// PC. The files have to be on disk before the host starts.
 async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce(&Path)) {
     let pack = copy_pack("docks", "ai-gm-loop");
+    turn_off_habits(&pack);
     edit_pack(&pack);
     crate::support::edit_save(&pack, |now| {
         support::set_area(now, "mira", "docks_shop");

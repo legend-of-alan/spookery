@@ -18,6 +18,8 @@ idle:
 rules:
   - id: watch_the_gate
     when: habit
+    factors:
+      - weight: 1
     if:
       - not:
           note_exists: note_gate_watch
@@ -28,6 +30,9 @@ rules:
             - corin
           area: yard
           text: The yard stays watched.
+  - id: lean_on_the_staff
+    when: habit
+    do: []
   - id: strike
     when:
       verb: strike

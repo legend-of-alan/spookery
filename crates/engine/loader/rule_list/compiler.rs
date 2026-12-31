@@ -9,14 +9,17 @@ use spookery_protocol::{is_built_in, Role};
 use crate::diagnostic::Diagnostic;
 use crate::game::entity::component;
 use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
 use crate::game::pack_defs::expr::{Expr, FileLocation};
-use crate::game::pack_defs::rule::{ChangeWatch, Rule, Scope, TargetKind};
+use crate::game::pack_defs::rule::{ChangeWatch, Factor, Rule, Scope, TargetKind};
 use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::rules::expr;
 
-use super::schema::{ChangeYaml, CostYaml, CountsYaml, ExprYaml, NoteYaml, RuleYaml, WhenYaml};
+use super::schema::{
+    ChangeYaml, CostYaml, CountsYaml, ExprYaml, FactorYaml, IfYaml, NoteYaml, RuleYaml, WhenYaml,
+};
 
 pub(in crate::loader) fn compile_rules(
     file: &str,
@@ -79,8 +82,16 @@ fn compile_rule(
             None
         }
     };
-    let if_ = match entry.if_.as_ref().map(cond::compile_list).transpose() {
-        Ok(list) => list.unwrap_or_default(),
+    let if_ = match compile_if(entry.if_.as_ref()) {
+        Ok(conds) => conds,
+        Err(error) => {
+            diagnostics.push(file_text.refuse_error("", error));
+            Vec::new()
+        }
+    };
+    let factors = entry.factors.iter().map(compile_factor);
+    let factors = match factors.collect::<Result<Vec<_>, CompileError>>() {
+        Ok(factors) => factors,
         Err(error) => {
             diagnostics.push(file_text.refuse_error("", error));
             Vec::new()
@@ -150,6 +161,9 @@ fn compile_rule(
             kind,
             has_action_fields,
         ));
+        diagnostics.extend(lint::rule::find_factors_without_habit(
+            &file_text, index, &entry.id, kind, &factors,
+        ));
         let outcome_lists = [success.as_slice(), partial, miss];
         diagnostics.extend(lint::rule::find_outcome_without_attempt(
             &file_text,
@@ -187,6 +201,7 @@ fn compile_rule(
         scope: scope.clone(),
         kind,
         if_,
+        factors,
         lets,
         attempt,
         start_cost,
@@ -215,6 +230,19 @@ fn compile_rule(
     } else {
         Err(lint_diagnostics)
     }
+}
+
+/// The conds of a rule's or a factor's `if:`, none when it is left out.
+fn compile_if(yaml: Option<&IfYaml>) -> Result<Vec<Cond>, CompileError> {
+    yaml.map_or(Ok(Vec::new()), cond::compile_list)
+}
+
+fn compile_factor(yaml: &FactorYaml) -> Result<Factor, CompileError> {
+    Ok(Factor {
+        weight: compile_expr_without_dice(&yaml.weight)?,
+        if_: compile_if(yaml.if_.as_ref())?,
+        file_location: build_file_location(&yaml.weight),
+    })
 }
 
 fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind, String> {
@@ -359,12 +387,12 @@ fn compile_attempt(
     })
 }
 
-/// A number in a cond or a cost, refused on its line when it rolls dice.
+/// A number in a cond, a cost or a factor, refused on its line when it rolls dice.
 fn compile_expr_without_dice(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
     let expr = compile_expr(yaml)?;
     if expr.needs_dice() {
         return Err(CompileError {
-            message: "a condition or a cost cannot roll dice".into(),
+            message: "a condition, a cost or a factor cannot roll dice".into(),
             file_location: build_file_location(yaml),
         });
     }

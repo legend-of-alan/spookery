@@ -29,6 +29,11 @@ pub mod roll {
     pub use crate::rules::roll::Report;
 }
 
+/// A choice an NPC's habits left open in a round.
+pub mod habits {
+    pub use crate::rules::habits::Decision;
+}
+
 pub use diagnostic::{Code, Diagnostic};
 pub use game::ecs;
 pub use game::entity::component;

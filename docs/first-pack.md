@@ -12,7 +12,7 @@ The pack is a waystation with two areas, so travel has somewhere to go.
 
 - `yard` and `lane` are the areas. Each is a grid of 5 by 5 tiles, and each lists its exit to the other.
 - `ada` is the PC. The cast file `cast/pc-ada.yaml` has `control_type: pc`, and `area` and `position`, the area and the tile where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
-- `keeper` is an NPC who starts in the lane, as `area: lane` in `cast/keeper.yaml` says. One habit, `tend_the_yard`, runs while no PC is claimed and sets the flag `tended`.
+- `keeper` is an NPC who starts in the lane, as `area: lane` in `cast/keeper.yaml` says. One habit, `tend_the_yard`, runs with or without a player there and sets the flag `tended`.
 - `assets/manifest.yaml` names the sprite sheet a graphics client draws each actor with. Every actor needs one, so a cast member you add gets a row there too.
 
 `rules/meters.yaml` defines the meter the attempt uses:
@@ -111,11 +111,13 @@ Append a yield to `rules/verbs.yaml`. A yield runs in a round and changes no num
 
 ## Give the NPC a second habit
 
-A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# more-habits` line for this insert. The first habit whose `if` holds is the one that runs. This one leaves a note. It does not run while `tend_the_yard` is ahead of it and ready.
+A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# more-habits` line for this insert. Of the habits whose `if` holds, the one whose `factors` add up highest runs, and a habit with none scores 0. This one leaves a note. It scores below `tend_the_yard`, so it runs when that one cannot.
 
 ```yaml path=cast/keeper.yaml mode=insert-before anchor=  # more-habits
   - id: light_the_lamp
     when: habit
+    factors:
+      - weight: -1
     do:
       - note:
           id: note_lamp

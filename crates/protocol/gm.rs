@@ -219,6 +219,44 @@ pub struct PlayerVerb {
     pub verb_id: String,
 }
 
+/// One habit and the score its factors added up to in a round. Part of `NpcDecision`, sent from the
+/// host to a GM client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct HabitScore {
+    #[serde(rename = "habit")]
+    pub habit_id: String,
+    pub score: i64,
+}
+
+/// Why an NPC's habits left its choice open: none of them could run, or two or more shared the top
+/// score. Part of `NpcDecision`, sent from the host to a GM client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum NpcDecisionReason {
+    NoHabit,
+    Tie,
+}
+
+/// A choice an NPC's habits left open in a round, beside a claimed player. Part of `RoundReport`,
+/// sent from the host to a GM client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct NpcDecision {
+    #[serde(rename = "actor")]
+    pub actor_id: String,
+    #[serde(rename = "area")]
+    pub area_id: String,
+    pub reason: NpcDecisionReason,
+    /// The habits that share the top score. Left out when no habit could run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub top_habits: Vec<HabitScore>,
+    /// The one of `top_habits` the engine picked, which it tried in the same round.
+    #[serde(rename = "chosen", default, skip_serializing_if = "Option::is_none")]
+    pub chosen_habit_id: Option<String>,
+}
+
 /// What one round did, in the GM's copy of its `round` message, sent from the host to a GM client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -235,6 +273,12 @@ pub struct RoundReport {
     pub show_effects: Vec<ShowEffect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<RefusedVerb>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub npc_decisions: Vec<NpcDecision>,
+    /// Everything the round did besides count acts came of habits the engine ran and the change
+    /// rules they fired. Left out when something else did, or nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_engine_habits_only: bool,
 }
 
 /// One roll in `RoundReport`, sent from the host to a GM client. Its dice are in the report's
@@ -298,7 +342,7 @@ mod tests {
             r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","area":"docks_shop","x":1}],"x":1}"#,
         );
         assert_reencodes::<RoundReport>(
-            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,
+            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"npc_decisions":[{"actor":"mira","area":"docks_shop","reason":"tie","top_habits":[{"habit":"sweep","score":2,"x":1}],"chosen":"sweep","x":1}],"is_engine_habits_only":true,"x":1}"#,
         );
         let m =
             serde_json::from_str(r#"{"actor":"a","verb":"m","target":"t","to":["b"]}"#).unwrap();

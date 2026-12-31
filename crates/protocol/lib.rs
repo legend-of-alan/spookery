@@ -32,9 +32,10 @@ impl Outcome {
 }
 
 pub use gm::{
-    parse_args, ActorSummary, AreaView, Audience, ControlType, HostStatus, MenuRow, PackSummary,
-    PerceiveArgs, PerceiveScope, PlayerVerb, QueueArgs, QueuedVerb, RefusedVerb, Roll, RoundReport,
-    SayArgs, ShowEffect, StatusPresence, WorldAreaSummary, WorldView,
+    parse_args, ActorSummary, AreaView, Audience, ControlType, HabitScore, HostStatus, MenuRow,
+    NpcDecision, NpcDecisionReason, PackSummary, PerceiveArgs, PerceiveScope, PlayerVerb,
+    QueueArgs, QueuedVerb, RefusedVerb, Roll, RoundReport, SayArgs, ShowEffect, StatusPresence,
+    WorldAreaSummary, WorldView,
 };
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};

@@ -1,8 +1,8 @@
 //! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, ActorSummary, HostPayload, HostStatus, QueuedVerb, RefusedVerb, RoundReport, ShowEffect,
-    Speech, StatusPresence,
+    self, ActorSummary, HostPayload, HostStatus, NpcDecision, QueuedVerb, RefusedVerb, RoundReport,
+    ShowEffect, Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -73,10 +73,11 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
     }))
 }
 
-/// What the round behind `output` did, for the GM.
+/// What the round behind `output` did, for the GM, with the `npc_decisions` it is told of.
 pub(super) fn build_round_report(
     output: &engine::round::Output,
     actors_present: &[ActorId],
+    npc_decisions: Vec<NpcDecision>,
 ) -> RoundReport {
     let rolls = output.reports.iter().filter_map(|report| match report {
         engine::roll::Report::Rolled { roll, .. } => Some(roll.clone()),
@@ -91,6 +92,8 @@ pub(super) fn build_round_report(
         refused: (output.reports.iter())
             .filter_map(build_refused_verb)
             .collect(),
+        npc_decisions,
+        is_engine_habits_only: output.is_engine_habits_only,
     }
 }
 

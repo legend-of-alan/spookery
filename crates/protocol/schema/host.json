@@ -693,8 +693,77 @@
           "items": {
             "$ref": "#/$defs/RefusedVerb"
           }
+        },
+        "npc_decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NpcDecision"
+          }
+        },
+        "is_engine_habits_only": {
+          "description": "Everything the round did besides count acts came of habits the engine ran and the change\nrules they fired. Left out when something else did, or nothing.",
+          "type": "boolean"
         }
       }
+    },
+    "NpcDecision": {
+      "description": "A choice an NPC's habits left open in a round, beside a claimed player. Part of `RoundReport`,\nsent from the host to a GM client.",
+      "type": "object",
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "area": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/NpcDecisionReason"
+        },
+        "top_habits": {
+          "description": "The habits that share the top score. Left out when no habit could run.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HabitScore"
+          }
+        },
+        "chosen": {
+          "description": "The one of `top_habits` the engine picked, which it tried in the same round.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "actor",
+        "area",
+        "reason"
+      ]
+    },
+    "NpcDecisionReason": {
+      "description": "Why an NPC's habits left its choice open: none of them could run, or two or more shared the top\nscore. Part of `NpcDecision`, sent from the host to a GM client.",
+      "type": "string",
+      "enum": [
+        "no_habit",
+        "tie"
+      ]
+    },
+    "HabitScore": {
+      "description": "One habit and the score its factors added up to in a round. Part of `NpcDecision`, sent from the\nhost to a GM client.",
+      "type": "object",
+      "properties": {
+        "habit": {
+          "type": "string"
+        },
+        "score": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "habit",
+        "score"
+      ]
     },
     "PlayerVerb": {
       "description": "One player's verb that a round ran, refused or ended. A verb that takes time is in the round\nthat starts it and the round that ends it. Part of `RoundReport`, sent from the host to a GM\nclient.",

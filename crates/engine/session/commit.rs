@@ -31,8 +31,9 @@ impl Session {
     /// Run the queue as one round with the PCs in `presence` present, with `last_round_at` set to
     /// the later of `now_unix_secs` and the world's, so a clock that steps back never moves it back.
     /// A `last_round_at` not in the form a round writes counts as the epoch. An empty tick, a round
-    /// with a player present that changes nothing but the clock, stays in memory and is `None`: it
-    /// writes nothing and takes no write lock. `Err` leaves the world and the queue as they were.
+    /// with a player present that changes nothing but the clock, stays in memory: it writes nothing
+    /// and takes no write lock. It is `None`, or an output with only its `npc_decisions` when it has
+    /// some. `Err` leaves the world and the queue as they were.
     pub fn run_round(
         &mut self,
         presence: &Presence,
@@ -87,9 +88,9 @@ impl Session {
     }
 
     /// Run the queue with `round::run` and commit the round, with `last_round_at` set to
-    /// `timestamp_utc`, unless it is an empty one to skip, which is `None`. `Ok` clears the queue. A
-    /// failure leaves the world and the queue as they were. Only this runs rounds on the session's
-    /// world.
+    /// `timestamp_utc`, unless it is an empty one to skip, whose output `run_round` describes. `Ok`
+    /// leaves the queue empty. A failure leaves the world and the queue as they were. Only this runs
+    /// rounds on the session's world.
     fn run_round_at(
         &mut self,
         presence: &Presence,
@@ -114,7 +115,11 @@ impl Session {
                     && queue.is_empty()
                     && round.is_empty()
                 {
-                    return Ok(None);
+                    let npc_decisions = std::mem::take(&mut round.npc_decisions);
+                    return Ok((!npc_decisions.is_empty()).then(|| round::Output {
+                        npc_decisions,
+                        ..round::Output::default()
+                    }));
                 }
                 let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
                 let (mut output, line_round) = record::run(round, time, queue);
@@ -130,7 +135,7 @@ impl Session {
                 Ok(Some(output))
             },
         )?;
-        if result.is_some() {
+        if (result.as_ref()).is_some_and(|output| output.commit.is_some()) {
             self.progress_before_empty_ticks = None;
             self.queue.clear();
         } else if self.progress_before_empty_ticks.is_none() {

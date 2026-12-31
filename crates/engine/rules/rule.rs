@@ -16,6 +16,12 @@ impl Rule {
         self.start_cost.iter().chain(&self.end_cost)
     }
 
+    /// Every condition the rule holds: its `if`, then each factor's.
+    pub(crate) fn conds(&self) -> impl Iterator<Item = &Cond> {
+        let factor_conds = self.factors.iter().flat_map(|factor| &factor.if_);
+        self.if_.iter().chain(factor_conds)
+    }
+
     /// Every effect the rule holds, in the order `visit_templates` walks them, with the effects
     /// in its nested attempts' lists.
     pub(crate) fn collect_templates(&self) -> Vec<&EffectTemplate> {
@@ -32,8 +38,8 @@ impl Rule {
     }
 
     /// Every number the rule holds: its `let:` numbers first, in the order written, then its
-    /// attempt's total, success_at and partial_at, its costs, its conditions' numbers, and its
-    /// effects' amounts, caps, ticks and nested attempts.
+    /// attempt's total, success_at and partial_at, its costs, its conditions' numbers, its
+    /// factors' weights, and its effects' amounts, caps, ticks and nested attempts.
     pub(crate) fn collect_exprs(&self) -> Vec<&Expr> {
         let mut exprs: Vec<&Expr> = self.lets.iter().map(|(_, expr)| expr).collect();
         exprs.extend(
@@ -42,7 +48,8 @@ impl Rule {
                 .flat_map(pack_defs::rule::Attempt::collect_exprs),
         );
         exprs.extend(self.costs().flat_map(Cost::collect_exprs));
-        exprs.extend(self.if_.iter().flat_map(Cond::collect_exprs));
+        exprs.extend(self.conds().flat_map(Cond::collect_exprs));
+        exprs.extend(self.factors.iter().map(|factor| &factor.weight));
         self.visit_templates(|effect| match effect {
             EffectTemplate::Modifier { add, ticks, .. } => exprs.extend([add, ticks]),
             EffectTemplate::Meter { add, set, .. } => exprs.extend(add.iter().chain(set)),

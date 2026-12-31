@@ -51,6 +51,16 @@ impl Act {
     const LAST_ACT_ROUND: &'static str = "last_act_round";
     const IDLE_ACTS_THIS_WINDOW: &'static str = "idle_acts_this_window";
     const LIVE_ACTS_THIS_WINDOW: &'static str = "live_acts_this_window";
+
+    /// Whether `component_id` is of a change that only counts acts.
+    pub(crate) fn is_count(component_id: &str) -> bool {
+        [
+            Self::LAST_ACT_ROUND,
+            Self::IDLE_ACTS_THIS_WINDOW,
+            Self::LIVE_ACTS_THIS_WINDOW,
+        ]
+        .contains(&component_id)
+    }
 }
 
 impl<'w> ecs::Ref<'w, '_, Act> {

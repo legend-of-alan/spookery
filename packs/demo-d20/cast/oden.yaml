@@ -11,6 +11,8 @@ idle:
 rules:
   - id: call_from_the_shed
     when: habit
+    factors:
+      - weight: 1
     if:
       - not:
           at:
@@ -25,3 +27,6 @@ rules:
             - corin
           area: shed
           text: "Oden calls from the shed: \"Bring iron, or bring a shoulder. And don't go mocking that goblin. It bites.\""
+  - id: check_the_wheel
+    when: habit
+    do: []

@@ -17,7 +17,7 @@ the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
 runs the queued intents in queue order. While a player holds a PC, rounds run on
 a heartbeat of real time and wait for no one. A round with a player present
 that ran nothing and changed nothing but the clock is an empty tick: it stays
-in memory, with no journal line, no checkpoint, no message and no write lock.
+in memory, with no journal line, no checkpoint, no message to a player and no write lock.
 The next round that is not empty carries the clock past it. A round with no
 player present is always journaled. A restart resumes from the last journaled
 round, and idle catch-up counts real time from there. A call off the GM menu is
@@ -233,14 +233,20 @@ shared attack. When two slots both have one, the first of `legs`, `body`, `head`
 `weapon` and `accessory` wins. With nothing equipped, the shared attack runs. Typing a
 full rule id is refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
-exit into a claimed PC's area. An NPC habit stays quiet while a player shares
-the area. The GM can still queue it, and a GM-queued habit is checked the same
-as one the engine runs, so a habit that adds to a meter its area does not
+exit into a claimed PC's area. An NPC runs habits with or without a player in its
+area: the one with the highest score among those that can run, and on a tie the one the
+seed picks, the same again in verification. An NPC the GM queued a verb for runs no habit
+that round. An NPC beside a player whose habits all fail their conditions, or tie, is told
+to the GM as an open choice, at most once every 50 rounds and never from an idle round. The
+report is not journaled. The GM can queue a habit too, and a GM-queued habit is checked the
+same as one the engine runs, so a habit that adds to a meter its area does not
 carry is refused either way and sets nothing. A round starts at most 12 intents,
 players first, and refuses only the intents past that limit `BUDGET`, however many
 flags, meters and memories the others write and however many NPCs act.
 
-Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
+Tested in `features/habits/an_npc_runs_its_highest_scoring_habit.feature`,
+`features/host/the_gm_hears_of_npc_decisions.feature`,
+`features/round/a_rules_effects_are_all_or_nothing.feature`,
 `features/round/a_round_has_room_for_every_intent_up_to_its_limit.feature`,
 `features/round/a_broken_success_at_refuses_one_verb.feature`,
 `features/round/a_verb_pays_the_rule_picked_when_the_round_starts.feature`,

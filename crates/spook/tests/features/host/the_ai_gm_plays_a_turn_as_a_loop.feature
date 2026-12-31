@@ -151,6 +151,26 @@ Feature: The AI GM plays a turn as a loop
     And that observation's newest round is new to the model
     And the model's turns were caused by "speech, round"
 
+  Scenario: NPCs whose habits leave their choice open start one turn, which shows them once
+    Given a claimed PC beside Mira and Aldric, whose habits cannot run, and the AI GM connected
+    When a heartbeat runs with no verb queued and starts a turn
+    And the player then says "thanks"
+    Then the model's turns were caused by "npc_decision, speech"
+    And the model's turns showed the NPC decisions "aldric no_habit mira no_habit, "
+
+  Scenario Outline: A player's wait beside NPCs on routine habits starts no turn, and a real verb does
+    Given a claimed PC beside Mira and Aldric, whose habits restock, and the AI GM connected
+    When a heartbeat runs the player's "<verb>"
+    And 1000 ms pass for the AI GM
+    And the player then says "thanks"
+    Then the model's turns were caused by "<causes>"
+    And that observation's newest round changes "area_floor_item docks_shop lamp_oil 2,0"
+
+    Examples:
+      | verb  | causes        |
+      | wait  | speech        |
+      | exert | round, speech |
+
   Scenario: The GM narrates a round that only refused a player's verb
     Given a docks session with a claimed PC and the AI GM connected
     When a heartbeat runs the player's "move 1,0"

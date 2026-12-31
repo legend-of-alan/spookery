@@ -4,8 +4,8 @@
 use serde::{Serialize, Serializer};
 
 use crate::protocol::{
-    self, ActorSummary, Audience, MenuRow, PlayerVerb, RefusedVerb, Roll, RoundReport, ShowEffect,
-    Speaker, Speech,
+    self, ActorSummary, Audience, MenuRow, NpcDecision, PlayerVerb, RefusedVerb, Roll, RoundReport,
+    ShowEffect, Speaker, Speech,
 };
 
 /// The starts of the changed keys that only count acts, which `recent_rounds` leaves out and which
@@ -34,7 +34,7 @@ pub(crate) fn is_quiet(report: &RoundReport) -> bool {
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
-/// recent rounds, what started the turn, every actor and where it is, whether older missed
+/// recent rounds, the choices NPCs' habits left open, what started the turn, every actor and where it is, whether older missed
 /// messages were dropped and the world time. Sent from the agent to the model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'c> {
@@ -44,6 +44,8 @@ pub(crate) struct Observation<'c> {
     pub(crate) queued_verbs: &'c [QueuedVerb],
     #[serde(skip_serializing_if = "<[Round]>::is_empty")]
     pub(crate) recent_rounds: &'c [Round],
+    #[serde(skip_serializing_if = "<[NpcDecision]>::is_empty")]
+    pub(crate) npc_decisions: &'c [NpcDecision],
     pub(crate) cause: &'c TurnCause,
     pub(crate) actors: &'c [ActorSummary],
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -60,13 +62,15 @@ impl Observation<'_> {
 }
 
 /// What started a turn: a player's speech, which the observation shows in
-/// `new_player_lines`, or a round that ran a player's verb and was not quiet, which the
-/// observation shows in `recent_rounds`.
+/// `new_player_lines`, a round that ran a player's verb and did more than run habits, which the
+/// observation shows in `recent_rounds`, or a choice an NPC's habits left open, which it shows in
+/// `npc_decisions`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
     Speech,
     Round,
+    NpcDecision,
 }
 
 /// One line the model reads in the observation's `tape_lines` and `new_player_lines`: a line

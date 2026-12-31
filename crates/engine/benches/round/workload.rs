@@ -10,6 +10,8 @@ pub(crate) const DOCKS_ACTOR_COUNT: usize = 7;
 pub(crate) enum Shape {
     /// No intents, so the round only advances time and records.
     Quiet,
+    /// No intents, with a player present and every NPC on scored habits.
+    Habits,
     /// `wait` intents, which do nothing.
     Simple,
     /// `strike` intents between actors in one area, each rolling dice.

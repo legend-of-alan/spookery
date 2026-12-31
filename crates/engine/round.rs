@@ -7,11 +7,13 @@ pub(crate) mod stages;
 #[cfg(test)]
 mod prop;
 
+use crate::game::change::Report;
 use crate::game::ecs;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::Intent;
 use crate::rules::effect::Effect;
+use crate::rules::habits;
 use crate::rules::roll;
 use crate::rules::travel;
 use crate::rules::view::visibility::{RecipientText, ViewerChanges};
@@ -28,9 +30,24 @@ pub(crate) struct Round<'r> {
     pub presence: &'r Presence,
     pub dice: dice::Dice,
     pub ledger: ledger::Ledger,
+    /// The choices the NPCs' habits left open beside a present player.
+    pub npc_decisions: Vec<habits::Decision>,
+    /// The notable entries of the ledger that habits the engine ran wrote, with the change rules
+    /// they fired.
+    pub habit_notable_count: usize,
+    /// Whether time ended a modifier as the round began, which no action's entries count.
+    pub has_ended_modifier: bool,
 }
 
 impl Round<'_> {
+    /// Whether habits the engine ran, with the change rules they fired, did all that is notable in
+    /// the round, and did something. Call it before the ledger's reports are taken.
+    fn is_engine_habits_only(&self) -> bool {
+        !self.has_ended_modifier
+            && self.habit_notable_count > 0
+            && self.habit_notable_count == self.ledger.count_notable()
+    }
+
     /// Whether the round changed nothing but the clock and showed nothing. It reads the stores'
     /// histories, so call it before `accept`.
     pub(crate) fn is_empty(&mut self) -> bool {
@@ -42,6 +59,7 @@ impl Round<'_> {
 
 /// What one round showed. Returned from the engine's round to the host, which sends it on
 /// to players, the GM and the digest. `texts` and `seen` are empty when no player was present.
+#[derive(Default)]
 pub struct Output {
     pub reports: Vec<roll::Report>,
     /// The players' verbs the round ran, refused or ended, each once.
@@ -50,6 +68,11 @@ pub struct Output {
     pub changed_keys: Vec<String>,
     pub texts: Vec<RecipientText>,
     pub seen: Vec<ViewerChanges>,
+    /// The choices the NPCs' habits left open beside a present player. The journal holds none.
+    pub npc_decisions: Vec<habits::Decision>,
+    /// Whether habits the engine ran, with the change rules they fired, did all the round did
+    /// besides count acts, and did something.
+    pub is_engine_habits_only: bool,
     pub(crate) effects: Vec<Effect>,
     /// Set when this round wrote the journal.
     pub commit: Option<writer::Output>,
@@ -95,12 +118,17 @@ fn run_stages<'r>(
 ) -> Result<(Round<'r>, advance::Time), Reason> {
     let time = advance::run(defs, world, presence, last_round_at)?;
     let dice = dice::Dice::new(world.seed.clone(), time.round_index);
+    let has_ended_modifier =
+        (world.reports().iter()).any(|report| matches!(report, Report::Modifier(..)));
     let mut round = Round {
         world: world.reborrow(),
         defs,
         presence,
         dice,
         ledger: ledger::Ledger::default(),
+        npc_decisions: Vec::new(),
+        habit_notable_count: 0,
+        has_ended_modifier,
     };
     for intent in queue {
         round.ledger.add_player_verb(intent);

@@ -113,6 +113,13 @@ fn build_default_suites() -> Vec<Suite> {
         actors,
         ..DEFAULT_WORKLOAD
     });
+    let habit_rows = [50, 200].map(|actors| {
+        fit_to_shape(Workload {
+            actors,
+            shape: Shape::Habits,
+            ..DEFAULT_WORKLOAD
+        })
+    });
     let shape_rows = [Shape::Quiet, Shape::Rolls, Shape::Cascade, Shape::Refused].map(|shape| {
         fit_to_shape(Workload {
             shape,
@@ -126,7 +133,7 @@ fn build_default_suites() -> Vec<Suite> {
         },
         Suite {
             title: "Stress",
-            workloads: [&actor_rows[..], &shape_rows[..]].concat(),
+            workloads: [&actor_rows[..], &habit_rows[..], &shape_rows[..]].concat(),
         },
     ]
 }
@@ -169,7 +176,7 @@ fn pick_values<T: Copy>(values: &[T], default: T) -> Vec<T> {
 /// `workload`, with no intents when its shape queues none, and at least Bram's travel on a cascade.
 fn fit_to_shape(workload: Workload) -> Workload {
     match workload.shape {
-        Shape::Quiet => Workload {
+        Shape::Quiet | Shape::Habits => Workload {
             intents: 0,
             ..workload
         },

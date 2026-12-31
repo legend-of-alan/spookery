@@ -197,6 +197,18 @@ pub fn turn_off_habits(pack: &Path) {
     assert!(has_changed, "no cast file has an eligible NPC");
 }
 
+/// Make `actor_id` an NPC whose habits the engine runs, with `rules_yaml` as all its cast file's
+/// rules, and match the save to the pack.
+pub fn replace_habits(pack: &Path, actor_id: &str, rules_yaml: &str) {
+    let cast_path = pack.join(format!("cast/{actor_id}.yaml"));
+    let text = fs::read_to_string(&cast_path).unwrap();
+    let head = text.split("rules:\n").next().unwrap_or_default();
+    let eligible_head = head.replace("  eligible: false\n", "  eligible: true\n");
+    assert!(eligible_head.contains("  eligible: true\n"), "{head}");
+    fs::write(&cast_path, format!("{eligible_head}rules:\n{rules_yaml}")).unwrap();
+    match_save_to_pack(pack);
+}
+
 /// Remove `cast_file` and the one-line sprite sheet of its actor, `actor_id`.
 pub fn remove_actor(pack: &Path, cast_file: &str, actor_id: &str) {
     fs::remove_file(pack.join(cast_file)).unwrap();

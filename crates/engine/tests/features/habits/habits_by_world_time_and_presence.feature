@@ -20,11 +20,10 @@ Feature: Habits by world time and presence
     Then the shop holds 4 lamp oil
     And the notes left are "note_closing_chore note_mira_door"
 
-  Scenario: A player in the shop keeps Mira still
+  Scenario: Mira restocks the shelf with a player in the shop
     When Rowan stands with Mira during shop hours
-    Then the shop holds 4 lamp oil
+    Then the shop holds 8 lamp oil
     And the notes left are "note_closing_chore note_mira_door"
-    And mira has not acted
 
   Scenario: The GM restocks while Rowan is in the shop
     When the GM queues Mira's restock in front of Rowan

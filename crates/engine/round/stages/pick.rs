@@ -45,7 +45,10 @@ const MAX_INTENTS: usize = 12;
 pub(crate) fn run<'r>(round: &mut round::Round<'r>, queue: &[Intent]) -> Vec<Candidate<'r>> {
     let (defs, presence) = (round.defs, round.presence);
     let mut intents = queue.to_vec();
-    intents.extend(habits::build_intents(defs, &round.world, presence));
+    for choice in habits::choose(defs, &round.world, presence, queue) {
+        intents.extend(choice.intent);
+        round.npc_decisions.extend(choice.decision);
+    }
     for intent in &mut intents {
         stamp_target(defs, &round.world, presence, intent);
     }
