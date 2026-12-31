@@ -167,13 +167,14 @@ Feature: The AI GM plays a turn as a loop
       | exert | round, speech |
 
   Scenario: The round the GM has to narrate outlasts 8 newer rounds where the player only waited beside working NPCs
-    Given a claimed PC beside Mira and Aldric, whose restock habits tie, and the AI GM connected
+    Given a claimed PC beside Mira and Aldric, whose restock habits tie and take 2 ticks, and the AI GM connected
     When the player says "evening" and the model takes a while to answer
     And a heartbeat runs the player's "exert"
     And the player waits in 8 rounds
     And the model answers
     And the player then says "thanks"
-    Then that observation's oldest round ran the player verbs "rowan exert"
+    Then that observation's recent_rounds hold 8 rounds and no show_effects
+    And that observation's oldest round ran the player verbs "rowan exert"
 
   Scenario Outline: A round where habits end starts a turn only when a player's own action ends in it too
     Given a claimed PC beside Mira and Aldric, whose restock habits tie and take 2 ticks, and the AI GM connected
