@@ -105,7 +105,7 @@ impl Intent {
         if self.has_verb() {
             &self.verb_id
         } else {
-            "hold"
+            spookery_protocol::HOLD_VERB_ID
         }
     }
 

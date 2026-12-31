@@ -1,6 +1,6 @@
 //! Compiles a rule's kind: a habit, a verb and its target, or the change it watches.
 
-use spookery_protocol::{is_built_in, Role};
+use spookery_protocol::{is_built_in, Role, HOLD_VERB_ID};
 
 use crate::game::pack_defs;
 use crate::game::pack_defs::rule::{ChangeWatch, Scope, TargetKind};
@@ -18,6 +18,11 @@ pub(super) fn compile(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule:
                 if is_built_in(Role::Pc, verb_id) {
                     return Err(format!(
                         "verb '{verb_id}' is a built-in command; give the rule another verb"
+                    ));
+                }
+                if verb_id == HOLD_VERB_ID {
+                    return Err(format!(
+                        "verb '{verb_id}' is the GM's hold; give the rule another verb"
                     ));
                 }
                 let target = match map.target.as_deref() {

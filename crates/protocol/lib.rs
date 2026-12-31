@@ -35,7 +35,7 @@ pub use gm::{
     is_quiet_change, parse_args, ActorSummary, AreaView, Audience, ControlType, HostStatus,
     MenuRow, PackSummary, PerceiveArgs, PerceiveScope, PlayerVerb, QueueArgs, QueuedVerb,
     RefusedVerb, Roll, RoundReport, SayArgs, ShowEffect, StatusPresence, WorldAreaSummary,
-    WorldView, MAX_HOLD_TICKS,
+    WorldView, HOLD_VERB_ID, MAX_HOLD_TICKS,
 };
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};

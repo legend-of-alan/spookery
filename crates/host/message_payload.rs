@@ -181,7 +181,7 @@ pub(super) fn build_status(
             .map(|(actor_id, area_id)| ActorSummary {
                 id: actor_id.to_string(),
                 area_id: area_id.to_string(),
-                held_until: find_hold_end(world, actor_id),
+                held_until_ticks: find_hold_end(world, actor_id),
             })
             .collect(),
         is_missed_truncated: false,

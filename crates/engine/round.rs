@@ -164,9 +164,10 @@ fn apply_holds(
         let (Some(actor_id), Some(hold_ticks)) = (&intent.actor_id, intent.args.hold_ticks) else {
             continue;
         };
-        let held_until = (hold_ticks > 0).then(|| world_time_before.saturating_add(hold_ticks));
+        let held_until_ticks =
+            (hold_ticks > 0).then(|| world_time_before.saturating_add(hold_ticks));
         let entity_id = entity::Id::Actor(actor_id.clone());
-        (world.get_mut::<component::Act>(&entity_id)).set_held_until(held_until)?;
+        (world.get_mut::<component::Act>(&entity_id)).set_held_until(held_until_ticks)?;
     }
     Ok(())
 }

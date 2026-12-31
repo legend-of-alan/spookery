@@ -335,7 +335,7 @@ position: [{}, {}]
 idle:
   eligible: true
 rules:
-  - id: hold
+  - id: stand
     when: habit
     do: []
 examine_text: {actor_id}

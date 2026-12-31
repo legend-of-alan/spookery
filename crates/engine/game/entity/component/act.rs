@@ -20,13 +20,21 @@ pub struct Act {
     pub last_act_round: u64,
     pub idle_acts_this_window: u32,
     pub live_acts_this_window: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub busy_until: Option<u64>,
+    #[serde(
+        rename = "busy_until",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub busy_until_ticks: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<PendingAction>,
     /// The world time the GM's hold ends at, which stays here after it has passed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub held_until: Option<u64>,
+    #[serde(
+        rename = "held_until",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub held_until_ticks: Option<u64>,
 }
 
 /// What an actor who has not acted holds, and so what one with no save row for it reads.
@@ -34,9 +42,9 @@ static NOT_ACTED: Act = Act {
     last_act_round: 0,
     idle_acts_this_window: 0,
     live_acts_this_window: 0,
-    busy_until: None,
+    busy_until_ticks: None,
     pending: None,
-    held_until: None,
+    held_until_ticks: None,
 };
 
 /// Its change keys name what moved instead: `busy`, `held_until`, `last_act_round` or an act
@@ -50,7 +58,7 @@ impl ecs::Component for Act {
 
 /// The component ids `Act`'s change keys spell.
 impl Act {
-    /// `busy_until` and `pending`.
+    /// `busy_until_ticks` and `pending`.
     pub(crate) const BUSY: &'static str = "busy";
     const HELD_UNTIL: &'static str = "held_until";
     const LAST_ACT_ROUND: &'static str = "last_act_round";
@@ -64,16 +72,21 @@ impl<'w> ecs::Ref<'w, '_, Act> {
         self.store().get(self.id).unwrap_or(&NOT_ACTED)
     }
 
-    /// Busy means an action under way, or a cooldown whose `busy_until` is still after
+    /// Busy means an action under way, or a cooldown whose `busy_until_ticks` is still after
     /// `world_time`. An action stays under way until the round that reaches its end tick.
     pub fn is_busy(&self, world_time: u64) -> bool {
         let act = self.get();
-        act.pending.is_some() || act.busy_until.is_some_and(|until| until > world_time)
+        act.pending.is_some()
+            || act
+                .busy_until_ticks
+                .is_some_and(|until_ticks| until_ticks > world_time)
     }
 
     /// The world time the GM's hold on the actor ends at, when that is after `world_time`.
     pub fn find_hold_end(&self, world_time: u64) -> Option<u64> {
-        self.get().held_until.filter(|until| *until > world_time)
+        self.get()
+            .held_until_ticks
+            .filter(|until_ticks| *until_ticks > world_time)
     }
 }
 
@@ -100,11 +113,15 @@ impl ecs::Mut<'_, Act> {
         Ok(())
     }
 
-    /// Keep the actor busy until `until`, on `pending` while an action is under way and on
+    /// Keep the actor busy until `until_ticks`, on `pending` while an action is under way and on
     /// `None` through a cooldown.
-    pub fn set_busy(&mut self, until: u64, pending: Option<PendingAction>) -> Result<(), Reason> {
+    pub fn set_busy(
+        &mut self,
+        until_ticks: u64,
+        pending: Option<PendingAction>,
+    ) -> Result<(), Reason> {
         self.write(Act::BUSY, build_busy_value, |act| {
-            (act.busy_until, act.pending) = (Some(until), pending);
+            (act.busy_until_ticks, act.pending) = (Some(until_ticks), pending);
         })
     }
 
@@ -114,16 +131,18 @@ impl ecs::Mut<'_, Act> {
         let mut taken = None;
         self.write(Act::BUSY, build_busy_value, |act| {
             taken = act.pending.take();
-            act.busy_until = None;
+            act.busy_until_ticks = None;
         })?;
         Ok(taken)
     }
 
-    /// Keep the engine from running the actor's habits until `until`, in place of any earlier hold.
+    /// Keep the engine from running the actor's habits until `until_ticks`, in place of any earlier hold.
     /// `None` releases it.
-    pub(crate) fn set_held_until(&mut self, until: Option<u64>) -> Result<(), Reason> {
-        let read = |act: &Act| act.held_until.map(build_count_value);
-        self.write(Act::HELD_UNTIL, read, |act| act.held_until = until)
+    pub(crate) fn set_held_until(&mut self, until_ticks: Option<u64>) -> Result<(), Reason> {
+        let read = |act: &Act| act.held_until_ticks.map(build_count_value);
+        self.write(Act::HELD_UNTIL, read, |act| {
+            act.held_until_ticks = until_ticks
+        })
     }
 
     /// Count one act for the actor in round `round_index`, in the act window the session is in:
@@ -161,7 +180,7 @@ impl ecs::Writer<'_, Save> {
 
 /// The tick the actor is busy until, as a change value.
 fn build_busy_value(act: &Act) -> Option<ChangeValue> {
-    act.busy_until.map(build_count_value)
+    act.busy_until_ticks.map(build_count_value)
 }
 
 /// A count as a change value.
@@ -202,7 +221,7 @@ impl WindowCount {
     }
 }
 
-/// A timed action that ends when `busy_until` is reached: its verb, who queued it, the
+/// A timed action that ends when `busy_until_ticks` is reached: its verb, who queued it, the
 /// target it was queued against, the area it started in, and the rule it started with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

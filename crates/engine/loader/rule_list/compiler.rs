@@ -5,6 +5,7 @@ mod effect;
 mod kind;
 
 use serde_saphyr::Spanned;
+use spookery_protocol::HOLD_VERB_ID;
 
 use crate::diagnostic::Diagnostic;
 use crate::game::entity::component;
@@ -80,6 +81,14 @@ fn compile_rule(
             None
         }
     };
+    if local_id == HOLD_VERB_ID && matches!(kind, Some(pack_defs::rule::Kind::Habit)) {
+        diagnostics.push(file_text.refuse_at_rule_id(
+            index,
+            &entry.id,
+            format!("habit '{local_id}' is the GM's hold"),
+            "give the habit another id; the GM queues a habit by its id",
+        ));
+    }
     let if_ = match compile_if(entry.if_.as_ref()) {
         Ok(conds) => conds,
         Err(error) => {

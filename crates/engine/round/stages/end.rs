@@ -57,7 +57,7 @@ fn list_due_actions(reader: ecs::Reader<'_, Save>, until_ticks: u64) -> Vec<(u64
     for (entity_id, act) in reader.query::<&component::Act>().iter() {
         let act = act.get();
         if let (entity::Id::Actor(actor_id), Some(busy_until_ticks), Some(_)) =
-            (entity_id, act.busy_until, &act.pending)
+            (entity_id, act.busy_until_ticks, &act.pending)
         {
             if busy_until_ticks <= until_ticks {
                 due_actions.push((busy_until_ticks, actor_id.clone()));

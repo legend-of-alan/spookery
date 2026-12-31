@@ -184,12 +184,12 @@ pub(crate) fn build_busy(world: &ecs::World<Save>, actor_id: &ActorId) -> Option
     if !act.is_busy(world.world_time) {
         return None;
     }
-    let until = act_state.busy_until?;
+    let until_ticks = act_state.busy_until_ticks?;
     let doing = match &act_state.pending {
         Some(pending) => build_gerund(&pending.verb_id),
         None => "recovering".to_string(),
     };
-    Some(format!("{doing} until tick {until}"))
+    Some(format!("{doing} until tick {until_ticks}"))
 }
 
 /// `chant` as `chanting`, `strike` as `striking`, and `tie` as `tying`.

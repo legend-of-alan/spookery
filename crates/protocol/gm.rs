@@ -111,6 +111,9 @@ pub struct SayArgs {
 /// The most `hold_ticks` a `queue` may ask for.
 pub const MAX_HOLD_TICKS: u64 = 600;
 
+/// The verb a hold sent alone has in `queued` and `status`, which no pack verb or habit may use.
+pub const HOLD_VERB_ID: &str = "hold";
+
 /// The GM's `queue` command arguments, sent from a GM client to the host.
 /// Serialized, a call names only the fields that are set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,8 +182,12 @@ pub struct ActorSummary {
     #[serde(rename = "area")]
     pub area_id: String,
     /// The world time the GM's hold on the actor ends at. Left out when the actor is not held.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub held_until: Option<u64>,
+    #[serde(
+        rename = "held_until",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub held_until_ticks: Option<u64>,
 }
 
 /// A queued verb in `HostStatus`, sent from the host to a GM client.

@@ -722,6 +722,16 @@ fn break_pack(pack: &Path, breakage: &str) {
             "  - id: wait\n",
             "  - id: say\n",
         ),
+        "a verb named hold" => replace_in_file(
+            &pack.join("rules/verbs.yaml"),
+            "      verb: wait\n",
+            "      verb: hold\n",
+        ),
+        "a habit named hold" => replace_in_file(
+            &pack.join("cast/mira.yaml"),
+            "  - id: leave_door_note\n",
+            "  - id: hold\n",
+        ),
         "a verb named cancel" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "      verb: wait\n",
