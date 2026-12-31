@@ -37,6 +37,26 @@ Feature: A round refusal names the gap
     When the GM sends Harbormouse's strike on bram
     Then the GM's queue is refused "NOT_IN_SPEC"
 
+  Scenario Outline: A hold on a PC, on no actor or with bad arguments is refused at once
+    Given a docks session with a GM and a claimed PC
+    When the GM's queue has the arguments <args>
+    Then the GM's queue is refused "<code>"
+
+    Examples:
+      | args                                                      | code           |
+      | {"actor":"rowan","hold_ticks":1}                          | ACTOR_MISMATCH |
+      | {"actor":"wren","hold_ticks":1}                           | ACTOR_MISMATCH |
+      | {"actor":"nobody","hold_ticks":1}                         | UNKNOWN_ID     |
+      | {"hold_ticks":1}                                          | SCHEMA         |
+      | {"actor":"","hold_ticks":1}                               | SCHEMA         |
+      | {"actor":"actor:mira","hold_ticks":1}                     | SCHEMA         |
+      | {"actor":"mira"}                                          | SCHEMA         |
+      | {"actor":"mira","hold_ticks":601}                         | SCHEMA         |
+      | {"actor":"mira","hold_ticks":-1}                          | SCHEMA         |
+      | {"actor":"mira","hold_ticks":1.5}                         | SCHEMA         |
+      | {"actor":"mira","hold_ticks":1,"target":"docks_street"}   | SCHEMA         |
+      | {"actor":"mira","hold_ticks":1,"ticks":1}                 | SCHEMA         |
+
   Scenario: An NPC habit refused for cost sends no player message
     Given Bram can pay for a habit until Harbormouse spends Bram's vigor
     When Harbormouse saps Bram

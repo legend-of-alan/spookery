@@ -72,6 +72,9 @@ fn parse_tile(text: &str) -> Option<Position> {
 pub struct Args {
     #[serde(rename = "to", default, skip_serializing_if = "Option::is_none")]
     pub message_to: Option<Vec<ActorId>>,
+    /// The ticks the GM holds the actor for, from the round that runs the intent. 0 releases it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_ticks: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +86,8 @@ pub struct Intent {
     #[serde(rename = "actor", default, skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<ActorId>,
     pub source: Source,
-    #[serde(rename = "verb")]
+    /// Empty for a GM's hold sent alone, which runs no rule.
+    #[serde(rename = "verb", default, skip_serializing_if = "String::is_empty")]
     pub verb_id: String,
     pub target: Target,
     pub args: Args,
@@ -91,6 +95,20 @@ pub struct Intent {
 }
 
 impl Intent {
+    /// Whether the intent asks for a verb. A GM's hold sent alone does not.
+    pub(crate) fn has_verb(&self) -> bool {
+        !self.verb_id.is_empty()
+    }
+
+    /// The verb as the GM reads it in `queued` and `status`: `hold` for a hold sent alone.
+    pub fn queued_verb_text(&self) -> &str {
+        if self.has_verb() {
+            &self.verb_id
+        } else {
+            "hold"
+        }
+    }
+
     /// An intent with no message recipients and no rationale.
     pub(crate) fn new(
         id: String,

@@ -350,6 +350,7 @@ fn twelve_harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
     let mut intents = build_twelve_waits(&["harbormouse"]);
     intents.push(spookery_protocol::QueueArgs {
         message_to: Some(vec!["rowan".to_string()]),
+        hold_ticks: None,
         ..build_intent("wren-wait", "wren", "wait", None)
     });
     run_queued(world.pack(), &["rowan"], intents);
@@ -465,6 +466,7 @@ pub(crate) fn build_intent(
         verb_id: Some(verb_id.to_string()),
         target: target.map(str::to_string),
         message_to: None,
+        hold_ticks: None,
         rationale_code: "test".to_string(),
     }
 }

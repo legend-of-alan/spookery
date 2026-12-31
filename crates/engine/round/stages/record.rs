@@ -17,7 +17,6 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
         changed_keys: Vec::new(),
         texts: Vec::new(),
         seen: Vec::new(),
-        npc_decisions: std::mem::take(&mut round.npc_decisions),
         is_engine_habits_only,
         effects: round.ledger.effects.clone(),
         commit: None,

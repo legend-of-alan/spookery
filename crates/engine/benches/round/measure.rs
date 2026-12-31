@@ -78,6 +78,7 @@ fn build_intents(workload: &Workload, round_number: u32) -> Vec<QueueArgs> {
         verb_id: Some(verb_id.to_string()),
         target: target.map(str::to_string),
         message_to: None,
+        hold_ticks: None,
         rationale_code: "bench".to_string(),
     };
     (0..workload.intents)

@@ -18,7 +18,7 @@ use crate::Reason;
 
 use crate::round;
 use crate::round::dice::build_shuffle_key;
-use crate::round::stages::start;
+use crate::round::stages::{advance, start};
 
 /// One candidate and how pick left it for start.
 pub(crate) struct Candidate<'d> {
@@ -41,14 +41,23 @@ pub(crate) enum Resolution<'d> {
 const MAX_INTENTS: usize = 12;
 
 /// The queue and the habits, stamped, in priority order, cut to `MAX_INTENTS`, each with its
-/// rule. Each intent past the cut is refused `BUDGET`.
-pub(crate) fn run<'r>(round: &mut round::Round<'r>, queue: &[Intent]) -> Vec<Candidate<'r>> {
+/// rule. Each intent past the cut is refused `BUDGET`. A hold sent alone is no candidate.
+pub(crate) fn run<'r>(
+    round: &mut round::Round<'r>,
+    queue: &[Intent],
+    time: &advance::Time,
+) -> Vec<Candidate<'r>> {
     let (defs, presence) = (round.defs, round.presence);
-    let mut intents = queue.to_vec();
-    for choice in habits::choose(defs, &round.world, presence, queue) {
-        intents.extend(choice.intent);
-        round.npc_decisions.extend(choice.decision);
-    }
+    let queued_verbs = queue.iter().filter(|intent| intent.has_verb());
+    let mut intents: Vec<Intent> = queued_verbs.cloned().collect();
+    let world_time_before = time.world_time_before;
+    intents.extend(habits::choose(
+        defs,
+        &round.world,
+        presence,
+        world_time_before,
+        queue,
+    ));
     for intent in &mut intents {
         stamp_target(defs, &round.world, presence, intent);
     }

@@ -100,7 +100,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | a pack verb | player | `VerbArgs`: `target`, when the verb takes one | `queued` |
 | `status` | GM | `NoArgs` | `status` |
 | `perceive` | GM | `PerceiveArgs`: `scope` | `actor_view`, `area_view` or `world_view` |
-| `queue` | GM | `QueueArgs`: `actor`, `verb`, `id`, `target`, `to`, `round_index`, `rationale_code` | `queued` |
+| `queue` | GM | `QueueArgs`: `actor`, `verb`, `id`, `target`, `to`, `hold_ticks`, `round_index`, `rationale_code` | `queued` |
 
 ### claim and release
 
@@ -210,7 +210,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 ### status
 
-The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `area` it is in. The pack comes in the GM's login, not in `status`.
+The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id`, the `area` it is in and, while the GM holds it, `held_until`, the world time the hold ends at. The pack comes in the GM's login, not in `status`.
 
 <!-- example: gm-status -->
 ```json
@@ -287,7 +287,7 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 
 ### queue
 
-`actor` and `verb` are required. `id` becomes the queue id, and the host mints one when it is left out. An `id` already queued, or one a habit of the next round takes, is `SCHEMA`. A PC a player holds takes only that player's verbs, so the GM's verb for it is `ACTOR_MISMATCH`.
+`actor` is required, and so is `verb` unless the call has `hold_ticks`. `id` becomes the queue id, and the host mints one when it is left out. An `id` already queued, or one a habit of the next round takes, is `SCHEMA`. A PC a player holds takes only that player's verbs, so the GM's verb for it is `ACTOR_MISMATCH`.
 
 <!-- example: gm-queue -->
 ```json
@@ -299,9 +299,25 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 {"seq":8,"reply_to":"c2","payload":{"kind":"queued","intent":"gm-wait","actor":"aldric","verb":"wait"}}
 ```
 
+`hold_ticks`, a whole number from 0 to 600, holds an NPC, with a verb or alone:
+
+<!-- example: gm-hold -->
+```json
+{"id":"c3","payload":{"kind":"queue","args":{"actor":"aldric","hold_ticks":100,"id":"gm-hold"}}}
+```
+
+<!-- example: gm-hold-queued -->
+```json
+{"seq":9,"reply_to":"c3","payload":{"kind":"queued","intent":"gm-hold","actor":"aldric","verb":"hold"}}
+```
+
+The next round applies its holds in queue order before it picks habits, and applies one even when it refuses the verb sent with it. A held NPC finishes the action it is on, then runs no habit and acts only on verbs the GM queues. The hold counts from the world time before that round, so a hold of 1 covers that round, and the NPC runs habits again in the first round that starts at or after `held_until`. A new hold replaces the one before it, and 0 releases the NPC. A hold sent alone takes none of the round's 12 intent slots and none of the NPC's acts. `queued` in the reply and in `status` gives its `verb` as `hold`.
+
+A hold on a PC, claimed or not, is `ACTOR_MISMATCH`. `hold_ticks` that is not a whole number from 0 to 600 is `SCHEMA`, and so is a `target` or a `to` without a `verb`.
+
 ### Rounds
 
-While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message, unless an NPC's choice is due for the GM. A verb that is queued with no player there, by the GM or by a player who has left, runs on the next heartbeat too.
+While a player holds a PC, the host runs a round every heartbeat, `heartbeat_ms` of real time (600 when the pack leaves it out). It waits for no player and no GM. A round runs what is queued, in queue order. Most rounds are empty ticks: nothing ran and nothing but the clock changed, so nobody gets a message. A verb that is queued with no player there, by the GM or by a player who has left, runs on the next heartbeat too.
 
 Every other round sends each claim one `round` under one `seq`, and the GM's copy carries `report`, what the round did:
 
@@ -319,15 +335,11 @@ Every other round sends each claim one `round` under one `seq`, and the GM's cop
 
 `player_verbs` lists each player's verb the round ran or refused, by `actor` and `verb`. A verb that takes time is in the round that starts it and in the round that ends it. Each list in `report` is left out when it is empty.
 
-`npc_decisions` lists NPCs beside a claimed player whose habits left the choice open. Each entry holds the `actor`, its `area` and the `reason`: `no_habit` when none of its habits could run, or `tie` when two or more had the top score. On a tie, `top_habits` holds each of those with its `habit` and `score`, and `chosen` is the one the engine picked and tried in the same round. An NPC is listed at once when it has never acted and the GM has not been told of it, and otherwise once 50 rounds have passed since the later of its last act and the last time the GM was told of it. After an empty tick with an entry due, the GM alone gets a `round`. `is_engine_habits_only` is `true` when all the round did, besides count acts, came of habits the engine ran and the change rules they fired:
-
-```json
-"npc_decisions":[{"actor":"mira","area":"docks_shop","reason":"tie","top_habits":[{"habit":"sweep","score":2},{"habit":"polish","score":2}],"chosen":"polish"}],"is_engine_habits_only":true
-```
+`is_engine_habits_only` is `true` when all the round did, besides count acts and apply holds, came of habits the engine ran and the change rules they fired. It is left out otherwise.
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `area`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and an item on a floor is `area_floor_item <area> <item> <x>,<y>`. The keys are:
 
-- `actor_area`, `actor_busy`, `actor_last_act_round`, `actor_idle_acts_this_window` and `actor_live_acts_this_window`, one per actor;
+- `actor_area`, `actor_busy`, `actor_held_until`, `actor_last_act_round`, `actor_idle_acts_this_window` and `actor_live_acts_this_window`, one per actor;
 - `actor_flag`, `actor_meter`, `actor_modifier`, `actor_item` and `actor_equipment`, under the flag, meter, modifier, item or equipment slot;
 - `area_flag` and `area_meter`, under the flag or meter, and `area_floor_item`, under the item and its tile;
 - `story_flag` and `story_meter`;
@@ -356,7 +368,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `refused` | the sender | `code` and, when the refusal names something, `detail` |
 | `queued` | the sender and the GM | `intent`, `actor`, `verb`, `target` |
 | `say` | every claim that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
-| `round` | every claim | `round_index` and `world_time` of one round, and for the GM its `report`: `player_verbs`, `changed_keys`, `rolls`, `dice`, `show_effects`, `refused`, `npc_decisions` and `is_engine_habits_only` |
+| `round` | every claim | `round_index` and `world_time` of one round that was no empty tick, and for the GM its `report`: `player_verbs`, `changed_keys`, `rolls`, `dice`, `show_effects`, `refused` and `is_engine_habits_only` |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
 | `status` | the GM | the reply to `status`: the world time, the queue, who is present and where every actor is |
 | `actor_view` | a player, or the GM on `perceive` with an actor `scope` | what one actor can see |
@@ -566,6 +578,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 - Version 19 broke version 18 once, on purpose, so the first message is called what it is and an actor can equip several items: `hello` became `login`, and `wielded_item` became `equipment`, a map of equipment slot to item id in `actor_view` and a `component` with an `entry` in `changes`. `NOT_A_WEAPON` became `NOT_EQUIPMENT`. It also added `asset_bundle` to `login`. There is no alias for the old names. The session recorded against version 18 was replaced by one recorded against version 19.
 - Version 20 broke version 19 once, on purpose, so the wire says area, as the glossary does: `place`, `places` and `place_name` became `area`, `areas` and `area_name`, `place_view` became `area_view`, the scope of `perceive` and the `to` of a speech became `{"area": "<id>"}`, an entity id `place:<id>` became `area:<id>`, a changed key's prefix `place_` became `area_`, and `target` in `help` and `status` says `area`. The `scenes` of the asset bundle's index became `meshes`. There is no alias for the old names. The session recorded against version 19 was replaced by one recorded against version 20.
 - Version 21 broke version 20 once, on purpose, so an actor stands on a tile of an area and never between two. `actor_view`'s `position` became `area`, and its `position` is now the viewer's `[x, y, elevation]`, beside a new `rotation`. `visible_actors` and `actor_names`, and `actors` and `actor_names` in `area_view`, became one list of `actors`, each with its `id`, `name`, `position` and `rotation`. An exit's `path` became `id`, it gained `tile`, and it lost `ticks`. An item on a floor gained `tile`, and what lies on a floor left `changes`. A verb's target kind `path` became `exit`, and `tile` is new. The changed key `actor_position` became `actor_area`, `area_item` became `area_floor_item`, and `path_flag` went. `NOT_AT_EXIT`, `NOT_ADJACENT`, `OUT_OF_BOUNDS`, `BLOCKED`, `OCCUPIED` and `TOO_STEEP` are new codes, and the asset bundle's index gained `grids` and `max_climb`. There is no alias for the old names. The session recorded against version 20 was replaced by one recorded against version 21.
-- Version 22 broke version 21 once, on purpose, so rounds run on a heartbeat and nothing waits for the GM. The `commit` command, its `committed` reply and `waiting_on` in `status` left the wire. The GM's `round` gained `report`, which holds what `committed` did and the new `player_verbs`, and an empty tick sends no player a `round`. There is no alias for the old names. The session recorded against version 21 was replaced by one recorded against version 22.
+- Version 22 broke version 21 once, on purpose, so rounds run on a heartbeat and nothing waits for the GM. The `commit` command, its `committed` reply and `waiting_on` in `status` left the wire. The GM's `round` gained `report`, which holds what `committed` did and the new `player_verbs`, and an empty tick sends nobody a `round`. There is no alias for the old names. The session recorded against version 21 was replaced by one recorded against version 22.
+- Version 22 added `hold_ticks` to `queue`, `held_until` to an entry of `actors` in `status` and `is_engine_habits_only` to `report`, and the version stayed 22 because each only adds.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

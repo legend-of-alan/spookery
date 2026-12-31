@@ -67,7 +67,7 @@ Feature: The AI GM plays a turn as a loop
       | queue    | actor, kind, target, verb                                                                              |
     And the system message names each key of that observation
     And each tool's description names each key of its result
-    And the model's queue parameters are "actor, target, verb"
+    And the model's queue parameters are "actor, hold_ticks, target, verb"
     When the next heartbeat runs a round
     And the round starts a narration turn
     Then that observation's newest round holds exactly "changed_keys, dice, is_new, player_verbs, rolls, world_time"
@@ -118,11 +118,12 @@ Feature: The AI GM plays a turn as a loop
     When the player then says "thanks"
     Then the model's turns were caused by "speech, speech, speech"
 
-  Scenario: The GM takes no turn for a round where actors only wait or step within an area, and never reads it
+  Scenario: The GM takes no turn for a round where actors only wait or step within an area and its own hold starts, and never reads it
     Given a docks session with a claimed PC and the NPC Mira in the shop
-    And a scripted model that has Mira step to "3,0"
+    And a scripted model that has Mira step to "3,0" and holds Aldric
     When the player says "evening" to the AI GM
-    And a heartbeat runs the player's "move 1,0"
+    Then the model read that Aldric's hold is queued
+    When a heartbeat runs the player's "move 1,0"
     Then Mira has stepped to "3,0"
     When a heartbeat runs the player's "wait"
     And 1000 ms pass for the AI GM
@@ -151,15 +152,8 @@ Feature: The AI GM plays a turn as a loop
     And that observation's newest round is new to the model
     And the model's turns were caused by "speech, round"
 
-  Scenario: NPCs whose habits leave their choice open start one turn, which shows them once
-    Given a claimed PC beside Mira and Aldric, whose habits cannot run, and the AI GM connected
-    When a heartbeat runs with no verb queued and starts a turn
-    And the player then says "thanks"
-    Then the model's turns were caused by "npc_decision, speech"
-    And the model's turns showed the NPC decisions "aldric no_habit mira no_habit, "
-
   Scenario Outline: A player's wait beside NPCs on routine habits starts no turn, and a real verb does
-    Given a claimed PC beside Mira and Aldric, whose habits restock, and the AI GM connected
+    Given a claimed PC beside Mira and Aldric, whose restock habits tie, and the AI GM connected
     When a heartbeat runs the player's "<verb>"
     And 1000 ms pass for the AI GM
     And the player then says "thanks"
@@ -172,7 +166,7 @@ Feature: The AI GM plays a turn as a loop
       | exert | round, speech |
 
   Scenario Outline: A round where habits end starts a turn only when a player's own action ends in it too
-    Given a claimed PC beside Mira and Aldric, whose habits take 2 ticks, and the AI GM connected
+    Given a claimed PC beside Mira and Aldric, whose restock habits tie and take 2 ticks, and the AI GM connected
     When a heartbeat runs the player's "<verb>"
     And 1000 ms pass for the AI GM
     And <next>
@@ -204,15 +198,18 @@ Feature: The AI GM plays a turn as a loop
     When the player then says "thanks"
     Then the model's turns were caused by "speech, speech"
 
-  Scenario: The GM runs several NPCs in one round and narrates it
+  Scenario: The GM runs several NPCs in one round, holds one of them, narrates the round and reads how long the hold lasts
     Given a docks session with a claimed PC and the NPCs Mira and Aldric in the shop
-    And a scripted model that queues a verb for Mira and a verb for Aldric
+    And a scripted model that queues a verb for Mira with a hold of 100 ticks and a verb for Aldric
     When the player says "evening" to the AI GM
     And the player queues travel
     And the model's next turn narrates
     And the next heartbeat runs a round
     Then that round played the verbs of "Rowan, Mira, Aldric"
     And the player sees the GM narrate the result, not the dice
+    When the player then says "thanks"
+    Then that observation shows only mira held, for 99 more ticks
+    And the system message names each key of that observation
 
   Scenario: The model call limit stops a stuck model's turn
     Given a docks session with a claimed PC and the AI GM connected

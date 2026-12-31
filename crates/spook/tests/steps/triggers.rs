@@ -955,6 +955,7 @@ pub(crate) fn build_intent(
         verb_id: Some(verb.to_string()),
         target: target.map(str::to_string),
         message_to: None,
+        hold_ticks: None,
         rationale_code: "test".to_string(),
     }
 }

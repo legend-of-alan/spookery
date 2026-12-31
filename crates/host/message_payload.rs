@@ -1,8 +1,8 @@
 //! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, ActorSummary, HostPayload, HostStatus, NpcDecision, QueuedVerb, RefusedVerb, RoundReport,
-    ShowEffect, Speech, StatusPresence,
+    self, ActorSummary, HostPayload, HostStatus, QueuedVerb, RefusedVerb, RoundReport, ShowEffect,
+    Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -73,11 +73,10 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
     }))
 }
 
-/// What the round behind `output` did, for the GM, with the `npc_decisions` it is told of.
+/// What the round behind `output` did, for the GM.
 pub(super) fn build_round_report(
     output: &engine::round::Output,
     actors_present: &[ActorId],
-    npc_decisions: Vec<NpcDecision>,
 ) -> RoundReport {
     let rolls = output.reports.iter().filter_map(|report| match report {
         engine::roll::Report::Rolled { roll, .. } => Some(roll.clone()),
@@ -92,7 +91,6 @@ pub(super) fn build_round_report(
         refused: (output.reports.iter())
             .filter_map(build_refused_verb)
             .collect(),
-        npc_decisions,
         is_engine_habits_only: output.is_engine_habits_only,
     }
 }
@@ -175,7 +173,7 @@ pub(super) fn build_status(
                 Some(QueuedVerb {
                     id: intent.id.clone(),
                     actor_id: intent.actor_id.as_ref()?.to_string(),
-                    verb_id: intent.verb_id.clone(),
+                    verb_id: intent.queued_verb_text().to_string(),
                 })
             })
             .collect(),
@@ -183,8 +181,16 @@ pub(super) fn build_status(
             .map(|(actor_id, area_id)| ActorSummary {
                 id: actor_id.to_string(),
                 area_id: area_id.to_string(),
+                held_until: find_hold_end(world, actor_id),
             })
             .collect(),
         is_missed_truncated: false,
     }))
+}
+
+/// The world time the GM's hold on `actor_id` ends at, when it is not over.
+fn find_hold_end(world: &engine::ecs::World<engine::Save>, actor_id: &ActorId) -> Option<u64> {
+    let entity_id = engine::entity::Id::Actor(actor_id.clone());
+    let act = world.reader().get::<engine::component::Act>(&entity_id);
+    act.find_hold_end(world.world_time)
 }

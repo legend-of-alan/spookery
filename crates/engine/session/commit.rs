@@ -31,14 +31,13 @@ impl Session {
     /// Run the queue as one round with the PCs in `presence` present, with `last_round_at` set to
     /// the later of `now_unix_secs` and the world's, so a clock that steps back never moves it back.
     /// A `last_round_at` not in the form a round writes counts as the epoch. An empty tick, a round
-    /// with a player present that changes nothing but the clock, stays in memory: it writes nothing
-    /// and takes no write lock. Its output has no `commit` and only its `npc_decisions`.
-    /// `Err` leaves the world and the queue as they were.
+    /// with a player present that changes nothing but the clock, stays in memory and is `None`: it
+    /// writes nothing and takes no write lock. `Err` leaves the world and the queue as they were.
     pub fn run_round(
         &mut self,
         presence: &Presence,
         now_unix_secs: u64,
-    ) -> Result<round::Output, Reason> {
+    ) -> Result<Option<round::Output>, Reason> {
         let last_round_unix_secs = utc::parse(&self.world().last_round_at).unwrap_or(0);
         let timestamp_utc = utc::format(now_unix_secs.max(last_round_unix_secs))?;
         let empty_tick_policy = if presence.players > 0 {
@@ -83,19 +82,20 @@ impl Session {
         presence: &Presence,
         timestamp_utc: &str,
     ) -> Result<round::Output, Reason> {
-        self.run_round_at(presence, timestamp_utc, EmptyTickPolicy::Commit)
+        let output = self.run_round_at(presence, timestamp_utc, EmptyTickPolicy::Commit)?;
+        Ok(output.expect("a round that is not skipped commits"))
     }
 
     /// Run the queue with `round::run` and commit the round, with `last_round_at` set to
-    /// `timestamp_utc`, unless it is an empty one to skip, whose output `run_round` describes. `Ok`
-    /// leaves the queue empty. A failure leaves the world and the queue as they were. Only this runs
-    /// rounds on the session's world.
+    /// `timestamp_utc`, unless it is an empty one to skip, which is `None`. `Ok` clears the queue. A
+    /// failure leaves the world and the queue as they were. Only this runs rounds on the session's
+    /// world.
     fn run_round_at(
         &mut self,
         presence: &Presence,
         timestamp_utc: &str,
         empty_tick_policy: EmptyTickPolicy,
-    ) -> Result<round::Output, Reason> {
+    ) -> Result<Option<round::Output>, Reason> {
         if self.pending.is_checkpoint_unwritten {
             let write_guard = storage::lock::take_write(&self.root, self.lock())?;
             writer::write_latest_checkpoint(&self.root, self.world(), &write_guard)?;
@@ -103,7 +103,7 @@ impl Session {
         }
         let progress_before = self.world().read_progress();
         let (defs, mut world) = self.instance.split_mut();
-        let output = round::run(
+        let result = round::run(
             defs,
             &mut world,
             presence,
@@ -114,10 +114,7 @@ impl Session {
                     && queue.is_empty()
                     && round.is_empty()
                 {
-                    return Ok(round::Output {
-                        npc_decisions: std::mem::take(&mut round.npc_decisions),
-                        ..round::Output::default()
-                    });
+                    return Ok(None);
                 }
                 let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
                 let (mut output, line_round) = record::run(round, time, queue);
@@ -130,16 +127,16 @@ impl Session {
                     self.trim_after,
                     &write_guard,
                 )?);
-                Ok(output)
+                Ok(Some(output))
             },
         )?;
-        if output.commit.is_some() {
+        if result.is_some() {
             self.progress_before_empty_ticks = None;
             self.queue.clear();
         } else if self.progress_before_empty_ticks.is_none() {
             self.progress_before_empty_ticks = Some(progress_before);
         }
-        Ok(output)
+        Ok(result)
     }
 }
 

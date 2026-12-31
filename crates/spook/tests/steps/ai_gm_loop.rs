@@ -9,7 +9,7 @@ use std::time::Duration;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery::agent::{model, SETTLE};
-use spookery_engine::testing::{read_act, replay_world, turn_off_habits};
+use spookery_engine::testing::{read_act, replace_habits, replay_world, turn_off_habits};
 
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -26,6 +26,11 @@ pub(super) const QUEUE_BRIAR_STRIKE: (&str, &str) = (
     r#"{"actor":"briar","verb":"strike","target":"harbormouse"}"#,
 );
 const NARRATION: &str = "The street opens past the shop door.";
+
+/// `doze` keeps its actor busy for 2 ticks.
+const DOZE_VERB: &str = "
+  - { id: doze, when: { verb: doze }, cost: { ticks: 2 }, do: [] }
+";
 
 #[given(expr = "a docks session with a claimed PC and the NPC Mira in the shop")]
 #[given(expr = "a docks session with a claimed PC and the NPCs Mira and Aldric in the shop")]
@@ -131,6 +136,30 @@ async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     start_ai_gm_once(world).await;
 }
 
+/// Mira and Aldric each have two habits with the same score that restock the shop, at once or after
+/// 2 ticks. No other NPC has any.
+#[given(
+    regex = r"^a claimed PC beside Mira and Aldric, whose restock habits tie(?: and (take 2 ticks))?, and the AI GM connected$"
+)]
+async fn the_ai_gm_and_a_pc_beside_mira_and_aldric(world: &mut World, cost: String) {
+    let cost_yaml = if cost.is_empty() {
+        ""
+    } else {
+        "cost: { ticks: 2 }, "
+    };
+    let rules_yaml = ["restock", "refill"].map(|habit_id| {
+        format!("  - {{ id: {habit_id}, when: habit, {cost_yaml}do: [item: {{ of: 'area:docks_shop', tile: [2, 0], id: lamp_oil, add: 1 }}] }}\n")
+    });
+    start_docks_session_with_mira(world, |pack| {
+        support::append(&pack.join("rules/verbs.yaml"), DOZE_VERB);
+        for npc_id in ["mira", "aldric"] {
+            replace_habits(pack, npc_id, &rules_yaml.concat());
+        }
+    })
+    .await;
+    start_ai_gm_once(world).await;
+}
+
 #[given(expr = "a scripted model that perceives as Mira, then has Mira say hello")]
 fn a_model_that_perceives_first(world: &mut World) {
     world
@@ -176,10 +205,15 @@ fn a_model_that_queues_a_bad_verb(world: &mut World) {
     world.model.push(&[QUEUE_MIRA_WAIT]);
 }
 
-#[given(expr = "a scripted model that queues a verb for Mira and a verb for Aldric")]
+#[given(
+    expr = "a scripted model that queues a verb for Mira with a hold of 100 ticks and a verb for Aldric"
+)]
 fn a_model_that_queues_two_npcs(world: &mut World) {
     world.model.push(&[
-        QUEUE_MIRA_WAIT,
+        (
+            "queue",
+            r#"{"actor":"mira","verb":"wait","hold_ticks":100}"#,
+        ),
         ("queue", r#"{"actor":"aldric","verb":"wait"}"#),
     ]);
 }
@@ -197,10 +231,35 @@ fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
     world.model.push(&[QUEUE_BRIAR_STRIKE]);
 }
 
-#[given(expr = "a scripted model that has Mira step to {string}")]
+#[given(expr = "a scripted model that has Mira step to {string} and holds Aldric")]
 fn a_model_that_has_mira_step(world: &mut World, tile: String) {
     let args = serde_json::json!({ "actor": "mira", "verb": "move", "target": tile });
-    world.model.push(&[("queue", &args.to_string())]);
+    world.model.push(&[
+        ("queue", &args.to_string()),
+        ("queue", r#"{"actor":"aldric","hold_ticks":100}"#),
+    ]);
+}
+
+#[then(expr = "the model read that Aldric's hold is queued")]
+fn the_model_read_that_the_hold_is_queued(world: &mut World) {
+    let results = read_last_results(world);
+    let (_, result) = results.last().expect("a tool result");
+    assert_eq!(
+        result,
+        r#"{"kind":"queued","actor":"aldric","verb":"hold"}"#
+    );
+}
+
+/// `actor_id` alone is held, for `ticks` more ticks.
+#[then(expr = "that observation shows only {word} held, for {int} more ticks")]
+fn that_observation_shows_held(world: &mut World, actor_id: String, ticks: u64) {
+    let observation = &world.last_observation;
+    let world_time_ticks = observation["world_time"].as_u64().expect("world_time");
+    let actors = observation["actors"].as_array().expect("actors");
+    let held_actors: Vec<_> = (actors.iter())
+        .filter_map(|actor| Some((actor["id"].as_str()?, actor["held_until"].as_u64()?)))
+        .collect();
+    assert_eq!(held_actors, [(actor_id.as_str(), world_time_ticks + ticks)]);
 }
 
 #[then(expr = "Mira has stepped to {string}")]

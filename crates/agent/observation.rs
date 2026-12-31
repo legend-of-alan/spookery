@@ -4,22 +4,22 @@
 use serde::{Serialize, Serializer};
 
 use crate::protocol::{
-    self, ActorSummary, Audience, MenuRow, NpcDecision, PlayerVerb, RefusedVerb, Roll, RoundReport,
-    ShowEffect, Speaker, Speech,
+    self, ActorSummary, Audience, MenuRow, PlayerVerb, RefusedVerb, Roll, RoundReport, ShowEffect,
+    Speaker, Speech,
 };
 
-/// Whether `key` is a changed key that only counts acts, which `recent_rounds` leaves out and which
-/// leaves a round quiet.
-fn is_act_count_key(key: &str) -> bool {
+/// Whether `key` is a changed key that only counts acts or holds an NPC, which `recent_rounds` leaves
+/// out and which leaves a round quiet.
+fn is_quiet_key(key: &str) -> bool {
     let kind_and_component = key.split_once(' ').map_or(key, |(start, _)| start);
-    (kind_and_component.strip_prefix("actor_")).is_some_and(protocol::is_act_count)
+    (kind_and_component.strip_prefix("actor_")).is_some_and(protocol::is_quiet_change)
 }
 
 /// Whether the round that `report` tells of gave the GM nothing to narrate: it changed only act
-/// counts, rolled nothing, showed no text and refused no verb. A round in which actors only wait,
-/// change rotation or step within one area is quiet.
+/// counts and holds, rolled nothing, showed no text and refused no verb. A round in which actors
+/// only wait, change rotation or step within one area is quiet.
 pub(crate) fn is_quiet(report: &RoundReport) -> bool {
-    report.changed_keys.iter().all(|key| is_act_count_key(key))
+    report.changed_keys.iter().all(|key| is_quiet_key(key))
         && report.rolls.is_empty()
         && report.dice.is_empty()
         && report.show_effects.is_empty()
@@ -28,9 +28,8 @@ pub(crate) fn is_quiet(report: &RoundReport) -> bool {
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
-/// recent rounds, the choices NPCs' habits left open, what started the turn, every actor and where
-/// it is, whether older missed messages were dropped and the world time. Sent from the agent to the
-/// model.
+/// recent rounds, what started the turn, every actor and where it is, whether older missed
+/// messages were dropped and the world time. Sent from the agent to the model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'c> {
     pub(crate) menu: &'c [MenuRow],
@@ -39,8 +38,6 @@ pub(crate) struct Observation<'c> {
     pub(crate) queued_verbs: &'c [QueuedVerb],
     #[serde(skip_serializing_if = "<[Round]>::is_empty")]
     pub(crate) recent_rounds: &'c [Round],
-    #[serde(skip_serializing_if = "<[NpcDecision]>::is_empty")]
-    pub(crate) npc_decisions: &'c [NpcDecision],
     pub(crate) cause: &'c TurnCause,
     pub(crate) actors: &'c [ActorSummary],
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -57,15 +54,13 @@ impl Observation<'_> {
 }
 
 /// What started a turn: a player's speech, which the observation shows in
-/// `new_player_lines`, a round that ran a player's verb and did more than run habits, which the
-/// observation shows in `recent_rounds`, or a choice an NPC's habits left open, which it shows in
-/// `npc_decisions`.
+/// `new_player_lines`, or a round that ran a player's verb and did more than run habits, which the
+/// observation shows in `recent_rounds`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
     Speech,
     Round,
-    NpcDecision,
 }
 
 /// One line the model reads in the observation's `tape_lines` and `new_player_lines`: a line
@@ -155,7 +150,7 @@ impl From<protocol::QueuedVerb> for QueuedVerb {
 }
 
 /// A round as the model reads it in the observation's `recent_rounds`: its `world_time`, whether no
-/// turn has shown it yet, the players' verbs it ran, the changed keys that are not act counts, the
+/// turn has shown it yet, the players' verbs it ran, the changed keys that are not quiet, the
 /// rolls and their dice, and the refused verbs. The text its rules showed is in `tape_lines`.
 #[derive(Serialize)]
 pub(crate) struct Round {
@@ -181,7 +176,7 @@ impl Round {
             world_time_ticks,
             is_new: true,
             player_verbs: report.player_verbs,
-            changed_keys: changed_keys.filter(|key| !is_act_count_key(key)).collect(),
+            changed_keys: changed_keys.filter(|key| !is_quiet_key(key)).collect(),
             rolls: report.rolls,
             dice: report.dice,
             refused: report.refused,

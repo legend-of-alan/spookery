@@ -235,7 +235,7 @@
           ]
         },
         {
-          "description": "One round. Every claim gets it: each claimed PC's player and the GM. An empty tick, which\nchanges only the clock, sends players nothing, and the GM only a due NPC decision, so\n`round_index` may skip.",
+          "description": "One round that was not an empty tick. Every claim gets it: each claimed PC's player and the\nGM. An empty tick, which changes only the clock, sends nothing, so `round_index` may skip.",
           "type": "object",
           "properties": {
             "kind": {
@@ -694,76 +694,11 @@
             "$ref": "#/$defs/RefusedVerb"
           }
         },
-        "npc_decisions": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/NpcDecision"
-          }
-        },
         "is_engine_habits_only": {
-          "description": "Everything the round did besides count acts came of habits the engine ran and the change\nrules they fired. Left out when something else did, or nothing.",
+          "description": "Everything the round did besides count acts and apply holds came of habits the engine ran\nand the change rules they fired. Left out when something else did, or nothing.",
           "type": "boolean"
         }
       }
-    },
-    "NpcDecision": {
-      "description": "A choice an NPC's habits left open in a round, beside a claimed player. Part of `RoundReport`,\nsent from the host to a GM client.",
-      "type": "object",
-      "properties": {
-        "actor": {
-          "type": "string"
-        },
-        "area": {
-          "type": "string"
-        },
-        "reason": {
-          "$ref": "#/$defs/NpcDecisionReason"
-        },
-        "top_habits": {
-          "description": "The habits that share the top score. Left out when no habit could run.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/HabitScore"
-          }
-        },
-        "chosen": {
-          "description": "The one of `top_habits` the engine picked, which it tried in the same round.",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "actor",
-        "area",
-        "reason"
-      ]
-    },
-    "NpcDecisionReason": {
-      "description": "Why an NPC's habits left its choice open: none of them could run, or two or more shared the top\nscore. Part of `NpcDecision`, sent from the host to a GM client.",
-      "type": "string",
-      "enum": [
-        "no_habit",
-        "tie"
-      ]
-    },
-    "HabitScore": {
-      "description": "One habit and the score its factors added up to in a round. Part of `NpcDecision`, sent from the\nhost to a GM client.",
-      "type": "object",
-      "properties": {
-        "habit": {
-          "type": "string"
-        },
-        "score": {
-          "type": "integer",
-          "format": "int64"
-        }
-      },
-      "required": [
-        "habit",
-        "score"
-      ]
     },
     "PlayerVerb": {
       "description": "One player's verb that a round ran, refused or ended. A verb that takes time is in the round\nthat starts it and the round that ends it. Part of `RoundReport`, sent from the host to a GM\nclient.",
@@ -899,7 +834,7 @@
       ]
     },
     "ActorSummary": {
-      "description": "An actor and where it is, in `HostStatus`, sent from the host to a GM client.",
+      "description": "An actor, where it is and how long the GM holds it, in `HostStatus`, sent from the host to a GM client.",
       "type": "object",
       "properties": {
         "id": {
@@ -908,6 +843,15 @@
         "area": {
           "description": "The id of the area the actor is in.",
           "type": "string"
+        },
+        "held_until": {
+          "description": "The world time the GM's hold on the actor ends at. Left out when the actor is not held.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "required": [

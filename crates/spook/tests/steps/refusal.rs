@@ -166,6 +166,11 @@ async fn the_gm_sends_harbormouses_strike(world: &mut World, target: String) {
     world.last_reply = host::send_gm_command(world, "queue", &args).await;
 }
 
+#[when(regex = r"^the GM's queue has the arguments (.+)$")]
+async fn the_gms_queue_has_the_arguments(world: &mut World, args: String) {
+    world.last_reply = host::send_gm_command(world, "queue", &args).await;
+}
+
 #[then(expr = "the GM's queue is refused {string}")]
 fn the_gms_queue_gets_code(world: &mut World, code: String) {
     let text = &world.last_reply;

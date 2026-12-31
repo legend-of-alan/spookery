@@ -19,35 +19,42 @@ Feature: An NPC runs its highest scoring habit
   Scenario: The seed picks between habits that tie, the same one each time
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors "{ weight: 1 }"
     When a round runs twice from each of 8 seeds
-    Then both runs from a seed ran the same habit, the one the round told of as chosen
+    Then both runs from a seed ran the same habit
     And each habit ran from some seed
 
-  Scenario: A verb the GM queued for Mira runs instead of her habit, even a habit that touches a present player, and the habit runs the round after
+  Scenario Outline: A verb the GM queued for Mira runs instead of her habit, even one that touches a present player, and a hold keeps her from it until the hold ends or is released, across a reload and in verification
     Given the docks pack, where Mira's door-note habit is due
-    When the GM queues "wait" for Mira with Rowan present and a round runs
-    Then Mira's wait lands and she leaves no door note
-    When another round runs with Rowan present
-    Then the door note is addressed to rowan
-
-  Scenario: A habit the GM queued behind another verb for the same NPC is refused, because the NPC has acted
-    Given Mira's habits are "sweep" with the factors "" and "polish" with the factors ""
-    When the GM queues "wait, sweep" for Mira with Rowan present and a round runs
-    Then the only refusal is "mira INELIGIBLE", and Mira ran no habit
-
-  Scenario Outline: A round tells of an NPC with no habit to run, or a tie, only beside a present player
-    Given Mira's habits are "sweep" with the factors "<sweep>" and "polish" with the factors "<polish>"
-    And Mira <can> sweep and polish
-    When a round runs with <players>
-    Then the round tells of the NPC decision "<decision>"
+    When the GM queues "<first>" for Mira, then "<second>" after a reload, and rounds run with <players> until she leaves her door note
+    Then she leaves it in round <round>
+    And spook verify passes and re-derives every roll
 
     Examples:
-      | sweep         | polish        | can    | players           | decision                                  |
-      | { weight: 2 } | { weight: 2 } | can    | Rowan beside Mira | mira docks_shop tie sweep 2 polish 2      |
-      | { weight: 2 } | { weight: 1 } | can    | Rowan beside Mira |                                           |
-      | { weight: 2 } | { weight: 2 } | cannot | Rowan beside Mira | mira docks_shop no_habit                  |
-      | { weight: 2 } | { weight: 2 } | can    | Rowan elsewhere   |                                           |
-      | { weight: 2 } | { weight: 2 } | can    | nobody present    |                                           |
-      | { weight: 2 } | { weight: 2 } | cannot | nobody present    |                                           |
+      | first       | second | players        | round |
+      | wait        |        | Rowan present  | 2     |
+      | wait hold 1 |        | Rowan present  | 2     |
+      | hold 1      |        | Rowan present  | 2     |
+      | hold 4      |        | Rowan present  | 5     |
+      | hold 0      |        | Rowan present  | 1     |
+      | hold 100    | hold 0 | Rowan present  | 2     |
+      | hold 100    | hold 3 | Rowan present  | 5     |
+      | hold 60     |        | nobody present | 2     |
+      | hold 61     |        | nobody present | 3     |
+
+  Scenario: A habit the GM queued behind another verb for the same NPC is refused, because the NPC has acted, and the hold sent with it still applies
+    Given Mira's habits are "sweep" with the factors "" and "polish" with the factors ""
+    When the GM queues "wait, sweep hold 2" for Mira with Rowan present and a round runs
+    Then the only refusal is "mira INELIGIBLE"
+    When 1 more rounds run with Rowan present
+    Then Mira ran ""
+
+  Scenario: A busy NPC finishes its habit during a hold and starts no other, while another NPC keeps to its habits
+    Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: -1 }"
+    And those habits take 3 ticks, and Aldric has them too
+    When a round runs with Rowan beside Mira
+    And the GM queues "hold 10" for Mira with Rowan present and a round runs
+    And 2 more rounds run with Rowan present
+    Then Mira ran "sweep"
+    And Mira is free and Aldric is busy
 
   Scenario Outline: A round that only ran a habit says so, but not when a modifier also ended in it
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors ""
@@ -61,7 +68,7 @@ Feature: An NPC runs its highest scoring habit
       | Rowan has no modifier             | says         |
       | Rowan's modifier ends in one tick | does not say |
 
-  Scenario: Idle rounds tell of no NPC decision, even on a tie
-    Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors "{ weight: 1 }"
+  Scenario: Idle rounds run the habit that scores highest
+    Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: 1 }"
     When the idle rounds due after two hours run
-    Then the idle rounds tell of no NPC decision
+    Then Mira ran "polish"

@@ -132,11 +132,11 @@ The **host**'s one timer for rounds. It fires every `heartbeat_ms` while a playe
 _Avoid_: wake timer
 
 **Empty tick**:
-A round with a player present that ran nothing and changed nothing but the clock. It stays in memory, so nothing is journaled and no player gets a **message**. The GM gets one only for a due **NPC decision**.
+A round with a player present that ran nothing and changed nothing but the clock. It stays in memory, so nothing is journaled and no **message** is sent.
 _Avoid_: no-op round
 
 **Quiet round**:
-A round that gave the GM nothing to narrate: it changed only act counts, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn unless it carries an **NPC decision**.
+A round that gave the GM nothing to narrate: it changed only act counts and **holds**, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn.
 
 **Factor**:
 One part of a habit's **score**: a weight, and the conditions under which it counts.
@@ -146,9 +146,9 @@ _Avoid_: modifier, bonus
 The sum of the weights of a habit's **factors** whose conditions hold. An NPC runs the habit with the highest one.
 _Avoid_: utility, priority
 
-**NPC decision**:
-A choice an NPC's habits left open beside a present player, because none could run or two or more shared the top **score**. The **host** tells the GM of it.
-_Avoid_: escalation
+**Hold**:
+The GM's order that keeps an NPC from its habits for a number of ticks, so that it acts only on verbs the GM queues. An NPC that is busy is on an action or its cooldown, held or not.
+_Avoid_: pause, freeze, lock
 
 ### Sessions and the wire
 

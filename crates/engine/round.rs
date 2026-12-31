@@ -9,11 +9,12 @@ mod prop;
 
 use crate::game::change::Report;
 use crate::game::ecs;
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::Intent;
 use crate::rules::effect::Effect;
-use crate::rules::habits;
 use crate::rules::roll;
 use crate::rules::travel;
 use crate::rules::view::visibility::{RecipientText, ViewerChanges};
@@ -30,8 +31,6 @@ pub(crate) struct Round<'r> {
     pub presence: &'r Presence,
     pub dice: dice::Dice,
     pub ledger: ledger::Ledger,
-    /// The choices the NPCs' habits left open beside a present player.
-    pub npc_decisions: Vec<habits::Decision>,
     /// The notable entries of the ledger that habits the engine ran wrote, with the change rules
     /// they fired.
     pub habit_notable_entry_count: usize,
@@ -68,10 +67,8 @@ pub struct Output {
     pub changed_keys: Vec<String>,
     pub texts: Vec<RecipientText>,
     pub seen: Vec<ViewerChanges>,
-    /// The choices the NPCs' habits left open beside a present player. The journal holds none.
-    pub npc_decisions: Vec<habits::Decision>,
     /// Whether habits the engine ran, with the change rules they fired, did all the round did
-    /// besides count acts, and did something.
+    /// besides count acts and apply holds, and did something.
     pub is_engine_habits_only: bool,
     pub(crate) effects: Vec<Effect>,
     /// Set when this round wrote the journal.
@@ -118,6 +115,7 @@ fn run_stages<'r>(
 ) -> Result<(Round<'r>, advance::Time), Reason> {
     let time = advance::run(defs, world, presence, last_round_at)?;
     let dice = dice::Dice::new(world.seed.clone(), time.round_index);
+    apply_holds(world, queue, time.world_time_before)?;
     let has_ended_modifier =
         (world.reports().iter()).any(|report| matches!(report, Report::Modifier(..)));
     let mut round = Round {
@@ -126,17 +124,34 @@ fn run_stages<'r>(
         presence,
         dice,
         ledger: ledger::Ledger::default(),
-        npc_decisions: Vec::new(),
         habit_notable_entry_count: 0,
         has_ended_modifier,
     };
     for intent in queue {
         round.ledger.add_player_verb(intent);
     }
-    let candidates = pick::run(&mut round, queue);
+    let candidates = pick::run(&mut round, queue, &time);
     start::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
     triggers::run(&mut round);
     travel::write_visits(defs, &mut round.world)?;
     Ok((round, time))
+}
+
+/// Hold or release each actor the GM's intents in `queue` name with `hold_ticks`, in queue order,
+/// counting from `world_time_before`.
+fn apply_holds(
+    world: &mut ecs::Writer<'_, Save>,
+    queue: &[Intent],
+    world_time_before: u64,
+) -> Result<(), Reason> {
+    for intent in queue {
+        let (Some(actor_id), Some(hold_ticks)) = (&intent.actor_id, intent.args.hold_ticks) else {
+            continue;
+        };
+        let held_until = (hold_ticks > 0).then(|| world_time_before.saturating_add(hold_ticks));
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        (world.get_mut::<component::Act>(&entity_id)).set_held_until(held_until)?;
+    }
+    Ok(())
 }

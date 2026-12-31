@@ -56,9 +56,6 @@ mod ai_gm_reads;
 #[path = "steps/ai_gm_round.rs"]
 mod ai_gm_round;
 
-#[path = "steps/npc_decisions.rs"]
-mod npc_decisions;
-
 #[path = "steps/scripted_gm.rs"]
 mod scripted_gm;
 

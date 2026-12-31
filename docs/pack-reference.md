@@ -664,7 +664,7 @@ A number is an integer or an [expression](#expressions). A number in a condition
 
 `factors` is a list that scores a habit. Each entry has a `weight`, an integer or an expression, and may have an `if`, written as a rule's `if` is. A habit's score is the sum of the weights whose `if` holds, and 0 with no `factors`. Of the habits that can run, the one with the highest score runs. When two or more share it, the world's seed picks one, which rolls no dice. A habit whose factor cannot be read, such as a sum past the largest integer, sits the round out. Check refuses `factors` on a rule that is not a habit.
 
-An NPC beside a player whose habits all fail their `if`, or tie for the top score, is a choice the engine tells the GM of, and no more often than every 50 rounds. To keep an NPC off the model GM's hands, give it a habit with no `if`, such as `do: []`, and score its other habits above that one.
+An NPC with no habit that can run waits that round. To keep an NPC doing something, give it a habit with no `if`, such as `do: []`, and score its other habits above that one. While the GM holds an NPC, it runs no habit.
 
 ```yaml
 - id: sweep_the_yard

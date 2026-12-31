@@ -14,7 +14,7 @@ const ROUND_COUNT: usize = 1000;
 /// The verb each player queues, which rolls dice.
 const VERB_ID: &str = "exert";
 
-/// Two habits that tie, so each NPC beside a player leaves a choice open every tick it is free.
+/// Two habits that tie, so each NPC scores both and breaks the tie every tick it is free.
 const SCORED_HABITS: &str = "  - id: sweep
     when: habit
     factors: [{ weight: self.vigor }]
@@ -38,7 +38,8 @@ fn main() {
         full_host.take_messages();
         let start = Instant::now();
         let output = (full_host.run_round())
-            .unwrap_or_else(|reason| panic!("round {round_number}: {reason}"));
+            .unwrap_or_else(|reason| panic!("round {round_number}: {reason}"))
+            .unwrap_or_else(|| panic!("round {round_number} changed nothing"));
         let round_time = start.elapsed();
         full_host.notify_after_round(&output);
         let total_time = start.elapsed();

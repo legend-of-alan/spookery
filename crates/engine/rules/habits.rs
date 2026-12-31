@@ -1,4 +1,6 @@
-//! Which habits an NPC may run this round, their scores, and the choices they leave open.
+//! Which habit an NPC runs this round, by the scores of those it may run.
+
+use std::cmp::Reverse;
 
 use crate::game::ecs;
 use crate::game::entity::component;
@@ -14,7 +16,6 @@ use crate::rules::expansion;
 use crate::rules::expr::eval;
 use crate::rules::gate;
 use crate::Reason;
-use spookery_protocol::{HabitScore, NpcDecision, NpcDecisionReason};
 
 /// Acts after which the engine runs no more of an NPC's habits in one idle act window.
 const IDLE_ACTS_PER_WINDOW: u32 = 3;
@@ -25,58 +26,45 @@ const LIVE_ACTS_PER_WINDOW: u32 = 6;
 /// Ticks in one live act window. An NPC's live act count resets when a window ends.
 pub(crate) const LIVE_ACT_WINDOW_TICKS: u64 = 60;
 
-/// What one NPC's habits came to this round.
-pub(crate) struct Choice {
-    /// The habit it runs, its target not yet stamped, if any can run.
-    pub intent: Option<Intent>,
-    pub decision: Option<Decision>,
-}
-
-/// A choice an NPC's habits left open beside a present player: none of them could run, or two or
-/// more shared the top score. Returned from a round to the host.
-pub struct Decision {
-    /// The choice as the GM reads it.
-    pub npc_decision: NpcDecision,
-    /// The round the NPC last acted in before this one, 0 when it has not acted.
-    pub last_act_round: u64,
-}
-
-/// The choice of each NPC the engine may move now that has habits and no verb in `queue` from the
-/// GM.
+/// The habit each NPC the engine may move now runs, unless the GM queued it a verb in `queue`. Its
+/// target is not yet stamped. The round starts at `world_time_before`.
 pub(crate) fn choose(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
+    world_time_before: u64,
     queue: &[Intent],
-) -> Vec<Choice> {
-    let has_gm_intent = |actor_id: &ActorId| {
-        (queue.iter())
-            .any(|intent| intent.source == Source::Gm && intent.actor_id.as_ref() == Some(actor_id))
+) -> Vec<Intent> {
+    let has_gm_verb = |actor_id: &ActorId| {
+        queue.iter().any(|intent| {
+            intent.source == Source::Gm
+                && intent.has_verb()
+                && intent.actor_id.as_ref() == Some(actor_id)
+        })
     };
     let actors = world.reader().query::<&component::ControlType>();
-    let choices = actors.iter().filter_map(|(entity_id, _)| match entity_id {
-        entity::Id::Actor(actor_id) if !has_gm_intent(actor_id) => {
+    let intents = actors.iter().filter_map(|(entity_id, _)| match entity_id {
+        entity::Id::Actor(actor_id)
+            if is_eligible(defs, world, presence, world_time_before, actor_id)
+                && !has_gm_verb(actor_id) =>
+        {
             choose_for(defs, world, presence, actor_id)
         }
         _ => None,
     });
-    choices.collect()
+    intents.collect()
 }
 
-/// `actor_id`'s choice: the habit with the top score among those the gate admits, whose effects
-/// expand and whose factors can be read. The world's seed picks between habits that share it.
+/// `actor_id`'s habit with the top score among those the gate admits, whose effects expand and
+/// whose factors can be read. The world's seed picks between habits that share it.
 fn choose_for(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
     actor_id: &ActorId,
-) -> Option<Choice> {
-    let area_id = find_eligible_area(defs, world, presence, actor_id)?;
-    let habits = defs.rules.list_habits(actor_id);
-    if habits.is_empty() {
-        return None;
-    }
-    let scored_intents = habits.into_iter().filter_map(|rule| {
+) -> Option<Intent> {
+    let habits = defs.rules.list_habits(actor_id).into_iter();
+    let scored_intents = habits.filter_map(|rule| {
         let intent = Intent::habit(&world.world_id, world.round_index, actor_id, &rule.local_id);
         let context = Context::new(defs, world, presence, &intent);
         gate::admit(&context, rule, None).ok()?;
@@ -84,44 +72,13 @@ fn choose_for(
         let score = compute_score(&context, &rule.factors).ok()?;
         Some((score, intent))
     });
-    let mut top_score = i64::MIN;
-    let mut top_intents = Vec::new();
-    for (score, intent) in scored_intents {
-        if score > top_score {
-            top_intents.clear();
-        }
-        if score >= top_score {
-            top_score = score;
-            top_intents.push(intent);
-        }
-    }
-    let intent = (top_intents.iter())
-        .min_by_key(|intent| build_tie_key(world, actor_id, &intent.verb_id))
-        .cloned();
-    let reason = match top_intents.len() {
-        0 => Some(NpcDecisionReason::NoHabit),
-        1 => None,
-        _ => Some(NpcDecisionReason::Tie),
-    };
-    let decision = (reason.filter(|_| is_player_in(world, presence, area_id))).map(|reason| {
-        let entity_id = entity::Id::Actor(actor_id.clone());
-        let act = world.reader().get::<component::Act>(&entity_id).get();
-        let top_habits = top_intents.into_iter().map(|intent| HabitScore {
-            habit_id: intent.verb_id,
-            score: top_score,
-        });
-        Decision {
-            npc_decision: NpcDecision {
-                actor_id: actor_id.to_string(),
-                area_id: area_id.to_string(),
-                reason,
-                top_habits: top_habits.collect(),
-                chosen_habit_id: intent.as_ref().map(|intent| intent.verb_id.clone()),
-            },
-            last_act_round: act.last_act_round,
-        }
+    let top_intent = scored_intents.min_by_key(|(score, intent)| {
+        (
+            Reverse(*score),
+            build_tie_key(world, actor_id, &intent.verb_id),
+        )
     });
-    Some(Choice { intent, decision })
+    top_intent.map(|(_, intent)| intent)
 }
 
 /// The weights of the `factors` whose conditions hold, added up. It rolls no dice.
@@ -167,21 +124,23 @@ pub(crate) fn list_whose_if_holds(
         .collect()
 }
 
-/// The area of an NPC the engine may run a habit of on its own this round, `None` when it may not:
-/// its idle profile allows it, it is free, and its act window has room.
-fn find_eligible_area<'w>(
+/// Whether the engine may run a habit of the NPC on its own in the round that starts at
+/// `world_time_before`: its idle profile allows it, it is free, the GM does not hold it, it is in an
+/// area, and its act window has room.
+fn is_eligible(
     defs: &PackDefs,
-    world: &'w ecs::World<Save>,
+    world: &ecs::World<Save>,
     presence: &Presence,
+    world_time_before: u64,
     npc_id: &ActorId,
-) -> Option<&'w AreaId> {
+) -> bool {
     let entity_id = entity::Id::Actor(npc_id.clone());
     let reader = world.reader();
     let idle_profile = defs.cast.get(npc_id).and_then(|def| def.idle.as_ref());
     if !idle_profile.is_some_and(|profile| profile.eligible)
         || reader.get::<component::ControlType>(&entity_id).is_pc()
     {
-        return None;
+        return false;
     }
     let act = reader.get::<component::Act>(&entity_id);
     let act_state = act.get();
@@ -191,8 +150,9 @@ fn find_eligible_area<'w>(
         act_state.live_acts_this_window < LIVE_ACTS_PER_WINDOW
     };
     let is_free = !act.is_busy(world.world_time) && act_state.last_act_round != world.round_index;
-    let area_id = reader.get::<component::Area>(&entity_id).get();
-    area_id.filter(|_| is_free && has_room)
+    let is_held = act.find_hold_end(world_time_before).is_some();
+    let is_in_area = (reader.get::<component::Area>(&entity_id).get()).is_some();
+    is_free && !is_held && is_in_area && has_room
 }
 
 /// A claimed PC is in `area_id`.

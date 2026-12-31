@@ -108,6 +108,9 @@ pub struct SayArgs {
     pub npc_id: Option<String>,
 }
 
+/// The most `hold_ticks` a `queue` may ask for.
+pub const MAX_HOLD_TICKS: u64 = 600;
+
 /// The GM's `queue` command arguments, sent from a GM client to the host.
 /// Serialized, a call names only the fields that are set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,15 +126,18 @@ pub struct QueueArgs {
     #[cfg_attr(feature = "schema", schemars(required))]
     #[serde(rename = "actor", skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<String>,
-    /// The verb to queue. The schema requires it, and the host refuses a call without it as
-    /// `SCHEMA`.
-    #[cfg_attr(feature = "schema", schemars(required))]
-    #[serde(rename = "verb", skip_serializing_if = "Option::is_none")]
+    /// The verb to queue. The host refuses a call with neither it nor `hold_ticks` as `SCHEMA`.
+    #[serde(rename = "verb", default, skip_serializing_if = "Option::is_none")]
     pub verb_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     #[serde(rename = "to", default, skip_serializing_if = "Option::is_none")]
     pub message_to: Option<Vec<String>>,
+    /// Hold the NPC for this many ticks from the next round: the engine runs none of its habits,
+    /// and only the GM moves it. 0 releases it. A call may hold without a verb.
+    #[cfg_attr(feature = "schema", schemars(range(max = MAX_HOLD_TICKS)))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold_ticks: Option<u64>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rationale_code: String,
 }
@@ -163,7 +169,7 @@ pub struct StatusPresence {
     pub actors_present: Vec<String>,
 }
 
-/// An actor and where it is, in `HostStatus`, sent from the host to a GM client.
+/// An actor, where it is and how long the GM holds it, in `HostStatus`, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActorSummary {
@@ -171,6 +177,9 @@ pub struct ActorSummary {
     /// The id of the area the actor is in.
     #[serde(rename = "area")]
     pub area_id: String,
+    /// The world time the GM's hold on the actor ends at. Left out when the actor is not held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_until: Option<u64>,
 }
 
 /// A queued verb in `HostStatus`, sent from the host to a GM client.
@@ -219,50 +228,12 @@ pub struct PlayerVerb {
     pub verb_id: String,
 }
 
-/// One habit and the score its factors added up to in a round. Part of `NpcDecision`, sent from the
-/// host to a GM client.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct HabitScore {
-    #[serde(rename = "habit")]
-    pub habit_id: String,
-    pub score: i64,
-}
-
-/// Why an NPC's habits left its choice open: none of them could run, or two or more shared the top
-/// score. Part of `NpcDecision`, sent from the host to a GM client.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum NpcDecisionReason {
-    NoHabit,
-    Tie,
-}
-
-/// A choice an NPC's habits left open in a round, beside a claimed player. Part of `RoundReport`,
-/// sent from the host to a GM client.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct NpcDecision {
-    #[serde(rename = "actor")]
-    pub actor_id: String,
-    #[serde(rename = "area")]
-    pub area_id: String,
-    pub reason: NpcDecisionReason,
-    /// The habits that share the top score. Left out when no habit could run.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub top_habits: Vec<HabitScore>,
-    /// The one of `top_habits` the engine picked, which it tried in the same round.
-    #[serde(rename = "chosen", default, skip_serializing_if = "Option::is_none")]
-    pub chosen_habit_id: Option<String>,
-}
-
-/// Whether a changed key of the component `component_id` only counts an actor's acts, which gives
-/// the GM nothing to narrate.
-pub fn is_act_count(component_id: &str) -> bool {
+/// Whether a changed key of the component `component_id` only counts an actor's acts or holds an
+/// NPC, which gives the GM nothing to narrate.
+pub fn is_quiet_change(component_id: &str) -> bool {
     matches!(
         component_id,
-        "last_act_round" | "idle_acts_this_window" | "live_acts_this_window"
+        "last_act_round" | "idle_acts_this_window" | "live_acts_this_window" | "held_until"
     )
 }
 
@@ -282,10 +253,8 @@ pub struct RoundReport {
     pub show_effects: Vec<ShowEffect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<RefusedVerb>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub npc_decisions: Vec<NpcDecision>,
-    /// Everything the round did besides count acts came of habits the engine ran and the change
-    /// rules they fired. Left out when something else did, or nothing.
+    /// Everything the round did besides count acts and apply holds came of habits the engine ran
+    /// and the change rules they fired. Left out when something else did, or nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_engine_habits_only: bool,
 }
@@ -351,7 +320,7 @@ mod tests {
             r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","area":"docks_shop","x":1}],"x":1}"#,
         );
         assert_reencodes::<RoundReport>(
-            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"npc_decisions":[{"actor":"mira","area":"docks_shop","reason":"tie","top_habits":[{"habit":"sweep","score":2,"x":1}],"chosen":"sweep","x":1}],"is_engine_habits_only":true,"x":1}"#,
+            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"is_engine_habits_only":true,"x":1}"#,
         );
         let m =
             serde_json::from_str(r#"{"actor":"a","verb":"m","target":"t","to":["b"]}"#).unwrap();

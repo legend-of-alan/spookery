@@ -219,8 +219,11 @@
           "type": "string"
         },
         "verb": {
-          "description": "The verb to queue. The schema requires it, and the host refuses a call without it as\n`SCHEMA`.",
-          "type": "string"
+          "description": "The verb to queue. The host refuses a call with neither it nor `hold_ticks` as `SCHEMA`.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "target": {
           "type": [
@@ -237,14 +240,23 @@
             "type": "string"
           }
         },
+        "hold_ticks": {
+          "description": "Hold the NPC for this many ticks from the next round: the engine runs none of its habits,\nand only the GM moves it. 0 releases it. A call may hold without a verb.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "maximum": 600
+        },
         "rationale_code": {
           "type": "string"
         }
       },
       "additionalProperties": false,
       "required": [
-        "actor",
-        "verb"
+        "actor"
       ]
     },
     "ClientPayload": {

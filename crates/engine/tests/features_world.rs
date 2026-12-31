@@ -66,11 +66,8 @@ pub struct World {
     pub summary_lines: Vec<String>,
     /// The flags Mira held after each run from each seed, the runs of a seed together.
     pub flags_by_seed: Vec<Vec<String>>,
-    /// The habit each of those runs told of as chosen, and the flags Mira held after it.
-    pub chosen_and_ran: Vec<(Option<String>, String)>,
-    /// Each NPC decision the scenario's rounds told of, as `actor area reason`, then each top
-    /// habit and its score.
-    pub npc_decisions: Vec<String>,
+    /// The round Mira left her door note in.
+    pub door_note_round_index: Option<u64>,
     /// Whether the last round said that habits did all it did.
     pub is_engine_habits_only: bool,
     pub writer: Option<Writer>,

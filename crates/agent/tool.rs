@@ -18,7 +18,7 @@ use crate::{Agent, Connection, Error, Model, ToolCall};
 const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
 
 /// The `queue` arguments the model's tool list offers.
-const QUEUE_ARG_KEYS: [&str; 3] = ["actor", "verb", "target"];
+const QUEUE_ARG_KEYS: [&str; 4] = ["actor", "verb", "target", "hold_ticks"];
 
 /// The GM's tools as a chat-completions `tools` list: perceive, say and queue with parameters
 /// from the client schema, `queue` offering only `QUEUE_ARG_KEYS`.
@@ -43,7 +43,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         build_function(
             queue,
-            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. It runs in the next round. The result's `kind` is `queued`, with the `actor` and `verb` queued and the `target` when there is one, or `refused`.",
+            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. It runs in the next round. `hold_ticks`, from 0 to 600, holds an NPC from the next round for that many ticks: it finishes what it is doing, then runs none of its own habits and acts only on verbs you queue. Send it with a verb, or without one to only hold. A new hold replaces the last, and 0 releases the NPC. A player's character can't be held. The result's `kind` is `queued`, with the `actor` and `verb` queued (`hold` for a hold without a verb) and the `target` when there is one, or `refused`.",
             &queue_args,
         ),
     ])
