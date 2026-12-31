@@ -4,7 +4,6 @@
 
 use std::io;
 use std::sync::atomic::AtomicU64;
-use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +15,7 @@ use axum::serve::ListenerExt;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use spookery_engine::Reason;
+use tokio::sync::mpsc::UnboundedSender;
 
 use super::connection::{self, write_messages, ConnId};
 use super::host::{report_close, MessageRefusal, Request};
@@ -27,7 +27,7 @@ use crate::protocol::{ClientMessage, Role};
 
 #[derive(Clone)]
 struct Acceptor {
-    tx: Sender<Request>,
+    requests_tx: UnboundedSender<Request>,
     next_conn_id: Arc<AtomicU64>,
     first_message_timeout: Duration,
 }
@@ -35,12 +35,12 @@ struct Acceptor {
 /// Serve the endpoints and `assets_router` until the listener fails.
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
-    tx: Sender<Request>,
+    requests_tx: UnboundedSender<Request>,
     first_message_timeout: Duration,
     assets_router: axum::Router,
 ) {
     let acceptor = Acceptor {
-        tx,
+        requests_tx,
         next_conn_id: Arc::new(AtomicU64::new(1)),
         first_message_timeout,
     };
@@ -94,15 +94,15 @@ async fn upgrade(
 /// The `Host` is `127.0.0.1`, and a browser's `Origin`, when it sends one, is too, so a page
 /// on another site cannot reach the game port through a name that resolves to loopback.
 pub(super) fn is_loopback(headers: &HeaderMap) -> bool {
-    let named = |value: Option<&str>, prefix: &str| {
+    let matches_host = |value: Option<&str>, prefix: &str| {
         value
             .and_then(|value| value.strip_prefix(prefix))
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
     };
     let text = |header| headers.get(header).and_then(|value| value.to_str().ok());
-    named(text(header::HOST), "127.0.0.1")
+    matches_host(text(header::HOST), "127.0.0.1")
         && (headers.get(header::ORIGIN).is_none()
-            || named(text(header::ORIGIN), "http://127.0.0.1"))
+            || matches_host(text(header::ORIGIN), "http://127.0.0.1"))
 }
 
 async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
@@ -115,7 +115,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
         messages_tx,
         reply: reply_tx,
     };
-    if acceptor.tx.send(open).is_err() {
+    if acceptor.requests_tx.send(open).is_err() {
         return;
     }
     let Ok(opened) = reply_rx.await else {
@@ -144,7 +144,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
             _ = cancel_rx.changed() => break,
             () = tokio::time::sleep_until(first_message_deadline), if !sent_message => {
                 tracing::debug!(conn_id = %conn_id, "closed a connection that sent no message");
-                report_close(&acceptor.tx, conn_id).await;
+                report_close(&acceptor.requests_tx, conn_id).await;
                 break;
             }
             received = stream.next() => received,
@@ -157,7 +157,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
             }),
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
             Some(Ok(Message::Close(_)) | Err(_)) | None => {
-                report_close(&acceptor.tx, conn_id).await;
+                report_close(&acceptor.requests_tx, conn_id).await;
                 break;
             }
         };
@@ -169,7 +169,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
             message,
             reply: reply_tx,
         };
-        if acceptor.tx.send(request).is_err() || reply_rx.await.is_err() {
+        if acceptor.requests_tx.send(request).is_err() || reply_rx.await.is_err() {
             break;
         }
     }

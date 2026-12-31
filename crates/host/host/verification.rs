@@ -55,7 +55,7 @@ mod tests {
         let pack = testing::copy_pack("docks", "later-checkpoint");
         testing::append(&pack.join("pack.yaml"), "checkpoint_every: 1\n");
         testing::match_save_to_pack(&pack);
-        let (mut host, _requests_rx) = host::build_for_test(&pack);
+        let mut host = host::build_for_test(&pack);
         for round_index in 1..=2 {
             testing::commit_round(&mut host.session, round_index);
             host.verify();

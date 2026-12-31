@@ -25,14 +25,12 @@ impl FullHost {
     pub fn new(session: Session) -> Self {
         let actor_ids: Vec<_> = session.list_pcs().cloned().collect();
         let asset_bundle = assets::build_bundle(&session).expect("the pack's assets pass");
-        let (heartbeat, _) = Heartbeat::new(Duration::ZERO, Duration::ZERO);
-        let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
+        let heartbeat = Heartbeat::new(Duration::ZERO, Duration::ZERO);
         let mut full_host = Self {
             host: Host::new(
                 session,
                 asset_bundle.summary.clone(),
                 heartbeat,
-                reconnect_timer_tx,
                 Box::new(std::io::sink()),
             ),
             player_conn_ids: Vec::new(),

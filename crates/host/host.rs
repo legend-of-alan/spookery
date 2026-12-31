@@ -9,12 +9,14 @@ mod verification;
 
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::sync::mpsc::{Receiver, Sender};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 use spookery_engine::{startup, ActorId, Presence, Reason};
+use tokio::runtime;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
+use tokio::time;
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
@@ -23,7 +25,7 @@ use super::message_payload;
 use super::Error;
 use crate::protocol::{
     parse_args, AssetBundle, ClientMessage, ClientPayload, HostMessage, HostPayload, Role,
-    COMMANDS, RECONNECT_WINDOW, VERSION,
+    COMMANDS, VERSION,
 };
 use claims::{Claim, Claims};
 
@@ -35,7 +37,7 @@ pub fn read_clock_unix_secs() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Sent from the game port, the heartbeat and a claim's reconnect timer to the host thread.
+/// Sent from the game port, and from `serve` when it shuts down, to the host thread.
 pub(super) enum Request {
     /// A new connection for `role`. A GM connection takes the GM claim when it is free.
     Open {
@@ -55,11 +57,6 @@ pub(super) enum Request {
         conn_id: ConnId,
         ack: oneshot::Sender<()>,
     },
-    /// A heartbeat is due.
-    Heartbeat,
-    /// Sent by a claim's reconnect timer: release each claim whose connection stayed gone past
-    /// the reconnect window.
-    ReleaseLapsedClaims,
     Stop,
 }
 
@@ -71,9 +68,9 @@ pub(super) struct MessageRefusal {
 }
 
 /// Tells the host a connection closed, and waits until the host has let go of it.
-pub(super) async fn report_close(tx: &Sender<Request>, conn_id: ConnId) {
+pub(super) async fn report_close(requests_tx: &UnboundedSender<Request>, conn_id: ConnId) {
     let (ack_tx, ack_rx) = oneshot::channel();
-    if tx
+    if requests_tx
         .send(Request::Close {
             conn_id,
             ack: ack_tx,
@@ -98,8 +95,6 @@ pub(crate) struct Host {
     /// Whether the host console already shows that rounds fail. The next round that does not fail
     /// clears it.
     is_failure_reported: bool,
-    /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
-    reconnect_timer_tx: Sender<Request>,
     out: Box<dyn Write>,
 }
 
@@ -108,7 +103,6 @@ impl Host {
         session: spookery_engine::Session,
         asset_bundle: AssetBundle,
         heartbeat: Heartbeat,
-        reconnect_timer_tx: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
         let verb_ids = session.list_verb_ids();
@@ -120,22 +114,31 @@ impl Host {
             asset_bundle,
             heartbeat,
             is_failure_reported: false,
-            reconnect_timer_tx,
             out,
         }
     }
 
-    /// Report the divergence the session opened with, then answer requests until `Stop`, then
-    /// close the session. A store error ends the host.
-    pub(crate) fn run(mut self, rx: Receiver<Request>) -> Result<(), Error> {
+    /// Report the divergence the session opened with, then answer requests and run what is due
+    /// until `Stop`, then close the session. A store error ends the host. Call it on a blocking
+    /// thread of a tokio runtime. Its deadlines follow that runtime's clock.
+    pub(crate) fn run(mut self, mut requests_rx: UnboundedReceiver<Request>) -> Result<(), Error> {
+        let runtime = runtime::Handle::current();
         if let Some(divergence) = self.session.divergence() {
             verification::report_divergence(&mut *self.out, divergence);
         }
         loop {
             self.heartbeat.set_pace(self.choose_pace());
-            let request = rx.recv().map_err(|_| Error::Reason(Reason::NotInSpec))?;
-            let mut handled = Ok(());
-            match request {
+            let received_request = runtime.block_on(async {
+                match self.find_next_deadline() {
+                    Some(deadline) => time::timeout_at(deadline, requests_rx.recv()).await,
+                    None => Ok(requests_rx.recv().await),
+                }
+            });
+            self.run_due_deadlines().map_err(Error::Reason)?;
+            let Ok(request) = received_request else {
+                continue;
+            };
+            match request.ok_or(Error::Reason(Reason::NotInSpec))? {
                 Request::Open {
                     conn_id,
                     role,
@@ -163,15 +166,34 @@ impl Host {
                     self.drop_connection(conn_id);
                     let _ = ack.send(());
                 }
-                Request::Heartbeat => handled = self.run_due_rounds(),
-                Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
                 Request::Stop => {
                     self.claims = Claims::default();
                     return self.close();
                 }
             }
-            handled.map_err(Error::Reason)?;
         }
+    }
+
+    /// When the host next has something to run without a request: a heartbeat, or the release of
+    /// a claim whose connection is gone.
+    fn find_next_deadline(&self) -> Option<time::Instant> {
+        let next_reconnect_deadline = self.claims.find_next_reconnect_deadline();
+        (self.heartbeat.next_at().into_iter())
+            .chain(next_reconnect_deadline)
+            .min()
+    }
+
+    /// Runs the rounds of a due heartbeat, then releases each claim past its reconnect deadline.
+    /// Chooses the heartbeat's pace again after each.
+    fn run_due_deadlines(&mut self) -> Result<(), Reason> {
+        let next_heartbeat_at = self.heartbeat.next_at();
+        if next_heartbeat_at.is_some_and(|due_at| due_at <= time::Instant::now()) {
+            self.run_due_rounds()?;
+            self.heartbeat.set_pace(self.choose_pace());
+        }
+        self.release_lapsed_claims();
+        self.heartbeat.set_pace(self.choose_pace());
+        Ok(())
     }
 
     /// Close the session: commit its pending line and verify the lines past the last verified
@@ -324,14 +346,8 @@ impl Host {
             self.claims.get_pc_claim_mut(conn_id)
         };
         if let Some(claim) = claim {
-            let dropped_at = tokio::time::Instant::now();
             claim.conn_id = None;
-            claim.dropped_at = Some(dropped_at);
-            let reconnect_timer_tx = self.reconnect_timer_tx.clone();
-            tokio::spawn(async move {
-                tokio::time::sleep_until(dropped_at + RECONNECT_WINDOW).await;
-                let _ = reconnect_timer_tx.send(Request::ReleaseLapsedClaims);
-            });
+            claim.dropped_at = Some(time::Instant::now());
         }
         self.claims.take_connection(conn_id);
     }
@@ -351,19 +367,11 @@ fn perceive_view(
     Ok(message_payload::build_view(&view))
 }
 
-/// A host on `pack` with no console, and the requests its reconnect timers send.
+/// A host on `pack` with no console.
 #[cfg(test)]
-fn build_for_test(pack: &std::path::Path) -> (Host, Receiver<Request>) {
-    let (heartbeat, _) = Heartbeat::new(std::time::Duration::ZERO, std::time::Duration::ZERO);
-    let (reconnect_timer_tx, requests_rx) = std::sync::mpsc::channel();
+fn build_for_test(pack: &std::path::Path) -> Host {
+    let heartbeat = Heartbeat::new(std::time::Duration::ZERO, std::time::Duration::ZERO);
     let session = spookery_engine::testing::resume(pack);
     let asset_bundle = super::assets::build_bundle(&session).unwrap().summary;
-    let host = Host::new(
-        session,
-        asset_bundle,
-        heartbeat,
-        reconnect_timer_tx,
-        Box::new(std::io::sink()),
-    );
-    (host, requests_rx)
+    Host::new(session, asset_bundle, heartbeat, Box::new(std::io::sink()))
 }

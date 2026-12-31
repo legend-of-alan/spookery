@@ -77,35 +77,26 @@ pub async fn serve(
         .map_err(Error::Io)?;
     let game_addr = listener.local_addr().map_err(Error::Io)?;
     let time = &session.defs().world.time;
-    let (heartbeat, next_at_rx) = Heartbeat::new(
+    let heartbeat = Heartbeat::new(
         Duration::from_millis(time.heartbeat_ms),
         Duration::from_secs(time.round_every_real_seconds),
     );
     print_game_addr(&mut *config.out, game_addr)?;
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (requests_tx, requests_rx) = tokio::sync::mpsc::unbounded_channel();
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(ws::serve(
         listener,
-        tx.clone(),
+        requests_tx.clone(),
         config.first_message_timeout,
         assets::build_router(served_bundle),
     ));
-    tasks.spawn(heartbeat::run(tx.clone(), next_at_rx));
-    let reconnect_timer_tx = tx.clone();
     let mut host_task = tokio::task::spawn_blocking(move || {
-        Host::new(
-            session,
-            asset_bundle,
-            heartbeat,
-            reconnect_timer_tx,
-            config.out,
-        )
-        .run(rx)
+        Host::new(session, asset_bundle, heartbeat, config.out).run(requests_rx)
     });
     let done = tokio::select! {
         done = &mut host_task => done,
         () = shutdown => {
-            let _ = tx.send(Request::Stop);
+            let _ = requests_tx.send(Request::Stop);
             host_task.await
         }
     };

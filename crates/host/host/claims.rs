@@ -89,6 +89,13 @@ impl Claims {
             .find(|connection| connection.id == conn_id)
     }
 
+    /// The earliest reconnect deadline of the claims whose connection is gone.
+    pub(super) fn find_next_reconnect_deadline(&self) -> Option<time::Instant> {
+        (self.gm_claim.iter().chain(&self.pc_claims))
+            .filter_map(Claim::reconnect_deadline)
+            .min()
+    }
+
     /// Drops the connection. Dropping it is its cancel.
     pub(super) fn take_connection(&mut self, conn_id: ConnId) -> Option<Connection> {
         let index = self
@@ -140,11 +147,15 @@ impl Claim {
         &self.token
     }
 
-    /// Whether its connection has been gone for the reconnect window at `now`, judged by its
-    /// latest drop.
-    fn is_lapsed(&self, now: time::Instant) -> bool {
+    /// When the reconnect window after its latest drop ends. `None` while a connection drives it.
+    fn reconnect_deadline(&self) -> Option<time::Instant> {
         self.dropped_at
-            .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW)
+            .map(|dropped_at| dropped_at + RECONNECT_WINDOW)
+    }
+
+    fn is_lapsed(&self, now: time::Instant) -> bool {
+        self.reconnect_deadline()
+            .is_some_and(|deadline| deadline <= now)
     }
 
     /// Keeps `message` for a reconnect, unless it is a view or answers the claim holder's
@@ -391,10 +402,11 @@ mod tests {
 
     use serde_json::{json, Value};
     use spookery_engine::testing;
+    use tokio::sync::{mpsc, oneshot};
 
     use crate::connection::{self, ConnId, MessageReceiver};
     use crate::host::{self, Host, Request};
-    use crate::protocol::{Role, RECONNECT_WINDOW};
+    use crate::protocol::{ClientMessage, Role, RECONNECT_WINDOW};
 
     /// Dropping the receiver closes the connection's outbound queue.
     fn open_player_connection(
@@ -407,10 +419,13 @@ mod tests {
         (conn_id, messages_rx)
     }
 
-    fn send_claim(host: &mut Host, conn_id: ConnId, args: &Value) {
+    fn build_claim_message(args: &Value) -> ClientMessage {
         let message = json!({ "id": "claim", "payload": { "kind": "claim", "args": args } });
-        let message = serde_json::from_value(message).unwrap();
-        host.handle_message(conn_id, Ok(message));
+        serde_json::from_value(message).unwrap()
+    }
+
+    fn send_claim(host: &mut Host, conn_id: ConnId, args: &Value) {
+        host.handle_message(conn_id, Ok(build_claim_message(args)));
     }
 
     /// The payload that answers the claim, once the connection has dropped.
@@ -431,7 +446,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_new_claim_whose_reply_is_not_queued_leaves_the_pc_free_and_idle_rounds_running() {
         let pack = testing::copy_pack("docks", "unsent-claim");
-        let (mut host, _requests_rx) = host::build_for_test(&pack);
+        let mut host = host::build_for_test(&pack);
         let next_conn_id = AtomicU64::new(1);
 
         let (closed_queue_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
@@ -456,7 +471,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_token_claim_whose_reply_is_not_queued_keeps_the_earlier_reconnect_window() {
         let pack = testing::copy_pack("docks", "unsent-token-claim");
-        let (mut host, requests_rx) = host::build_for_test(&pack);
+        let mut host = host::build_for_test(&pack);
         let next_conn_id = AtomicU64::new(1);
 
         let (dropped_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
@@ -476,16 +491,45 @@ mod tests {
         assert_eq!(read_claim_reply(messages_rx).await["code"], "PC_TAKEN");
 
         tokio::time::sleep(RECONNECT_WINDOW / 2 + Duration::from_secs(1)).await;
-        assert!(matches!(
-            requests_rx.try_recv(),
-            Ok(Request::ReleaseLapsedClaims)
-        ));
         host.release_lapsed_claims();
 
         let (conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
         send_claim(&mut host, conn_id, &json!({ "actor": "rowan" }));
         drop(host);
         assert_eq!(read_claim_reply(messages_rx).await["kind"], "claimed");
+        let _ = fs::remove_dir_all(&pack);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_token_claim_queued_before_the_host_wakes_past_the_reconnect_window_is_refused() {
+        let pack = testing::copy_pack("docks", "late-token-claim");
+        let host_pack = pack.clone();
+        let host_task = tokio::task::spawn_blocking(move || {
+            let runtime = tokio::runtime::Handle::current();
+            let mut host = host::build_for_test(&host_pack);
+            let next_conn_id = AtomicU64::new(1);
+            let (dropped_conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+            send_claim(&mut host, dropped_conn_id, &json!({ "actor": "rowan" }));
+            host.drop_connection(dropped_conn_id);
+            let token = runtime.block_on(read_claim_reply(messages_rx))["token"].take();
+            runtime.block_on(tokio::time::advance(RECONNECT_WINDOW));
+
+            let (conn_id, messages_rx) = open_player_connection(&mut host, &next_conn_id);
+            let (requests_tx, requests_rx) = mpsc::unbounded_channel();
+            let claim_request = Request::Message {
+                conn_id,
+                message: Ok(build_claim_message(
+                    &json!({ "token": token, "last_seq": 0 }),
+                )),
+                reply: oneshot::channel().0,
+            };
+            assert!(requests_tx.send(claim_request).is_ok());
+            assert!(requests_tx.send(Request::Stop).is_ok());
+            host.run(requests_rx).unwrap();
+            messages_rx
+        });
+        let messages_rx = host_task.await.unwrap();
+        assert_eq!(read_claim_reply(messages_rx).await["code"], "UNKNOWN_ID");
         let _ = fs::remove_dir_all(&pack);
     }
 }
