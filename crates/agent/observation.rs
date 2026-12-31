@@ -8,17 +8,11 @@ use crate::protocol::{
     ShowEffect, Speaker, Speech,
 };
 
-/// The starts of the changed keys that only count acts, which `recent_rounds` leaves out and which
-/// leave a round quiet.
-const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
-    "actor_last_act_round ",
-    "actor_idle_acts_this_window ",
-    "actor_live_acts_this_window ",
-];
-
-/// Whether `key` is a changed key that only counts acts.
+/// Whether `key` is a changed key that only counts acts, which `recent_rounds` leaves out and which
+/// leaves a round quiet.
 fn is_act_count(key: &str) -> bool {
-    (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix))
+    let name = key.split_once(' ').map_or(key, |(name, _)| name);
+    (name.strip_prefix("actor_")).is_some_and(protocol::is_act_count)
 }
 
 /// Whether the round that `report` tells of gave the GM nothing to narrate: it changed only act
@@ -34,8 +28,9 @@ pub(crate) fn is_quiet(report: &RoundReport) -> bool {
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
-/// recent rounds, the choices NPCs' habits left open, what started the turn, every actor and where it is, whether older missed
-/// messages were dropped and the world time. Sent from the agent to the model.
+/// recent rounds, the choices NPCs' habits left open, what started the turn, every actor and where
+/// it is, whether older missed messages were dropped and the world time. Sent from the agent to the
+/// model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'c> {
     pub(crate) menu: &'c [MenuRow],

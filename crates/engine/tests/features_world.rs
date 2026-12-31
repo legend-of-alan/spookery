@@ -69,6 +69,8 @@ pub struct World {
     /// Each NPC decision the scenario's rounds told of, as `actor area reason`, then each top
     /// habit and its score.
     pub npc_decisions: Vec<String>,
+    /// Whether the last round said that habits did all it did.
+    pub is_engine_habits_only: bool,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,
 }

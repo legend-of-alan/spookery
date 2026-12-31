@@ -16,6 +16,18 @@ Feature: Habit factors are checked like conditions
       | weight: target.vigor                                                    | target                                           | id: toss          |
       | weight: 1, if: { meter: { of: self, id: nope, op: '>=', value: 1 } }    | rule 'toss' names meter 'nope'                   | id: nope          |
 
+  Scenario Outline: A factor's condition that names what the pack lacks fails spook check
+    Given a docks session
+    And Mira's habit has the factor "<factor>"
+    When the operator runs spook check
+    Then the command exits 1
+    And the report names "<phrase>"
+
+    Examples:
+      | factor                                                        | phrase                                             |
+      | weight: 1, if: { cycle: { id: tide, from: 1, to: 2 } }        | there is no cycle tide                             |
+      | weight: 1, if: { flag: { of: ghost, id: seen, is: true } }    | rule 'toss' names 'ghost', which is not an entity |
+
   Scenario: Factors on a rule that is not a habit fail spook check at the rule
     Given a docks session
     And the pack's hit has a factor

@@ -171,6 +171,21 @@ Feature: The AI GM plays a turn as a loop
       | wait  | speech        |
       | exert | round, speech |
 
+  Scenario Outline: A round where habits end starts a turn only when a player's own action or a modifier ends in it too
+    Given a claimed PC beside Mira and Aldric, whose habits take 2 ticks, and the AI GM connected
+    When a heartbeat runs the player's "<verb>"
+    And 1000 ms pass for the AI GM
+    And <next>
+    And 1000 ms pass for the AI GM
+    And the player then says "thanks"
+    Then the model's turns were caused by "<causes>"
+
+    Examples:
+      | verb  | next                                   | causes               |
+      | wait  | a heartbeat runs the player's "wait"   | speech               |
+      | doze  | the next heartbeat runs a round        | round, round, speech |
+      | brace | a heartbeat runs the player's "wait"   | round, round, speech |
+
   Scenario: The GM narrates a round that only refused a player's verb
     Given a docks session with a claimed PC and the AI GM connected
     When a heartbeat runs the player's "move 1,0"

@@ -14,21 +14,31 @@ use super::ai_gm_loop::{list_turn_observations, start_ai_gm_once};
 use super::host;
 use super::scripted_gm::find_ai_gm;
 
-/// A verb that keeps its actor busy for 60 ticks.
-const NAP: &str = "\n  - { id: nap, when: { verb: nap }, cost: { ticks: 60 }, do: [] }\n";
+/// `nap` and `doze` keep their actor busy for 60 ticks and 2 ticks, and `brace` ends its modifier
+/// one tick after the round it runs in.
+const VERBS: &str = "
+  - { id: nap, when: { verb: nap }, cost: { ticks: 60 }, do: [] }
+  - { id: doze, when: { verb: doze }, cost: { ticks: 2 }, do: [] }
+  - { id: brace, when: { verb: brace }, do: [modifier: { to: self, id: braced, add: 1, ticks: 1 }] }
+";
 
-/// The rules of an NPC whose habits `tie`, `cannot run`, `have a best`, or `restock` the shop
-/// each round.
+const MODIFIERS: &str = "schema: modifiers
+modifiers:
+  - { id: braced, meter: vigor }
+";
+
+/// The rules of an NPC whose habits `tie`, `cannot run`, `have a best`, `restock` the shop
+/// each round, or `take 2 ticks` to restock it.
 fn build_rules_yaml(habits: &str) -> String {
     let build_habit = |id: &str, keys: &str| format!("  - {{ id: {id}, when: habit, {keys} }}\n");
-    let nobody = "if: { players: { op: '<', value: 0 } }, do: []";
+    let never_runs_keys = "if: { players: { op: '<', value: 0 } }, do: []";
     match habits {
         "tie" => [
             build_habit("sweep", "do: []"),
             build_habit("polish", "do: []"),
         ]
         .concat(),
-        "cannot run" => build_habit("sweep", nobody),
+        "cannot run" => build_habit("sweep", never_runs_keys),
         "have a best" => {
             let best = build_habit("sweep", "factors: [{ weight: 1 }], do: []");
             best + &build_habit("polish", "do: []")
@@ -36,6 +46,10 @@ fn build_rules_yaml(habits: &str) -> String {
         "restock" => build_habit(
             "restock",
             "do: [item: { of: 'area:docks_shop', tile: [2, 0], id: lamp_oil, add: 1 }]",
+        ),
+        "take 2 ticks" => build_habit(
+            "restock",
+            "cost: { ticks: 2 }, do: [item: { of: 'area:docks_shop', tile: [2, 0], id: lamp_oil, add: 1 }]",
         ),
         _ => panic!("no such habits: {habits}"),
     }
@@ -46,7 +60,8 @@ fn build_rules_yaml(habits: &str) -> String {
 fn copy_docks_pack(npc_ids: &[&str], habits: &str) -> PathBuf {
     let pack = support::copy_pack("docks", "npc-decisions");
     turn_off_habits(&pack);
-    support::append(&pack.join("rules/verbs.yaml"), NAP);
+    support::append(&pack.join("rules/verbs.yaml"), VERBS);
+    std::fs::write(pack.join("rules/modifiers.yaml"), MODIFIERS).unwrap();
     for npc_id in npc_ids {
         replace_habits(&pack, npc_id, &build_rules_yaml(habits));
     }
@@ -66,6 +81,14 @@ async fn serve_with_gm_and_rowan(world: &mut World, pack: &Path) {
 )]
 async fn a_gm_and_a_pc_beside_mira(world: &mut World, habits: String) {
     serve_with_gm_and_rowan(world, &copy_docks_pack(&["mira"], &habits)).await;
+}
+
+#[given(expr = "a docks session with a claimed PC beside Mira, whose habits cannot run")]
+async fn a_pc_beside_mira(world: &mut World) {
+    let pack = copy_docks_pack(&["mira"], "cannot run");
+    host::serve_in_process(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
+    world.pack = Some(pack);
 }
 
 #[given(
@@ -118,7 +141,7 @@ fn list_actors_and_reasons(holder: &Value) -> Vec<String> {
 }
 
 #[given(
-    regex = r"^a claimed PC beside Mira and Aldric, whose habits (cannot run|restock), and the AI GM connected$"
+    regex = r"^a claimed PC beside Mira and Aldric, whose habits (cannot run|restock|take 2 ticks), and the AI GM connected$"
 )]
 async fn the_ai_gm_and_a_pc_beside_mira_and_aldric(world: &mut World, habits: String) {
     let pack = copy_docks_pack(&["mira", "aldric"], &habits);

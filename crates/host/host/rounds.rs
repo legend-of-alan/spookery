@@ -10,9 +10,9 @@ use crate::heartbeat::Pace;
 use crate::message_payload;
 use crate::protocol::{HostPayload, NpcDecision};
 
-/// The fewest ticks from an NPC's last act, and from the last report of its choice, to the next
+/// The fewest rounds from an NPC's last act, and from the last report of its choice, to the next
 /// report of its choice to the GM.
-const NPC_DECISION_COOLDOWN_TICKS: u64 = 50;
+const NPC_DECISION_COOLDOWN_ROUNDS: u64 = 50;
 
 impl Host {
     /// The pace the claims and the queue call for. A claim whose connection dropped holds until the
@@ -57,17 +57,14 @@ impl Host {
         match self.run_round() {
             Ok(output) => {
                 self.is_failure_reported = false;
-                if let Some(output) = output {
-                    self.notify_after_round(&output);
-                }
+                self.notify_after_round(&output);
             }
             Err(code) => self.refuse_queue(code),
         }
     }
 
-    /// Run one round for the players present. `None` when it changed nothing and left no NPC's
-    /// choice open.
-    pub(crate) fn run_round(&mut self) -> Result<Option<Output>, Reason> {
+    /// Run one round for the players present.
+    pub(crate) fn run_round(&mut self) -> Result<Output, Reason> {
         let presence = self.claims.build_presence();
         (self.session).run_round(&presence, read_clock_unix_secs())
     }
@@ -157,7 +154,7 @@ impl Host {
     }
 
     /// The NPC decisions of `output` to tell the GM now, none while nobody holds the GM claim. An
-    /// NPC's is due `NPC_DECISION_COOLDOWN_TICKS` after the later of its last act and the last one
+    /// NPC's is due `NPC_DECISION_COOLDOWN_ROUNDS` after the later of its last act and the last one
     /// told, or at once when it has neither.
     fn take_due_npc_decisions(&mut self, output: &Output) -> Vec<NpcDecision> {
         if self.claims.gm_claim.is_none() {
@@ -167,12 +164,15 @@ impl Host {
         let mut due_decisions = Vec::new();
         for decision in &output.npc_decisions {
             let npc_decision = &decision.npc_decision;
-            let told_tick = self.npc_decision_ticks.get(&npc_decision.actor_id).copied();
-            let last_tick = told_tick.unwrap_or(0).max(decision.last_act_round);
-            let is_due = last_tick == 0
-                || round_index.saturating_sub(last_tick) >= NPC_DECISION_COOLDOWN_TICKS;
+            let told_round_index = self
+                .npc_decision_rounds
+                .get(&npc_decision.actor_id)
+                .copied();
+            let last_round_index = told_round_index.unwrap_or(0).max(decision.last_act_round);
+            let is_due = last_round_index == 0
+                || round_index.saturating_sub(last_round_index) >= NPC_DECISION_COOLDOWN_ROUNDS;
             if is_due {
-                self.npc_decision_ticks
+                self.npc_decision_rounds
                     .insert(npc_decision.actor_id.clone(), round_index);
                 due_decisions.push(npc_decision.clone());
             }

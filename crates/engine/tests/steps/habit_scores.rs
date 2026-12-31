@@ -11,8 +11,8 @@ use crate::{build_rowan_presence, World};
 /// The flag that stops Mira's habits.
 const OFF_DUTY_FLAG_ID: &str = "off_duty";
 
-/// Each habit sets a flag with its own id on Mira. `sweep_factors` and `polish_factors` are the
-/// factors of each, joined by commas.
+/// Each habit sets a flag with its own id on Mira. `first_factors` and
+/// `second_factors` are the factors of each, joined by commas.
 #[given(
     expr = "Mira's habits are {string} with the factors {string} and {string} with the factors {string}"
 )]
@@ -71,7 +71,38 @@ fn a_round_runs_with(world: &mut World, players: String) {
         _ => build_rowan_presence(),
     };
     let output = run_round(&mut resume(world.pack()), &presence);
+    world.is_engine_habits_only = output.is_engine_habits_only;
     world.npc_decisions = list_npc_decisions(&[output]);
+}
+
+#[given(regex = "^Rowan(?: has no modifier|'s modifier (ends in one tick))$")]
+fn rowans_modifier(world: &mut World, end: String) {
+    if end.is_empty() {
+        return;
+    }
+    let pack = world.pack();
+    let modifiers_yaml = "schema: modifiers\nmodifiers:\n  - { id: braced, meter: vigor }\n";
+    std::fs::write(pack.join("rules/modifiers.yaml"), modifiers_yaml).unwrap();
+    support::match_save_to_pack(pack);
+    let meter_id = support::load_defs(pack).modifiers["braced"]
+        .meter_id
+        .clone();
+    support::edit_save(pack, |writer| {
+        let modifier = component::Modifier {
+            meter_id,
+            until: writer.world_time + 1,
+            max_ticks: 1,
+            stacks: vec![1],
+        };
+        let rowan = entity::Id::Actor("rowan".into());
+        let mut modifiers = writer.get_mut::<component::Modifier>(&rowan);
+        modifiers.set("braced", Some(modifier)).unwrap();
+    });
+}
+
+#[then(regex = "^the round (says|does not say) that habits did all of it$")]
+fn the_round_says_habits_did_all(world: &mut World, claim: String) {
+    assert_eq!(world.is_engine_habits_only, claim == "says");
 }
 
 fn run_round(session: &mut Session, presence: &Presence) -> round::Output {
@@ -124,16 +155,18 @@ fn a_round_runs_twice_from_each_seed(world: &mut World, seed_count: usize) {
             let mut save = spookery_engine::parse_save(&save_text).unwrap();
             save.seed = format!("seed {seed_index}");
             support::write_save(&copy, &save);
-            run_round(&mut resume(&copy), &build_rowan_presence());
+            let output = run_round(&mut resume(&copy), &build_rowan_presence());
             let flags = read_flags(&replay_world(&copy), "mira").join(" ");
             world.copies.push(copy);
+            let chosen_habit_id = &output.npc_decisions[0].npc_decision.chosen_habit_id;
+            assert_eq!(chosen_habit_id.as_deref(), Some(flags.as_str()));
             flags
         });
         world.flags_by_seed.push(flags_by_run.to_vec());
     }
 }
 
-#[then(expr = "both runs from a seed ran the same habit")]
+#[then(expr = "both runs from a seed ran the same habit, the one the round told of as chosen")]
 fn both_runs_ran_the_same_habit(world: &mut World) {
     for flags_by_run in &world.flags_by_seed {
         assert_eq!(flags_by_run[0], flags_by_run[1]);

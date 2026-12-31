@@ -145,7 +145,7 @@ pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<PlaySummary,
             let output = session
                 .run_round(&rowan_presence, DOCKS_LAST_ROUND_UNIX_SECS)
                 .map_err(|err| format!("a heartbeat of round {}: {err}", index + 1))?;
-            if output.is_some_and(|output| output.commit.is_some()) {
+            if output.commit.is_some() {
                 summary.round_count += 1;
                 summary.save_text = save::emit(session.world()).map_err(|err| err.to_string())?;
             } else {

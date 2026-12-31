@@ -1,4 +1,5 @@
-//! Lints that compile runs on one rule: a change rule with action fields, factors off a habit, an outcome without
+//! Lints that compile runs on one rule: a change rule with action fields, factors on a rule that is
+//! not a habit, an outcome without
 //! an attempt, an attempt without a success list, a misplaced target, a `let:` variable that fails, and
 //! a broken partial band.
 

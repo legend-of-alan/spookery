@@ -1,7 +1,6 @@
 //! What a round writes down.
 
 use crate::game::change::Change;
-use crate::game::entity::component::Act;
 use crate::game::pack_defs::entity::ActorId;
 use crate::intent::{Intent, Source};
 use crate::rules::effect::{self, Effect};
@@ -47,9 +46,10 @@ impl Ledger {
 
     /// How many entries say more than that an actor acted: changes other than act counts, dice,
     /// reports and shown texts.
-    pub(crate) fn count_notable(&self) -> usize {
+    pub(crate) fn count_notable_entries(&self) -> usize {
         let changes = self.changes.iter();
-        let notable_changes = changes.filter(|change| !Act::is_count(change.key.component_id));
+        let notable_changes =
+            changes.filter(|change| !spookery_protocol::is_act_count(change.key.component_id));
         let effects = self.effects.iter();
         let shown_texts = effects.filter(|effect| matches!(effect.kind, effect::Kind::Show { .. }));
         notable_changes.count() + shown_texts.count() + self.dice.len() + self.reports.len()

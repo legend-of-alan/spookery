@@ -27,7 +27,7 @@ Each turn starts with the game state as one JSON object:
 - `new_player_lines`: what players said since your last turn, with the same fields. Answer these.
 - `queued_verbs`: verbs and habits the next round runs. They have not happened yet, so don't narrate their outcome. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing.
 - `recent_rounds`: the recent rounds in which something happened, oldest first, left out when there are none. A round where actors only waited, changed rotation or stepped within one area is not in it. `world_time` is the tick a round reached, and `is_new` is `true` on a round you have not read before, left out otherwise. `player_verbs` lists the players' verbs that started, ended or were refused in it, with `actor` and `verb`. A verb that takes time starts in one round and ends in a later one. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `player_verbs`, `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines` while it is recent.
-- `npc_decisions`: NPCs near a player whose habits left the choice open since your last turn, left out when there are none. `actor` is the NPC and `area` is where it was. `reason` is `no_habit` when no habit of the NPC could run, or `tie` when two or more had the same top score. `top_habits` lists the tied habits, each with its `habit` and `score`. `chosen` is the one the engine picked, and it already ran.
+- `npc_decisions`: NPCs near a player whose habits left the choice open since your last turn, left out when there are none. `actor` is the NPC and `area` is where it was. `reason` is `no_habit` when no habit of the NPC could run, or `tie` when two or more had the same top score. `top_habits` lists the tied habits, each with its `habit` and `score`. `chosen` is the one the engine picked and tried in that same round, so don't queue it again.
 - `cause`: what started this turn, `speech` when a player spoke, `round` when a round ran a player's verb and something other than a routine habit came of it, or `npc_decision` when an NPC's choice was left open. The turn shows all that happened by the time it started, so whatever the cause, answer `new_player_lines` and narrate the entries of `recent_rounds` that are `is_new`.
 - `actors`: every actor in the world, NPCs and players' characters, each with its `id` and the `area` it is in.
 - `is_missed_truncated`: `true` when older `say` and `round` messages you had not read when you reconnected were dropped, left out otherwise. Treat the tape as missing some history.
@@ -142,8 +142,9 @@ impl ClientState {
     }
 
     /// Records what the round at `world_time_ticks` did, from the `round` message with `seq`:
-    /// the choices it left open, and the round itself unless it was quiet. Past `RECENT_ROUNDS` it drops the oldest round that is not a new one
-    /// with a player's verb, or the oldest of all when every round is.
+    /// the choices it left open, and the round itself unless it was quiet. Past `RECENT_ROUNDS` it
+    /// drops the oldest round that is not a new one with a player's verb, or the oldest of all when
+    /// every round is.
     fn record_round_report(&mut self, seq: u64, world_time_ticks: u64, mut report: RoundReport) {
         let npc_decisions = std::mem::take(&mut report.npc_decisions);
         if !npc_decisions.is_empty() {

@@ -96,8 +96,8 @@ fn write_raised_tile_and_meters(pack: &Path) {
     support::match_save_to_pack(pack);
 }
 
-/// Copies the docks pack, turns its habits off, has `edit_pack` change its files, moves Mira to the shop, and claims a
-/// PC. The files have to be on disk before the host starts.
+/// Copies the docks pack, turns its habits off, has `edit_pack` change its files,
+/// moves Mira to the shop, and claims a PC. The files have to be on disk before the host starts.
 async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce(&Path)) {
     let pack = copy_pack("docks", "ai-gm-loop");
     turn_off_habits(&pack);

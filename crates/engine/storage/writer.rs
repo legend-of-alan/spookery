@@ -24,9 +24,7 @@ use crate::Reason;
 pub struct Output {
     /// The bundle the round's line went to. `None` while its line is still pending.
     pub journal_path: Option<String>,
-    /// The round's index and the world time it ended at.
     pub round_index: u64,
-    pub world_time: u64,
     /// Whether the round's line ended with a checkpoint.
     pub checkpoint_committed: bool,
 }
@@ -76,7 +74,6 @@ pub(crate) fn commit_round(
     Ok(Output {
         journal_path,
         round_index: world.round_index,
-        world_time: world.world_time,
         checkpoint_committed: checkpoint_due,
     })
 }

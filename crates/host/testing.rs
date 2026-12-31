@@ -66,8 +66,8 @@ impl FullHost {
         }
     }
 
-    /// Run the round a heartbeat runs. `None` when it changed nothing.
-    pub fn run_round(&mut self) -> Result<Option<round::Output>, Reason> {
+    /// Run the round a heartbeat runs.
+    pub fn run_round(&mut self) -> Result<round::Output, Reason> {
         self.host.run_round()
     }
 

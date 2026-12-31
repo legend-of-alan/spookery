@@ -11,8 +11,8 @@ use crate::workload::{Mode, Shape, Workload, DOCKS_ACTOR_COUNT};
 /// row of it.
 const SHOP_SIDE: usize = 64;
 
-/// A docks copy with no habits but a `habits` workload's, the workload's extra actors, its commit mode and its shape's
-/// rules, and a save matched to those files.
+/// A docks copy with no habits but a `habits` workload's, the workload's extra actors, its commit
+/// mode and its shape's rules, and a save matched to those files.
 pub(crate) fn build(workload: &Workload) -> PathBuf {
     let pack_dir = testing::copy_pack("docks", "bench");
     testing::turn_off_habits(&pack_dir);
@@ -35,7 +35,7 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
         testing::add_actor(&pack_dir, &format!("extra_{n}"), &text);
     }
     if workload.shape == Shape::Habits {
-        for actor_id in DOCKS_NPCS {
+        for actor_id in DOCKS_NPC_IDS {
             testing::replace_habits(&pack_dir, actor_id, SCORED_HABITS);
         }
     }
@@ -71,7 +71,7 @@ fn set_position(pack_dir: &Path, actor_id: &str, from: [i32; 2], to: [i32; 2]) {
 }
 
 /// The docks pack's NPCs.
-const DOCKS_NPCS: [&str; 4] = ["aldric", "bram", "briar", "mira"];
+const DOCKS_NPC_IDS: [&str; 4] = ["aldric", "bram", "briar", "mira"];
 
 /// Three habits that all can run, two of them tied at the top while the actor has 1 vigor.
 const SCORED_HABITS: &str = "  - id: sweep

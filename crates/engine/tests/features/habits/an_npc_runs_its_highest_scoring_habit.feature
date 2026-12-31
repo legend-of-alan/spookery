@@ -19,10 +19,10 @@ Feature: An NPC runs its highest scoring habit
   Scenario: The seed picks between habits that tie, the same one each time
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors "{ weight: 1 }"
     When a round runs twice from each of 8 seeds
-    Then both runs from a seed ran the same habit
+    Then both runs from a seed ran the same habit, the one the round told of as chosen
     And each habit ran from some seed
 
-  Scenario: A verb the GM queued runs instead of Mira's habit, even one that touches a present player, and the habit runs the round after
+  Scenario: A verb the GM queued for Mira runs instead of her habit, even a habit that touches a present player, and the habit runs the round after
     Given the docks pack, where Mira's door-note habit is due
     When the GM queues "wait" for Mira with Rowan present and a round runs
     Then Mira's wait lands and she leaves no door note
@@ -44,8 +44,19 @@ Feature: An NPC runs its highest scoring habit
       | { weight: 2 } | { weight: 2 } | can    | nobody present    |                                           |
       | { weight: 2 } | { weight: 2 } | cannot | nobody present    |                                           |
 
-  Scenario: Idle rounds run scored habits and tell of no NPC decision
-    Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors "{ weight: 1 }, { weight: 1 }"
+  Scenario Outline: A round is all routine habits unless a modifier ends in it
+    Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors ""
+    And <modifier>
+    When a round runs with Rowan beside Mira
+    Then Mira ran "sweep"
+    And the round <claim> that habits did all of it
+
+    Examples:
+      | modifier                           | claim         |
+      | Rowan has no modifier              | says          |
+      | Rowan's modifier ends in one tick  | does not say  |
+
+  Scenario: Idle rounds tell of no NPC decision, even on a tie
+    Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors "{ weight: 1 }"
     When the idle rounds due after two hours run
-    Then Mira ran "polish"
-    And the idle rounds tell of no NPC decision
+    Then the idle rounds tell of no NPC decision

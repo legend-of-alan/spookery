@@ -34,7 +34,7 @@ pub(crate) struct Round<'r> {
     pub npc_decisions: Vec<habits::Decision>,
     /// The notable entries of the ledger that habits the engine ran wrote, with the change rules
     /// they fired.
-    pub habit_notable_count: usize,
+    pub habit_notable_entry_count: usize,
     /// Whether time ended a modifier as the round began, which no action's entries count.
     pub has_ended_modifier: bool,
 }
@@ -44,8 +44,8 @@ impl Round<'_> {
     /// the round, and did something. Call it before the ledger's reports are taken.
     fn is_engine_habits_only(&self) -> bool {
         !self.has_ended_modifier
-            && self.habit_notable_count > 0
-            && self.habit_notable_count == self.ledger.count_notable()
+            && self.habit_notable_entry_count > 0
+            && self.habit_notable_entry_count == self.ledger.count_notable_entries()
     }
 
     /// Whether the round changed nothing but the clock and showed nothing. It reads the stores'
@@ -127,7 +127,7 @@ fn run_stages<'r>(
         dice,
         ledger: ledger::Ledger::default(),
         npc_decisions: Vec::new(),
-        habit_notable_count: 0,
+        habit_notable_entry_count: 0,
         has_ended_modifier,
     };
     for intent in queue {

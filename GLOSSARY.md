@@ -136,7 +136,7 @@ A round with a player present that ran nothing and changed nothing but the clock
 _Avoid_: no-op round
 
 **Quiet round**:
-A round that gave the GM nothing to narrate: it changed only act counts, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn.
+A round that gave the GM nothing to narrate: it changed only act counts, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn unless it carries an **NPC decision**.
 
 **Factor**:
 One part of a habit's **score**: a weight, and the conditions under which it counts.

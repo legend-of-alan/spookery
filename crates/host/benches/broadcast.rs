@@ -38,8 +38,7 @@ fn main() {
         full_host.take_messages();
         let start = Instant::now();
         let output = (full_host.run_round())
-            .unwrap_or_else(|reason| panic!("round {round_number}: {reason}"))
-            .unwrap_or_else(|| panic!("round {round_number} changed nothing"));
+            .unwrap_or_else(|reason| panic!("round {round_number}: {reason}"));
         let round_time = start.elapsed();
         full_host.notify_after_round(&output);
         let total_time = start.elapsed();

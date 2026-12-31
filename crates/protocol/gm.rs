@@ -257,6 +257,15 @@ pub struct NpcDecision {
     pub chosen_habit_id: Option<String>,
 }
 
+/// Whether a changed key of the component `component_id` only counts an actor's acts, which gives
+/// the GM nothing to narrate.
+pub fn is_act_count(component_id: &str) -> bool {
+    matches!(
+        component_id,
+        "last_act_round" | "idle_acts_this_window" | "live_acts_this_window"
+    )
+}
+
 /// What one round did, in the GM's copy of its `round` message, sent from the host to a GM client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

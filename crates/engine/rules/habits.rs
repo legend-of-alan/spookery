@@ -76,7 +76,7 @@ fn choose_for(
     if habits.is_empty() {
         return None;
     }
-    let scored = habits.into_iter().filter_map(|rule| {
+    let scored_intents = habits.into_iter().filter_map(|rule| {
         let intent = Intent::habit(&world.world_id, world.round_index, actor_id, &rule.local_id);
         let context = Context::new(defs, world, presence, &intent);
         gate::admit(&context, rule, None).ok()?;
@@ -86,7 +86,7 @@ fn choose_for(
     });
     let mut top_score = i64::MIN;
     let mut top_intents = Vec::new();
-    for (score, intent) in scored {
+    for (score, intent) in scored_intents {
         if score > top_score {
             top_intents.clear();
         }

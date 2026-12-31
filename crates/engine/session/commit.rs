@@ -32,13 +32,13 @@ impl Session {
     /// the later of `now_unix_secs` and the world's, so a clock that steps back never moves it back.
     /// A `last_round_at` not in the form a round writes counts as the epoch. An empty tick, a round
     /// with a player present that changes nothing but the clock, stays in memory: it writes nothing
-    /// and takes no write lock. It is `None`, or an output with only its `npc_decisions` when it has
-    /// some. `Err` leaves the world and the queue as they were.
+    /// and takes no write lock. Its output has no `commit` and only its `npc_decisions`.
+    /// `Err` leaves the world and the queue as they were.
     pub fn run_round(
         &mut self,
         presence: &Presence,
         now_unix_secs: u64,
-    ) -> Result<Option<round::Output>, Reason> {
+    ) -> Result<round::Output, Reason> {
         let last_round_unix_secs = utc::parse(&self.world().last_round_at).unwrap_or(0);
         let timestamp_utc = utc::format(now_unix_secs.max(last_round_unix_secs))?;
         let empty_tick_policy = if presence.players > 0 {
@@ -83,8 +83,7 @@ impl Session {
         presence: &Presence,
         timestamp_utc: &str,
     ) -> Result<round::Output, Reason> {
-        let output = self.run_round_at(presence, timestamp_utc, EmptyTickPolicy::Commit)?;
-        Ok(output.expect("a round that is not skipped commits"))
+        self.run_round_at(presence, timestamp_utc, EmptyTickPolicy::Commit)
     }
 
     /// Run the queue with `round::run` and commit the round, with `last_round_at` set to
@@ -96,7 +95,7 @@ impl Session {
         presence: &Presence,
         timestamp_utc: &str,
         empty_tick_policy: EmptyTickPolicy,
-    ) -> Result<Option<round::Output>, Reason> {
+    ) -> Result<round::Output, Reason> {
         if self.pending.is_checkpoint_unwritten {
             let write_guard = storage::lock::take_write(&self.root, self.lock())?;
             writer::write_latest_checkpoint(&self.root, self.world(), &write_guard)?;
@@ -104,7 +103,7 @@ impl Session {
         }
         let progress_before = self.world().read_progress();
         let (defs, mut world) = self.instance.split_mut();
-        let result = round::run(
+        let output = round::run(
             defs,
             &mut world,
             presence,
@@ -115,11 +114,10 @@ impl Session {
                     && queue.is_empty()
                     && round.is_empty()
                 {
-                    let npc_decisions = std::mem::take(&mut round.npc_decisions);
-                    return Ok((!npc_decisions.is_empty()).then(|| round::Output {
-                        npc_decisions,
+                    return Ok(round::Output {
+                        npc_decisions: std::mem::take(&mut round.npc_decisions),
                         ..round::Output::default()
-                    }));
+                    });
                 }
                 let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
                 let (mut output, line_round) = record::run(round, time, queue);
@@ -132,16 +130,16 @@ impl Session {
                     self.trim_after,
                     &write_guard,
                 )?);
-                Ok(Some(output))
+                Ok(output)
             },
         )?;
-        if (result.as_ref()).is_some_and(|output| output.commit.is_some()) {
+        if output.commit.is_some() {
             self.progress_before_empty_ticks = None;
             self.queue.clear();
         } else if self.progress_before_empty_ticks.is_none() {
             self.progress_before_empty_ticks = Some(progress_before);
         }
-        Ok(result)
+        Ok(output)
     }
 }
 

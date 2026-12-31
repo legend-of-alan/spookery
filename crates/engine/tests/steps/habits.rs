@@ -14,7 +14,7 @@ use spookery_engine::testing::{
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save, Source};
 
 use super::pack_copy::write_text;
-use super::rounds::{build_intent, count_lamp_oil, run_queued};
+use super::rounds::{build_intent, count_lamp_oil};
 use crate::{build_rowan_presence, World, Writer};
 
 fn build_door_note() -> Note {
@@ -420,23 +420,6 @@ fn the_docks_pack_where_miras_door_note_is_due(world: &mut World) {
         .iter()
         .any(|habit_id| habit_id == "leave_door_note"));
     world.pack = Some(pack);
-}
-
-#[when(expr = "the GM queues mira wait and an empty round plays")]
-fn the_gm_queues_mira_wait(world: &mut World) {
-    let wait = build_intent("gm-wait", "mira", "wait", None);
-    run_queued(world.pack(), &[], vec![wait]);
-}
-
-#[then(expr = "the wait lands, and Mira's habit does not run because she already acted this round")]
-fn the_wait_lands_and_mira_leaves_no_note(world: &mut World) {
-    let ecs_world = replay_world(world.pack());
-    assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
-    let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
-    assert!(
-        !notes.contains("note_mira_door"),
-        "the door note was stored"
-    );
 }
 
 #[given(expr = "a bare pack whose last round was at {string}")]
