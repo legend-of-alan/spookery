@@ -235,7 +235,7 @@
           ]
         },
         {
-          "description": "One round that was not an empty tick. Every claim gets it: each claimed PC's player and the\nGM. An empty tick, which changes only the clock, sends nothing, so `round_index` may skip.",
+          "description": "One round. Every claim gets it: each claimed PC's player and the GM. An empty tick, which\nchanges only the clock, sends players nothing, and the GM only a due NPC decision, so\n`round_index` may skip.",
           "type": "object",
           "properties": {
             "kind": {

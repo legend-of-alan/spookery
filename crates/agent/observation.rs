@@ -10,16 +10,16 @@ use crate::protocol::{
 
 /// Whether `key` is a changed key that only counts acts, which `recent_rounds` leaves out and which
 /// leaves a round quiet.
-fn is_act_count(key: &str) -> bool {
-    let name = key.split_once(' ').map_or(key, |(name, _)| name);
-    (name.strip_prefix("actor_")).is_some_and(protocol::is_act_count)
+fn is_act_count_key(key: &str) -> bool {
+    let kind_and_component = key.split_once(' ').map_or(key, |(start, _)| start);
+    (kind_and_component.strip_prefix("actor_")).is_some_and(protocol::is_act_count)
 }
 
 /// Whether the round that `report` tells of gave the GM nothing to narrate: it changed only act
 /// counts, rolled nothing, showed no text and refused no verb. A round in which actors only wait,
 /// change rotation or step within one area is quiet.
 pub(crate) fn is_quiet(report: &RoundReport) -> bool {
-    report.changed_keys.iter().all(|key| is_act_count(key))
+    report.changed_keys.iter().all(|key| is_act_count_key(key))
         && report.rolls.is_empty()
         && report.dice.is_empty()
         && report.show_effects.is_empty()
@@ -181,7 +181,7 @@ impl Round {
             world_time_ticks,
             is_new: true,
             player_verbs: report.player_verbs,
-            changed_keys: changed_keys.filter(|key| !is_act_count(key)).collect(),
+            changed_keys: changed_keys.filter(|key| !is_act_count_key(key)).collect(),
             rolls: report.rolls,
             dice: report.dice,
             refused: report.refused,

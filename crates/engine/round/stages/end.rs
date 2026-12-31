@@ -15,7 +15,7 @@ use crate::round::stages::{start, triggers};
 /// End every due action, earliest first. A travel whose actor is in another area by then is refused
 /// `NOT_AT_EXIT`, since an exit id names an exit of one area only.
 pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), Reason> {
-    for (busy_until, actor_id) in list_due_actions(round.world.reader(), until_ticks) {
+    for (busy_until_ticks, actor_id) in list_due_actions(round.world.reader(), until_ticks) {
         let entity_id = entity::Id::Actor(actor_id.clone());
         if !(round.world.reader()).contains(&entity_id) {
             return Err(Reason::UnknownId);
@@ -44,7 +44,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
             );
         } else {
             let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
-            start::end(round, &intent, rule, busy_until);
+            start::end(round, &intent, rule, busy_until_ticks);
         }
         triggers::run_after(round, source, notable_entry_count_before);
     }
@@ -56,11 +56,11 @@ fn list_due_actions(reader: ecs::Reader<'_, Save>, until_ticks: u64) -> Vec<(u64
     let mut due_actions = Vec::new();
     for (entity_id, act) in reader.query::<&component::Act>().iter() {
         let act = act.get();
-        if let (entity::Id::Actor(actor_id), Some(busy_until), Some(_)) =
+        if let (entity::Id::Actor(actor_id), Some(busy_until_ticks), Some(_)) =
             (entity_id, act.busy_until, &act.pending)
         {
-            if busy_until <= until_ticks {
-                due_actions.push((busy_until, actor_id.clone()));
+            if busy_until_ticks <= until_ticks {
+                due_actions.push((busy_until_ticks, actor_id.clone()));
             }
         }
     }

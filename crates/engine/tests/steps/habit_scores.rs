@@ -158,8 +158,8 @@ fn a_round_runs_twice_from_each_seed(world: &mut World, seed_count: usize) {
             let output = run_round(&mut resume(&copy), &build_rowan_presence());
             let flags = read_flags(&replay_world(&copy), "mira").join(" ");
             world.copies.push(copy);
-            let chosen_habit_id = &output.npc_decisions[0].npc_decision.chosen_habit_id;
-            assert_eq!(chosen_habit_id.as_deref(), Some(flags.as_str()));
+            let chosen_habit_id = output.npc_decisions[0].npc_decision.chosen_habit_id.clone();
+            world.chosen_and_ran.push((chosen_habit_id, flags.clone()));
             flags
         });
         world.flags_by_seed.push(flags_by_run.to_vec());
@@ -170,6 +170,9 @@ fn a_round_runs_twice_from_each_seed(world: &mut World, seed_count: usize) {
 fn both_runs_ran_the_same_habit(world: &mut World) {
     for flags_by_run in &world.flags_by_seed {
         assert_eq!(flags_by_run[0], flags_by_run[1]);
+    }
+    for (chosen_habit_id, flags) in &world.chosen_and_ran {
+        assert_eq!(chosen_habit_id.as_ref(), Some(flags));
     }
 }
 
@@ -182,16 +185,25 @@ fn each_habit_ran_from_some_seed(world: &mut World) {
 }
 
 #[when(expr = "the GM queues {string} for Mira with Rowan present and a round runs")]
-fn the_gm_queues_for_mira_with_rowan_present(world: &mut World, verb_id: String) {
+fn the_gm_queues_for_mira_with_rowan_present(world: &mut World, verb_ids: String) {
     let mut session = resume(world.pack());
-    let intent = build_intent("gm-1", "mira", &verb_id, None);
-    session
-        .queue_gm_intent(&build_rowan_presence(), intent, || {
-            panic!("the GM chose the id")
-        })
-        .unwrap();
+    for verb_id in verb_ids.split(", ") {
+        let intent = build_intent(&format!("gm-{verb_id}"), "mira", verb_id, None);
+        session
+            .queue_gm_intent(&build_rowan_presence(), intent, || {
+                panic!("the GM chose the id")
+            })
+            .unwrap();
+    }
     let output = run_round(&mut session, &build_rowan_presence());
     world.refusals = support::list_refusals(&output.reports);
+}
+
+#[then(expr = "the only refusal is {string}, and Mira ran no habit")]
+fn the_only_refusal_is(world: &mut World, refusal: String) {
+    assert_eq!(world.refusals, refusal);
+    let flags = read_flags(&replay_world(world.pack()), "mira");
+    assert_eq!(flags, Vec::<String>::new());
 }
 
 #[when(expr = "another round runs with Rowan present")]

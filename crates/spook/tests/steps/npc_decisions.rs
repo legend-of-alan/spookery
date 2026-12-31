@@ -14,17 +14,10 @@ use super::ai_gm_loop::{list_turn_observations, start_ai_gm_once};
 use super::host;
 use super::scripted_gm::find_ai_gm;
 
-/// `nap` and `doze` keep their actor busy for 60 ticks and 2 ticks, and `brace` ends its modifier
-/// one tick after the round it runs in.
+/// `nap` and `doze` keep their actor busy for 60 ticks and 2 ticks.
 const VERBS: &str = "
   - { id: nap, when: { verb: nap }, cost: { ticks: 60 }, do: [] }
   - { id: doze, when: { verb: doze }, cost: { ticks: 2 }, do: [] }
-  - { id: brace, when: { verb: brace }, do: [modifier: { to: self, id: braced, add: 1, ticks: 1 }] }
-";
-
-const MODIFIERS: &str = "schema: modifiers
-modifiers:
-  - { id: braced, meter: vigor }
 ";
 
 /// The rules of an NPC whose habits `tie`, `cannot run`, `have a best`, `restock` the shop
@@ -61,7 +54,6 @@ fn copy_docks_pack(npc_ids: &[&str], habits: &str) -> PathBuf {
     let pack = support::copy_pack("docks", "npc-decisions");
     turn_off_habits(&pack);
     support::append(&pack.join("rules/verbs.yaml"), VERBS);
-    std::fs::write(pack.join("rules/modifiers.yaml"), MODIFIERS).unwrap();
     for npc_id in npc_ids {
         replace_habits(&pack, npc_id, &build_rules_yaml(habits));
     }

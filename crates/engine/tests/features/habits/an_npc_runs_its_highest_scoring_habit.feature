@@ -29,6 +29,11 @@ Feature: An NPC runs its highest scoring habit
     When another round runs with Rowan present
     Then the door note is addressed to rowan
 
+  Scenario: A habit the GM queued behind another verb for the same NPC is refused, because the NPC has acted
+    Given Mira's habits are "sweep" with the factors "" and "polish" with the factors ""
+    When the GM queues "wait, sweep" for Mira with Rowan present and a round runs
+    Then the only refusal is "mira INELIGIBLE", and Mira ran no habit
+
   Scenario Outline: A round tells of an NPC with no habit to run, or a tie, only beside a present player
     Given Mira's habits are "sweep" with the factors "<sweep>" and "polish" with the factors "<polish>"
     And Mira <can> sweep and polish
@@ -44,7 +49,7 @@ Feature: An NPC runs its highest scoring habit
       | { weight: 2 } | { weight: 2 } | can    | nobody present    |                                           |
       | { weight: 2 } | { weight: 2 } | cannot | nobody present    |                                           |
 
-  Scenario Outline: A round is all routine habits unless a modifier ends in it
+  Scenario Outline: A round that only ran a habit says so, but not when a modifier also ended in it
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors ""
     And <modifier>
     When a round runs with Rowan beside Mira
@@ -52,9 +57,9 @@ Feature: An NPC runs its highest scoring habit
     And the round <claim> that habits did all of it
 
     Examples:
-      | modifier                           | claim         |
-      | Rowan has no modifier              | says          |
-      | Rowan's modifier ends in one tick  | does not say  |
+      | modifier                          | claim        |
+      | Rowan has no modifier             | says         |
+      | Rowan's modifier ends in one tick | does not say |
 
   Scenario: Idle rounds tell of no NPC decision, even on a tie
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors "{ weight: 1 }"
