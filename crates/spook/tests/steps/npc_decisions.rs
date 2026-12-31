@@ -102,7 +102,7 @@ async fn the_gm_heard_of(world: &mut World, heard: String) {
     let listed_rounds: Vec<String> = rounds
         .map(|round| {
             let round_index = round["round_index"].to_string();
-            let decisions = list_npc_decisions(&round["report"]);
+            let decisions = list_actors_and_reasons(&round["report"]);
             [vec![round_index], decisions].concat().join(" ")
         })
         .collect();
@@ -110,7 +110,7 @@ async fn the_gm_heard_of(world: &mut World, heard: String) {
 }
 
 /// `actor reason` of each entry of `holder`'s `npc_decisions`.
-fn list_npc_decisions(holder: &Value) -> Vec<String> {
+fn list_actors_and_reasons(holder: &Value) -> Vec<String> {
     let decisions = holder["npc_decisions"].as_array().into_iter().flatten();
     decisions
         .map(|decision| format!("{} {}", decision["actor"], decision["reason"]).replace('"', ""))
@@ -131,10 +131,10 @@ async fn the_ai_gm_and_a_pc_beside_mira_and_aldric(world: &mut World, habits: St
 /// `decisions` lists the `npc_decisions` of each turn as `actor reason`, joined by a space, and the
 /// turns joined by `, `.
 #[then(expr = "the model's turns showed the NPC decisions {string}")]
-fn the_turns_showed_the_npc_decisions(world: &mut World, decisions: String) {
+fn the_turns_showed(world: &mut World, decisions: String) {
     let observations = list_turn_observations(world);
     let turns: Vec<String> = (observations.iter())
-        .map(|observation| list_npc_decisions(observation).join(" "))
+        .map(|observation| list_actors_and_reasons(observation).join(" "))
         .collect();
     assert_eq!(turns.join(", "), decisions, "{observations:?}");
 }
