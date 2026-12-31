@@ -695,7 +695,7 @@
           }
         },
         "is_engine_habits_only": {
-          "description": "Everything the round did besides count acts and apply holds came of habits the engine ran\nand the change rules they fired. Left out when something else did, or nothing.",
+          "description": "Everything the round gave the GM to narrate came of habits the engine ran and the change\nrules they fired. Left out when some of it came of something else, or there was nothing.",
           "type": "boolean"
         }
       }

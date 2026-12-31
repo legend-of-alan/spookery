@@ -52,11 +52,12 @@ fn a_round_runs_with_rowan_beside_mira(world: &mut World) {
     commit_round(&mut resume(world.pack()), &build_rowan_presence());
 }
 
-/// An empty `verb` queues nothing.
-#[when(expr = "the GM queues {string} for Briar with Rowan beside Mira and a round runs")]
-fn the_gm_queues_for_briar(world: &mut World, verb: String) {
+/// Of the NPCs, Aldric is in the shop with Rowan and Mira, and Briar is not. An empty `verb` queues
+/// nothing.
+#[when(expr = "the GM queues {string} for {word} with Rowan beside Mira and a round runs")]
+fn the_gm_queues_for_npc(world: &mut World, verb: String, npc_id: String) {
     let mut session = resume(world.pack());
-    queue_for(&mut session, &build_rowan_presence(), "briar", &verb);
+    queue_for(&mut session, &build_rowan_presence(), &npc_id, &verb);
     let output = commit_round(&mut session, &build_rowan_presence());
     world.is_engine_habits_only = output.is_engine_habits_only;
 }

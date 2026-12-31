@@ -8,8 +8,8 @@ use crate::protocol::{
     Speaker, Speech,
 };
 
-/// Whether `key` is a changed key that only counts acts or holds an NPC, which `recent_rounds` leaves
-/// out and which leaves a round quiet.
+/// Whether `key` is a changed key that only counts acts or holds an NPC, which `recent_rounds`
+/// leaves out and which leaves a round quiet.
 fn is_quiet_key(key: &str) -> bool {
     let kind_and_component = key.split_once(' ').map_or(key, |(start, _)| start);
     (kind_and_component.strip_prefix("actor_")).is_some_and(protocol::is_quiet_change)

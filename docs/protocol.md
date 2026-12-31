@@ -335,7 +335,7 @@ Every other round sends each claim one `round` under one `seq`, and the GM's cop
 
 `player_verbs` lists each player's verb the round ran or refused, by `actor` and `verb`. A verb that takes time is in the round that starts it and in the round that ends it. Each list in `report` is left out when it is empty.
 
-`is_engine_habits_only` is `true` when all the round did, besides count acts and apply holds, came of habits the engine ran and the change rules they fired. It is left out otherwise.
+`is_engine_habits_only` is `true` when everything the round gave the GM to narrate came of habits the engine ran and the change rules they fired. Act counts, holds, steps within an area and a text no present player saw don't count. It is left out otherwise.
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `area`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and an item on a floor is `area_floor_item <area> <item> <x>,<y>`. The keys are:
 

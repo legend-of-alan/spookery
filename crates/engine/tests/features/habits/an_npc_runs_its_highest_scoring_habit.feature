@@ -62,15 +62,16 @@ Feature: An NPC runs its highest scoring habit
   Scenario Outline: A round says that habits did all of it when nothing else gave the GM something to narrate
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors ""
     And <setup>
-    When the GM queues "<verb>" for Briar with Rowan beside Mira and a round runs
+    When the GM queues "<verb>" for <npc> with Rowan beside Mira and a round runs
     Then Mira ran "<ran>"
     And the round <says> that habits did all of it
 
     Examples:
-      | setup                                               | verb | ran          | says         |
-      | a change rule sets "swept" on Mira when she sweeps  |      | sweep, swept | says         |
-      | the verb "hail" shows a text to all in its area     | hail | sweep        | says         |
-      | Rowan's modifier ends in one tick                   |      | sweep        | does not say |
+      | setup                                              | npc    | verb | ran          | says         |
+      | a change rule sets "swept" on Mira when she sweeps | briar  |      | sweep, swept | says         |
+      | the verb "hail" shows a text to all in its area    | briar  | hail | sweep        | says         |
+      | the verb "hail" shows a text to all in its area    | aldric | hail | sweep        | does not say |
+      | Rowan's modifier ends in one tick                  | briar  |      | sweep        | does not say |
 
   Scenario: Idle rounds run the habit that scores highest
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: 1 }"

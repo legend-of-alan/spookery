@@ -254,8 +254,8 @@ pub struct RoundReport {
     pub show_effects: Vec<ShowEffect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<RefusedVerb>,
-    /// Everything the round did besides count acts and apply holds came of habits the engine ran
-    /// and the change rules they fired. Left out when something else did, or nothing.
+    /// Everything the round gave the GM to narrate came of habits the engine ran and the change
+    /// rules they fired. Left out when some of it came of something else, or there was nothing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_engine_habits_only: bool,
 }

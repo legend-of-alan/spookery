@@ -82,8 +82,8 @@ pub struct Output {
     pub changed_keys: Vec<String>,
     pub texts: Vec<RecipientText>,
     pub seen: Vec<ViewerChanges>,
-    /// Whether habits the engine ran, with the change rules they fired, did all the round did
-    /// besides count acts and apply holds, and did something.
+    /// Whether everything notable in the round came of habits the engine ran and the change rules
+    /// they fired, and there was something notable.
     pub is_engine_habits_only: bool,
     pub(crate) effects: Vec<Effect>,
     /// Set when this round wrote the journal.
