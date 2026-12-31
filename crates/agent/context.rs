@@ -83,9 +83,9 @@ impl ClientState {
     /// verb joins the queued verbs. A round empties them and moves the world time. Unless it is
     /// quiet, it also joins `recent_rounds`, adds the text its rules showed players to
     /// `tape_lines`, and starts a turn when it ran a player's verb and did more than run habits.
-    /// A refusal that answers no command is of a failed round, whose queued verbs are gone. A login sets the pack. A status
-    /// sets the world time and where every actor is, and says whether older missed messages were
-    /// dropped.
+    /// A refusal that answers no command is of a failed round, whose queued verbs are gone. A login
+    /// sets the pack. A status sets the world time and the actors, and says whether older missed
+    /// messages were dropped.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
@@ -137,7 +137,7 @@ impl ClientState {
 
     /// Records what the round at `world_time_ticks` did, from the `round` message with `seq`,
     /// unless it was quiet. Past `RECENT_ROUNDS` it drops the oldest round that is not a new one
-    /// with a player's verb, or the oldest of all when every round is.
+    /// that starts a turn, or the oldest of all when every round is.
     fn record_round_report(&mut self, seq: u64, world_time_ticks: u64, mut report: RoundReport) {
         if observation::is_quiet(&report) {
             return;
@@ -146,18 +146,14 @@ impl ClientState {
             let line = observation::TapeLine::from_show_effect(seq, effect);
             insert_tape_line(&mut self.tape_lines, line);
         }
-        if !report.player_verbs.is_empty() && !report.is_engine_habits_only {
+        let round = observation::Round::new(world_time_ticks, report);
+        if round.starts_turn {
             self.next_cause.get_or_insert(observation::TurnCause::Round);
         }
-        self.recent_rounds
-            .push(observation::Round::new(world_time_ticks, report));
+        self.recent_rounds.push(round);
         if self.recent_rounds.len() > RECENT_ROUNDS {
-            let is_unread_player_round =
-                |round: &observation::Round| round.is_new && round.has_player_verb();
-            let droppable_index = self
-                .recent_rounds
-                .iter()
-                .position(|round| !is_unread_player_round(round));
+            let droppable_index =
+                (self.recent_rounds.iter()).position(|round| !(round.is_new && round.starts_turn));
             self.recent_rounds.remove(droppable_index.unwrap_or(0));
         }
     }

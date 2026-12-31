@@ -13,7 +13,8 @@ Feature: Habit factors are checked like conditions
       | weight: 1d4                                                             | a condition, a cost or a factor cannot roll dice | weight: 1d4       |
       | weight: 1, if: { meter: { of: self, id: vigor, op: '>=', value: 1d4 } } | a condition, a cost or a factor cannot roll dice | value: 1d4        |
       | weight: self.nope                                                       | expression reads meter 'nope'                    | weight: self.nope |
-      | weight: target.vigor                                                    | target                                           | id: toss          |
+      | weight: target.vigor                                                    | says target in a number                          | id: toss          |
+      | weight: 1, if: { meter: { of: target, id: vigor, op: '>=', value: 1 } } | target                                           | id: toss          |
       | weight: 1, if: { meter: { of: self, id: nope, op: '>=', value: 1 } }    | rule 'toss' names meter 'nope'                   | id: nope          |
 
   Scenario Outline: A factor's condition that names what the pack lacks fails spook check
@@ -22,6 +23,7 @@ Feature: Habit factors are checked like conditions
     When the operator runs spook check
     Then the command exits 1
     And the report names "<phrase>"
+    And the report names "cast/mira.yaml"
 
     Examples:
       | factor                                                        | phrase                                             |

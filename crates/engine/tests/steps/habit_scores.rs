@@ -49,15 +49,55 @@ fn miras_habits_are(
 
 #[when(expr = "a round runs with Rowan beside Mira")]
 fn a_round_runs_with_rowan_beside_mira(world: &mut World) {
-    let output = run_round(&mut resume(world.pack()), &build_rowan_presence());
+    commit_round(&mut resume(world.pack()), &build_rowan_presence());
+}
+
+/// An empty `verb` queues nothing.
+#[when(expr = "the GM queues {string} for Briar with Rowan beside Mira and a round runs")]
+fn the_gm_queues_for_briar(world: &mut World, verb: String) {
+    let mut session = resume(world.pack());
+    queue_for(&mut session, &build_rowan_presence(), "briar", &verb);
+    let output = commit_round(&mut session, &build_rowan_presence());
     world.is_engine_habits_only = output.is_engine_habits_only;
 }
 
-#[given(regex = "^Rowan(?: has no modifier|'s modifier (ends in one tick))$")]
-fn rowans_modifier(world: &mut World, end: String) {
-    if end.is_empty() {
-        return;
-    }
+#[given(expr = "a change rule sets {string} on Mira when she sweeps")]
+fn a_change_rule_sets_a_flag(world: &mut World, flag_id: String) {
+    append_rule(
+        world,
+        "cast/mira.yaml",
+        &format!(
+            "  - id: note_the_sweep
+    when: {{ change: {{ flag: sweep, becomes: true }} }}
+    do: [flag: {{ of: self, id: {flag_id}, value: true }}]
+"
+        ),
+    );
+}
+
+#[given(expr = "the verb {string} shows a text to all in its area")]
+fn a_verb_shows_a_text(world: &mut World, verb_id: String) {
+    append_rule(
+        world,
+        "rules/verbs.yaml",
+        &format!(
+            "  - id: {verb_id}
+    when: {{ verb: {verb_id} }}
+    do: [show: {{ to: here, text: A hail rings across the yard. }}]
+"
+        ),
+    );
+}
+
+fn append_rule(world: &World, file: &str, rule_yaml: &str) {
+    let path = world.pack().join(file);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("{}\n{rule_yaml}", text.trim_end())).unwrap();
+    support::match_save_to_pack(world.pack());
+}
+
+#[given(expr = "Rowan's modifier ends in one tick")]
+fn rowans_modifier_ends(world: &mut World) {
     let pack = world.pack();
     let modifiers_yaml = "schema: modifiers\nmodifiers:\n  - { id: braced, meter: vigor }\n";
     std::fs::write(pack.join("rules/modifiers.yaml"), modifiers_yaml).unwrap();
@@ -79,11 +119,11 @@ fn rowans_modifier(world: &mut World, end: String) {
 }
 
 #[then(regex = "^the round (says|does not say) that habits did all of it$")]
-fn the_round_says_habits_did_all(world: &mut World, claim: String) {
-    assert_eq!(world.is_engine_habits_only, claim == "says");
+fn the_round_says_habits_did_all(world: &mut World, says: String) {
+    assert_eq!(world.is_engine_habits_only, says == "says");
 }
 
-fn run_round(session: &mut Session, presence: &Presence) -> round::Output {
+fn commit_round(session: &mut Session, presence: &Presence) -> round::Output {
     session
         .commit_round(presence)
         .unwrap_or_else(|err| panic!("round: {err}"))
@@ -107,7 +147,7 @@ fn a_round_runs_twice_from_each_seed(world: &mut World, seed_count: usize) {
             let mut save = spookery_engine::parse_save(&save_text).unwrap();
             save.seed = format!("seed {seed_index}");
             support::write_save(&copy, &save);
-            run_round(&mut resume(&copy), &build_rowan_presence());
+            commit_round(&mut resume(&copy), &build_rowan_presence());
             let flags = read_flags(&replay_world(&copy), "mira").join(" ");
             world.copies.push(copy);
             flags
@@ -132,7 +172,7 @@ fn each_habit_ran_from_some_seed(world: &mut World) {
 }
 
 /// `queue` lists what the GM queues, joined by `, `: a verb, `hold` and its ticks, or both.
-fn queue_for_mira(session: &mut Session, presence: &Presence, queue: &str) {
+fn queue_for(session: &mut Session, presence: &Presence, actor_id: &str, queue: &str) {
     for (index, entry) in (queue.split(", ").filter(|entry| !entry.is_empty())).enumerate() {
         let (verb, hold_ticks) = match entry.split_once("hold ") {
             Some((verb, ticks)) => (verb.trim(), Some(ticks.parse().unwrap())),
@@ -141,7 +181,7 @@ fn queue_for_mira(session: &mut Session, presence: &Presence, queue: &str) {
         let intent = spookery_protocol::QueueArgs {
             verb_id: (!verb.is_empty()).then(|| verb.to_string()),
             hold_ticks,
-            ..build_intent(&format!("gm-{index}"), "mira", verb, None)
+            ..build_intent(&format!("gm-{index}"), actor_id, verb, None)
         };
         session
             .queue_gm_intent(presence, intent, || panic!("the GM chose the id"))
@@ -152,13 +192,13 @@ fn queue_for_mira(session: &mut Session, presence: &Presence, queue: &str) {
 #[when(expr = "the GM queues {string} for Mira with Rowan present and a round runs")]
 fn the_gm_queues_for_mira_with_rowan_present(world: &mut World, queue: String) {
     let mut session = resume(world.pack());
-    queue_for_mira(&mut session, &build_rowan_presence(), &queue);
-    let output = run_round(&mut session, &build_rowan_presence());
+    queue_for(&mut session, &build_rowan_presence(), "mira", &queue);
+    let output = commit_round(&mut session, &build_rowan_presence());
     world.refusals = support::list_refusals(&output.reports);
 }
 
 /// Reloads the session after the first round. The rounds are a heartbeat's, so an empty tick writes
-/// nothing. No queued verb may be refused.
+/// nothing.
 #[when(
     regex = r#"^the GM queues "([^"]*)" for Mira, then "([^"]*)" after a reload, and rounds run with (Rowan present|nobody present) until she leaves her door note$"#
 )]
@@ -174,22 +214,22 @@ fn rounds_run_until_the_door_note(
     };
     let pack = world.pack().to_path_buf();
     let mut session = resume(&pack);
-    queue_for_mira(&mut session, &presence, &first);
+    queue_for(&mut session, &presence, "mira", &first);
     for round_index in 1..=ROUND_LIMIT {
         let output = (session.run_round(&presence, 0)).unwrap_or_else(|err| panic!("round: {err}"));
         let reports = output.map(|output| output.reports).unwrap_or_default();
-        assert_eq!(support::list_refusals(&reports), "");
+        world.refusals += &support::list_refusals(&reports);
+        if round_index == 1 {
+            world.has_mira_acted = read_act(session.world(), "mira").last_act_round == 1;
+        }
         if has_door_note(&session) {
             world.door_note_round_index = Some(round_index);
             return;
         }
         if round_index == 1 {
-            if first.starts_with("wait") {
-                assert_eq!(read_act(session.world(), "mira").last_act_round, 1);
-            }
             drop(session);
             session = resume(&pack);
-            queue_for_mira(&mut session, &presence, &second);
+            queue_for(&mut session, &presence, "mira", &second);
         }
     }
 }
@@ -199,8 +239,18 @@ fn has_door_note(session: &Session) -> bool {
     notes.contains("note_mira_door")
 }
 
-#[then(expr = "she leaves it in round {int}")]
-fn she_leaves_it_in_round(world: &mut World, round_index: u64) {
+#[then(regex = "^she (acted|did not act) in round 1$")]
+fn she_acted_in_round_1(world: &mut World, acted: String) {
+    assert_eq!(world.has_mira_acted, acted == "acted");
+}
+
+#[then(expr = "no verb was refused")]
+fn no_verb_was_refused(world: &mut World) {
+    assert_eq!(world.refusals, "");
+}
+
+#[then(expr = "she leaves the note in round {int}")]
+fn she_leaves_the_note_in_round(world: &mut World, round_index: u64) {
     assert_eq!(world.door_note_round_index, Some(round_index));
 }
 
@@ -212,7 +262,7 @@ fn the_only_refusal_is(world: &mut World, refusal: String) {
 #[when(expr = "{int} more rounds run with Rowan present")]
 fn more_rounds_run(world: &mut World, count: usize) {
     for _ in 0..count {
-        run_round(&mut resume(world.pack()), &build_rowan_presence());
+        commit_round(&mut resume(world.pack()), &build_rowan_presence());
     }
 }
 

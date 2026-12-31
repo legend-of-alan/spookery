@@ -320,7 +320,7 @@ impl<Lock> Session<Lock> {
         let queued = QueuedVerb {
             id: intent.id.clone(),
             actor_id: actor_id.into(),
-            verb_id: intent.queued_verb_text().to_string(),
+            verb_id: intent.as_queued_verb_id().to_string(),
         };
         self.queue_intent(intent);
         Ok(queued)

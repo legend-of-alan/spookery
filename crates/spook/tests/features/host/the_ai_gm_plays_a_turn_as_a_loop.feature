@@ -129,6 +129,7 @@ Feature: The AI GM plays a turn as a loop
     And 1000 ms pass for the AI GM
     And the player then says "thanks"
     Then that observation holds exactly "actors, cause, menu, new_player_lines, queued_verbs, tape_lines, world_time"
+    And that observation shows only aldric held, for 98 more ticks
     And the model's turns were caused by "speech, speech"
 
   Scenario: The GM takes no turn for a round that only NPCs acted in, and reads it in its next turn
@@ -164,6 +165,15 @@ Feature: The AI GM plays a turn as a loop
       | verb  | causes        |
       | wait  | speech        |
       | exert | round, speech |
+
+  Scenario: The round the GM has to narrate outlasts 8 newer rounds where the player only waited beside working NPCs
+    Given a claimed PC beside Mira and Aldric, whose restock habits tie, and the AI GM connected
+    When the player says "evening" and the model takes a while to answer
+    And a heartbeat runs the player's "exert"
+    And the player waits in 8 rounds
+    And the model answers
+    And the player then says "thanks"
+    Then that observation's oldest round ran the player verbs "rowan exert"
 
   Scenario Outline: A round where habits end starts a turn only when a player's own action ends in it too
     Given a claimed PC beside Mira and Aldric, whose restock habits tie and take 2 ticks, and the AI GM connected

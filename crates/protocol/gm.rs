@@ -134,7 +134,7 @@ pub struct QueueArgs {
     #[serde(rename = "to", default, skip_serializing_if = "Option::is_none")]
     pub message_to: Option<Vec<String>>,
     /// Hold the NPC for this many ticks from the next round: the engine runs none of its habits,
-    /// and only the GM moves it. 0 releases it. A call may hold without a verb.
+    /// and it acts only on verbs the GM queues. 0 releases it. A call may hold without a verb.
     #[cfg_attr(feature = "schema", schemars(range(max = MAX_HOLD_TICKS)))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold_ticks: Option<u64>,
@@ -169,7 +169,8 @@ pub struct StatusPresence {
     pub actors_present: Vec<String>,
 }
 
-/// An actor, where it is and how long the GM holds it, in `HostStatus`, sent from the host to a GM client.
+/// An actor, where it is and when the GM's hold on it ends, in `HostStatus`, sent from the host to
+/// a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActorSummary {

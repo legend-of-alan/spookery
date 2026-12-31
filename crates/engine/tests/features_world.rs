@@ -66,6 +66,8 @@ pub struct World {
     pub summary_lines: Vec<String>,
     /// The flags Mira held after each run from each seed, the runs of a seed together.
     pub flags_by_seed: Vec<Vec<String>>,
+    /// Whether Mira acted in the first round.
+    pub has_mira_acted: bool,
     /// The round Mira left her door note in.
     pub door_note_round_index: Option<u64>,
     /// Whether the last round said that habits did all it did.

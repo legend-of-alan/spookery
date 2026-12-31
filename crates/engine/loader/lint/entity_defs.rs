@@ -76,9 +76,9 @@ pub(in crate::loader) fn find_unknown_entities(
 }
 
 /// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and item
-/// effects on an entity of a kind that cannot carry items. One in a factor is at the factor's file
-/// location. Any entity may carry any flag, and
-/// `find_unknown_entities` reports an entity the pack does not define.
+/// effects on an entity of a kind that cannot carry items. A diagnostic about a factor's cond points
+/// at the factor's file location. Any entity may carry any flag, and `find_unknown_entities`
+/// reports an entity the pack does not define.
 pub(in crate::loader) fn find_missing_components(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,

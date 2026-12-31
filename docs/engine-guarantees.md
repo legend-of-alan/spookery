@@ -237,10 +237,11 @@ exit into a claimed PC's area. An NPC runs habits with or without a player in it
 area: the one with the highest score among those that can run, and on a tie the one the
 seed picks, the same again in verification. An NPC the GM queued a verb for runs no habit
 that round, and one with no habit that can run waits. The GM can hold an NPC for up to 600
-ticks. A held NPC finishes the action it is on, then runs no habit until a round starts at or
-after the end of the hold, live or idle, or the GM releases it. The save keeps the end of the
-hold, the journal keeps the GM's intent, and verification applies it again. The GM can queue a habit too, and a GM-queued habit is checked the
-same as one the engine runs, so a habit that adds to a meter its area does not
+ticks. A held NPC's current action still ends, then it runs no habit until a round starts at
+or after the end of the hold, live or idle, or the GM releases it. The save keeps the end of
+the hold, the journal keeps the GM's intent, and verification applies it again. The GM can
+queue a habit too, and a GM-queued habit is checked the same as one the engine runs, so a
+habit that adds to a meter its area does not
 carry is refused either way and sets nothing. A round starts at most 12 intents,
 players first, and refuses only the intents past that limit `BUDGET`, however many
 flags, meters and memories the others write and however many NPCs act.
@@ -462,7 +463,8 @@ the actor stops holding leaves its slot. `UNKNOWN_VERB` is a
 verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
 a second GM while a GM connection holds the GM claim. `PC_TAKEN` is a claim for
 a PC another claim holds, even one whose connection dropped and is still inside
-its reconnect window. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
+its reconnect window. `ACTOR_MISMATCH` is a GM intent for a PC a player holds,
+or a hold on any PC.
 `UNKNOWN_ID` is a claim by a token no claim holds, such as the token of a claim
 the player released, or of one the host released when its reconnect window ran
 out. `LINE_TOO_LONG` is a message over 8 KiB, and the connection stays up.

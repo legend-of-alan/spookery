@@ -14,7 +14,7 @@ use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::Intent;
-use crate::rules::effect::Effect;
+use crate::rules::effect::{self, Effect};
 use crate::rules::roll;
 use crate::rules::travel;
 use crate::rules::view::visibility::{RecipientText, ViewerChanges};
@@ -34,7 +34,7 @@ pub(crate) struct Round<'r> {
     /// The notable entries of the ledger that habits the engine ran wrote, with the change rules
     /// they fired.
     pub habit_notable_entry_count: usize,
-    /// Whether time ended a modifier as the round began, which no action's entries count.
+    /// Whether a modifier ended when time advanced, which no action's entries count.
     pub has_ended_modifier: bool,
 }
 
@@ -44,7 +44,23 @@ impl Round<'_> {
     fn is_engine_habits_only(&self) -> bool {
         !self.has_ended_modifier
             && self.habit_notable_entry_count > 0
-            && self.habit_notable_entry_count == self.ledger.count_notable_entries()
+            && self.habit_notable_entry_count == self.count_notable_entries()
+    }
+
+    /// How many of the ledger's entries give the GM something to narrate: changes that are not
+    /// quiet, dice, reports and texts shown to a PC that is present.
+    pub(crate) fn count_notable_entries(&self) -> usize {
+        let ledger = &self.ledger;
+        let notable_changes = (ledger.changes.iter())
+            .filter(|change| !spookery_protocol::is_quiet_change(change.key.component_id));
+        let actors_present = &self.presence.actors_present;
+        let shown_texts = (ledger.effects.iter()).filter(|effect| match &effect.kind {
+            effect::Kind::Show { to_ids, .. } => {
+                to_ids.iter().any(|id| actors_present.contains(id))
+            }
+            _ => false,
+        });
+        notable_changes.count() + shown_texts.count() + ledger.dice.len() + ledger.reports.len()
     }
 
     /// Whether the round changed nothing but the clock and showed nothing. It reads the stores'
@@ -58,7 +74,6 @@ impl Round<'_> {
 
 /// What one round showed. Returned from the engine's round to the host, which sends it on
 /// to players, the GM and the digest. `texts` and `seen` are empty when no player was present.
-#[derive(Default)]
 pub struct Output {
     pub reports: Vec<roll::Report>,
     /// The players' verbs the round ran, refused or ended, each once.

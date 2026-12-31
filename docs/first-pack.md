@@ -111,7 +111,7 @@ Append a yield to `rules/verbs.yaml`. A yield runs in a round and changes no num
 
 ## Give the NPC a second habit
 
-A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# more-habits` line for this insert. Of the habits whose `if` holds, the one whose `factors` add up highest runs, and a habit with none scores 0. This one leaves a note. It scores below `tend_the_yard`, so it runs when that one cannot.
+A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# more-habits` line for this insert. Of the habits whose `if` holds, the one whose `factors` add up highest runs, and a habit with none scores 0. This one leaves a note. It scores below `tend_the_yard`, so it runs when that one cannot. `tend_the_yard` has no `if`, so for now that is never.
 
 ```yaml path=cast/keeper.yaml mode=insert-before anchor=  # more-habits
   - id: light_the_lamp

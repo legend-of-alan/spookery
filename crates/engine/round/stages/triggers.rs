@@ -28,10 +28,10 @@ use crate::round::stages::triggers::net_changes::SpatialChange;
 /// `trigger_depth` step and does not run.
 pub(crate) const MAX_DEPTH: u64 = 4;
 
-/// `run` after an action from `source`, counting what the action and the change rules wrote as a
-/// habit's when the engine picked it. `notable_entry_count_before` is the ledger's count from
-/// before the action.
-pub(crate) fn run_after(
+/// Fire the change rules an action from `source` set off, then add what it and they wrote to
+/// `habit_notable_entry_count` when the engine picked the action. `notable_entry_count_before` is
+/// the round's count from before the action.
+pub(crate) fn run_after_action(
     round: &mut round::Round<'_>,
     source: Source,
     notable_entry_count_before: usize,
@@ -39,7 +39,7 @@ pub(crate) fn run_after(
     run(round);
     if source == Source::Engine {
         round.habit_notable_entry_count +=
-            round.ledger.count_notable_entries() - notable_entry_count_before;
+            round.count_notable_entries() - notable_entry_count_before;
     }
 }
 

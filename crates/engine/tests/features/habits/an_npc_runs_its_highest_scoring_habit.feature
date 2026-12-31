@@ -1,6 +1,6 @@
 Feature: An NPC runs its highest scoring habit
 
-  Scenario Outline: The habit whose factors add up highest runs, and a factor whose condition fails adds nothing
+  Scenario Outline: The habit whose factors add up highest runs, and a factor whose condition fails adds nothing, and a habit whose score cannot be read is skipped
     Given Mira's habits are "sweep" with the factors "<sweep>" and "polish" with the factors "<polish>"
     When a round runs with Rowan beside Mira
     Then Mira ran "<ran>"
@@ -22,23 +22,26 @@ Feature: An NPC runs its highest scoring habit
     Then both runs from a seed ran the same habit
     And each habit ran from some seed
 
-  Scenario Outline: A verb the GM queued for Mira runs instead of her habit, even one that touches a present player, and a hold keeps her from it until the hold ends or is released, across a reload and in verification
+  Scenario Outline: The GM's verb runs instead of Mira's habit, and a hold keeps her from it until the hold ends or is released, across a reload and in verification
     Given the docks pack, where Mira's door-note habit is due
     When the GM queues "<first>" for Mira, then "<second>" after a reload, and rounds run with <players> until she leaves her door note
-    Then she leaves it in round <round>
+    Then she <acted> in round 1
+    And she leaves the note in round <round>
+    And no verb was refused
     And spook verify passes and re-derives every roll
 
     Examples:
-      | first       | second | players        | round |
-      | wait        |        | Rowan present  | 2     |
-      | wait hold 1 |        | Rowan present  | 2     |
-      | hold 1      |        | Rowan present  | 2     |
-      | hold 4      |        | Rowan present  | 5     |
-      | hold 0      |        | Rowan present  | 1     |
-      | hold 100    | hold 0 | Rowan present  | 2     |
-      | hold 100    | hold 3 | Rowan present  | 5     |
-      | hold 60     |        | nobody present | 2     |
-      | hold 61     |        | nobody present | 3     |
+      | first            | second | players        | acted       | round |
+      | wait             |        | Rowan present  | acted       | 2     |
+      | wait hold 1      |        | Rowan present  | acted       | 2     |
+      | hold 1           |        | Rowan present  | did not act | 2     |
+      | hold 4           |        | Rowan present  | did not act | 5     |
+      | hold 0           |        | Rowan present  | acted       | 1     |
+      | hold 100, hold 1 |        | Rowan present  | did not act | 2     |
+      | hold 600         | hold 0 | Rowan present  | did not act | 2     |
+      | hold 100         | hold 3 | Rowan present  | did not act | 5     |
+      | hold 60          |        | nobody present | did not act | 2     |
+      | hold 61          |        | nobody present | did not act | 3     |
 
   Scenario: A habit the GM queued behind another verb for the same NPC is refused, because the NPC has acted, and the hold sent with it still applies
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors ""
@@ -47,7 +50,7 @@ Feature: An NPC runs its highest scoring habit
     When 1 more rounds run with Rowan present
     Then Mira ran ""
 
-  Scenario: A busy NPC finishes its habit during a hold and starts no other, while another NPC keeps to its habits
+  Scenario: A busy NPC's habit ends during a hold and it starts no other, while another NPC keeps to its habits
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: -1 }"
     And those habits take 3 ticks, and Aldric has them too
     When a round runs with Rowan beside Mira
@@ -56,17 +59,18 @@ Feature: An NPC runs its highest scoring habit
     Then Mira ran "sweep"
     And Mira is free and Aldric is busy
 
-  Scenario Outline: A round that only ran a habit says so, but not when a modifier also ended in it
+  Scenario Outline: A round says that habits did all of it when nothing else gave the GM something to narrate
     Given Mira's habits are "sweep" with the factors "{ weight: 1 }" and "polish" with the factors ""
-    And <modifier>
-    When a round runs with Rowan beside Mira
-    Then Mira ran "sweep"
-    And the round <claim> that habits did all of it
+    And <setup>
+    When the GM queues "<verb>" for Briar with Rowan beside Mira and a round runs
+    Then Mira ran "<ran>"
+    And the round <says> that habits did all of it
 
     Examples:
-      | modifier                          | claim        |
-      | Rowan has no modifier             | says         |
-      | Rowan's modifier ends in one tick | does not say |
+      | setup                                               | verb | ran          | says         |
+      | a change rule sets "swept" on Mira when she sweeps  |      | sweep, swept | says         |
+      | the verb "hail" shows a text to all in its area     | hail | sweep        | says         |
+      | Rowan's modifier ends in one tick                   |      | sweep        | does not say |
 
   Scenario: Idle rounds run the habit that scores highest
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: 1 }"

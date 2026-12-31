@@ -834,7 +834,7 @@
       ]
     },
     "ActorSummary": {
-      "description": "An actor, where it is and how long the GM holds it, in `HostStatus`, sent from the host to a GM client.",
+      "description": "An actor, where it is and when the GM's hold on it ends, in `HostStatus`, sent from the host to\na GM client.",
       "type": "object",
       "properties": {
         "id": {

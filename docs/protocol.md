@@ -311,7 +311,7 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 {"seq":9,"reply_to":"c3","payload":{"kind":"queued","intent":"gm-hold","actor":"aldric","verb":"hold"}}
 ```
 
-The next round applies its holds in queue order before it picks habits, and applies one even when it refuses the verb sent with it. A held NPC finishes the action it is on, then runs no habit and acts only on verbs the GM queues. The hold counts from the world time before that round, so a hold of 1 covers that round, and the NPC runs habits again in the first round that starts at or after `held_until`. A new hold replaces the one before it, and 0 releases the NPC. A hold sent alone takes none of the round's 12 intent slots and none of the NPC's acts. `queued` in the reply and in `status` gives its `verb` as `hold`.
+The next round applies its holds in queue order before it picks habits, and applies one even when it refuses the verb sent with it. A held NPC's current action still ends, then it runs no habit and acts only on verbs the GM queues. The hold counts from the world time before that round, so a hold of 1 covers that round, and the NPC runs habits again in the first round that starts at or after `held_until`. A new hold replaces the one before it, and 0 releases the NPC. A hold sent alone takes none of the round's 12 intent slots and none of the NPC's acts. `queued` in the reply and in `status` gives its `verb` as `hold`.
 
 A hold on a PC, claimed or not, is `ACTOR_MISMATCH`. `hold_ticks` that is not a whole number from 0 to 600 is `SCHEMA`, and so is a `target` or a `to` without a `verb`.
 

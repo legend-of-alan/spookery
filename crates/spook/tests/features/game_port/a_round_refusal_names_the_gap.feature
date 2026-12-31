@@ -37,7 +37,7 @@ Feature: A round refusal names the gap
     When the GM sends Harbormouse's strike on bram
     Then the GM's queue is refused "NOT_IN_SPEC"
 
-  Scenario Outline: A hold on a PC, on no actor or with bad arguments is refused at once
+  Scenario Outline: The GM's queue that holds a PC, names no actor or has bad arguments is refused at once
     Given a docks session with a GM and a claimed PC
     When the GM's queue has the arguments <args>
     Then the GM's queue is refused "<code>"

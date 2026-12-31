@@ -43,7 +43,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         build_function(
             queue,
-            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. It runs in the next round. `hold_ticks`, from 0 to 600, holds an NPC from the next round for that many ticks: it finishes what it is doing, then runs none of its own habits and acts only on verbs you queue. Send it with a verb, or without one to only hold. A new hold replaces the last, and 0 releases the NPC. A player's character can't be held. The result's `kind` is `queued`, with the `actor` and `verb` queued (`hold` for a hold without a verb) and the `target` when there is one, or `refused`.",
+            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. It runs in the next round. `hold_ticks`, from 0 to 600, holds an NPC from the next round for that many ticks: its current action still ends, then it runs none of its own habits and acts only on verbs you queue. Send it with a verb, or without one to only hold. A new hold replaces the last, and 0 releases the NPC. A player's character can't be held. The result's `kind` is `queued`, with the `actor` and `verb` queued (`hold` for a hold without a verb) and the `target` when there is one, or `refused`.",
             &queue_args,
         ),
     ])

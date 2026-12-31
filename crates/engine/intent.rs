@@ -100,8 +100,8 @@ impl Intent {
         !self.verb_id.is_empty()
     }
 
-    /// The verb as the GM reads it in `queued` and `status`: `hold` for a hold sent alone.
-    pub fn queued_verb_text(&self) -> &str {
+    /// The verb id the GM reads in `queued` and `status`: `hold` for a hold sent alone.
+    pub fn as_queued_verb_id(&self) -> &str {
         if self.has_verb() {
             &self.verb_id
         } else {

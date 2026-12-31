@@ -197,8 +197,8 @@ pub fn turn_off_habits(pack: &Path) {
     assert!(has_changed, "no cast file has an eligible NPC");
 }
 
-/// Make `actor_id` an NPC whose habits the engine runs, with `rules_yaml` as all its cast file's
-/// rules, and match the save to the pack.
+/// Let the engine run the habits of the NPC `actor_id`, with `rules_yaml` in place of every rule in
+/// its cast file, and match the save to the pack.
 pub fn replace_habits(pack: &Path, actor_id: &str, rules_yaml: &str) {
     let cast_path = pack.join(format!("cast/{actor_id}.yaml"));
     let text = fs::read_to_string(&cast_path).unwrap();

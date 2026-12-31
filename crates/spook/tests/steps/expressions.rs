@@ -29,15 +29,15 @@ fn miras_habit_stores_and_adds(world: &mut World, lets: String, add: String) {
     insert_miras_habit(world, &format!("    let: {{ {lets} }}\n"), &add);
 }
 
-/// Insert Mira's habit `toss`, with its `extra_line`, adding `add` to her vigor.
-fn insert_miras_habit(world: &World, extra_line: &str, add: &str) {
+/// Insert Mira's habit `toss`, with `rule_field_line`, its `let:` or `factors:` line, adding `add` to her vigor.
+fn insert_miras_habit(world: &World, rule_field_line: &str, add: &str) {
     let pack = host::find_pack(world).to_path_buf();
     let path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read mira: {err}"));
     let next = text.replacen(
         "rules:\n  - id: leave_door_note\n",
         &format!(
-            "rules:\n  - id: toss\n    when: habit\n{extra_line}    do:\n      - meter:\n          of: self\n          id: vigor\n          add: \"{add}\"\n  - id: leave_door_note\n"
+            "rules:\n  - id: toss\n    when: habit\n{rule_field_line}    do:\n      - meter:\n          of: self\n          id: vigor\n          add: \"{add}\"\n  - id: leave_door_note\n"
         ),
         1,
     );

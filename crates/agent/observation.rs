@@ -54,8 +54,8 @@ impl Observation<'_> {
 }
 
 /// What started a turn: a player's speech, which the observation shows in
-/// `new_player_lines`, or a round that ran a player's verb and did more than run habits, which the
-/// observation shows in `recent_rounds`.
+/// `new_player_lines`, or a round that ran a player's verb, was not quiet and did more than run
+/// habits, which the observation shows in `recent_rounds`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
@@ -158,6 +158,9 @@ pub(crate) struct Round {
     world_time_ticks: u64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_new: bool,
+    /// Whether it starts a turn: it ran or refused a player's verb and did more than run habits.
+    #[serde(skip)]
+    pub(crate) starts_turn: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     player_verbs: Vec<PlayerVerb>,
     changed_keys: Vec<String>,
@@ -175,16 +178,12 @@ impl Round {
         Self {
             world_time_ticks,
             is_new: true,
+            starts_turn: !report.player_verbs.is_empty() && !report.is_engine_habits_only,
             player_verbs: report.player_verbs,
             changed_keys: changed_keys.filter(|key| !is_quiet_key(key)).collect(),
             rolls: report.rolls,
             dice: report.dice,
             refused: report.refused,
         }
-    }
-
-    /// Whether it ran or refused a player's verb.
-    pub(crate) fn has_player_verb(&self) -> bool {
-        !self.player_verbs.is_empty()
     }
 }

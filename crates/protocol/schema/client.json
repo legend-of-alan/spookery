@@ -241,7 +241,7 @@
           }
         },
         "hold_ticks": {
-          "description": "Hold the NPC for this many ticks from the next round: the engine runs none of its habits,\nand only the GM moves it. 0 releases it. A call may hold without a verb.",
+          "description": "Hold the NPC for this many ticks from the next round: the engine runs none of its habits,\nand it acts only on verbs the GM queues. 0 releases it. A call may hold without a verb.",
           "type": [
             "integer",
             "null"

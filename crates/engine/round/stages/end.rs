@@ -20,7 +20,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
         if !(round.world.reader()).contains(&entity_id) {
             return Err(Reason::UnknownId);
         }
-        let notable_entry_count_before = round.ledger.count_notable_entries();
+        let notable_entry_count_before = round.count_notable_entries();
         let mut act = round.world.get_mut::<component::Act>(&entity_id);
         let Some(pending) = act.take_pending()? else {
             continue;
@@ -46,7 +46,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
             let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
             start::end(round, &intent, rule, busy_until_ticks);
         }
-        triggers::run_after(round, source, notable_entry_count_before);
+        triggers::run_after_action(round, source, notable_entry_count_before);
     }
     Ok(())
 }

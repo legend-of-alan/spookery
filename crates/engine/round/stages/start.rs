@@ -31,7 +31,7 @@ pub(crate) fn run(
 ) {
     for Candidate { intent, resolution } in candidates {
         let intent = &intent;
-        let notable_entry_count_before = round.ledger.count_notable_entries();
+        let notable_entry_count_before = round.count_notable_entries();
         let savepoint = round.world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
@@ -52,7 +52,7 @@ pub(crate) fn run(
         if let Landing::Refused = landing {
             round.world.rollback(savepoint);
         }
-        triggers::run_after(round, intent.source, notable_entry_count_before);
+        triggers::run_after_action(round, intent.source, notable_entry_count_before);
     }
 }
 
