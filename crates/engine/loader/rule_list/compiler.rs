@@ -2,7 +2,7 @@
 
 pub(in crate::loader) mod cond;
 mod effect;
-mod when;
+mod kind;
 
 use serde_saphyr::Spanned;
 
@@ -68,7 +68,7 @@ fn compile_rule(
             "set id to a short rule id; say is speech",
         ));
     }
-    let kind = match when::compile_kind(&entry.when.value, scope) {
+    let kind = match kind::compile(&entry.when.value, scope) {
         Ok(kind) => Some(kind),
         Err(message) => {
             diagnostics.push(file_text.refuse_at(

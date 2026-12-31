@@ -1,4 +1,4 @@
-//! Compile a rule's `when:`: a habit, a verb and its target, or the change it watches.
+//! Compiles a rule's kind: a habit, a verb and its target, or the change it watches.
 
 use spookery_protocol::{is_built_in, Role};
 
@@ -6,10 +6,7 @@ use crate::game::pack_defs;
 use crate::game::pack_defs::rule::{ChangeWatch, Scope, TargetKind};
 use crate::loader::rule_list::schema::{ChangeYaml, WhenYaml};
 
-pub(super) fn compile_kind(
-    yaml: &WhenYaml,
-    scope: &Scope,
-) -> Result<pack_defs::rule::Kind, String> {
+pub(super) fn compile(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind, String> {
     match yaml {
         WhenYaml::Word(word) if word == "habit" => Ok(pack_defs::rule::Kind::Habit),
         WhenYaml::Word(word) => Err(format!("when '{word}' is not habit")),
