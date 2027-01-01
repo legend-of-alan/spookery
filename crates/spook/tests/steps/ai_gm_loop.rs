@@ -9,7 +9,7 @@ use std::time::Duration;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery::agent::{model, SETTLE};
-use spookery_engine::testing::{read_act, replay_world};
+use spookery_engine::testing::{read_act, replace_habits, replay_world, turn_off_habits};
 
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -26,6 +26,11 @@ pub(super) const QUEUE_BRIAR_STRIKE: (&str, &str) = (
     r#"{"actor":"briar","verb":"strike","target":"harbormouse"}"#,
 );
 const NARRATION: &str = "The street opens past the shop door.";
+
+/// `doze` keeps its actor busy for 2 ticks.
+const DOZE_VERB: &str = "
+  - { id: doze, when: { verb: doze }, cost: { ticks: 2 }, do: [] }
+";
 
 #[given(expr = "a docks session with a claimed PC and the NPC Mira in the shop")]
 #[given(expr = "a docks session with a claimed PC and the NPCs Mira and Aldric in the shop")]
@@ -96,10 +101,11 @@ fn write_raised_tile_and_meters(pack: &Path) {
     support::match_save_to_pack(pack);
 }
 
-/// Copies the docks pack, has `edit_pack` change its files, moves Mira to the shop, and claims a
-/// PC. The files have to be on disk before the host starts.
+/// Copies the docks pack, turns its habits off, has `edit_pack` change its files,
+/// moves Mira to the shop, and claims a PC. The files have to be on disk before the host starts.
 async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce(&Path)) {
     let pack = copy_pack("docks", "ai-gm-loop");
+    turn_off_habits(&pack);
     edit_pack(&pack);
     crate::support::edit_save(&pack, |now| {
         support::set_area(now, "mira", "docks_shop");
@@ -127,6 +133,30 @@ async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     host::serve_in_process(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
+    start_ai_gm_once(world).await;
+}
+
+/// Mira and Aldric each have two habits with the same score that restock the shop, at once or after
+/// 2 ticks. No other NPC has any.
+#[given(
+    regex = r"^a claimed PC beside Mira and Aldric, whose restock habits tie(?: and (take 2 ticks))?, and the AI GM connected$"
+)]
+async fn the_ai_gm_and_a_pc_beside_mira_and_aldric(world: &mut World, cost: String) {
+    let cost_yaml = if cost.is_empty() {
+        ""
+    } else {
+        "cost: { ticks: 2 }, "
+    };
+    let rules_yaml = ["restock", "refill"].map(|habit_id| {
+        format!("  - {{ id: {habit_id}, when: habit, {cost_yaml}do: [item: {{ of: 'area:docks_shop', tile: [2, 0], id: lamp_oil, add: 1 }}] }}\n")
+    });
+    start_docks_session_with_mira(world, |pack| {
+        support::append(&pack.join("rules/verbs.yaml"), DOZE_VERB);
+        for npc_id in ["mira", "aldric"] {
+            replace_habits(pack, npc_id, &rules_yaml.concat());
+        }
+    })
+    .await;
     start_ai_gm_once(world).await;
 }
 
@@ -175,10 +205,10 @@ fn a_model_that_queues_a_bad_verb(world: &mut World) {
     world.model.push(&[QUEUE_MIRA_WAIT]);
 }
 
-#[given(expr = "a scripted model that queues a verb for Mira and a verb for Aldric")]
+#[given(expr = "a scripted model that queues a verb for Mira with a hold and a verb for Aldric")]
 fn a_model_that_queues_two_npcs(world: &mut World) {
     world.model.push(&[
-        QUEUE_MIRA_WAIT,
+        ("queue", r#"{"actor":"mira","verb":"wait","hold":true}"#),
         ("queue", r#"{"actor":"aldric","verb":"wait"}"#),
     ]);
 }
@@ -189,6 +219,11 @@ fn the_next_turn_narrates(world: &mut World) {
     world.model.push(&[("say", &say)]);
 }
 
+#[when(expr = "the model's next turn releases Mira")]
+fn the_next_turn_releases_mira(world: &mut World) {
+    (world.model).push(&[("queue", r#"{"actor":"mira","hold":false}"#)]);
+}
+
 #[given(
     expr = "a scripted model that queues Briar's strike on Harbormouse and answers with no tool call"
 )]
@@ -196,10 +231,37 @@ fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
     world.model.push(&[QUEUE_BRIAR_STRIKE]);
 }
 
-#[given(expr = "a scripted model that has Mira step to {string}")]
+#[given(expr = "a scripted model that has Mira step to {string} and holds Aldric")]
 fn a_model_that_has_mira_step(world: &mut World, tile: String) {
     let args = serde_json::json!({ "actor": "mira", "verb": "move", "target": tile });
-    world.model.push(&[("queue", &args.to_string())]);
+    world.model.push(&[
+        ("queue", &args.to_string()),
+        ("queue", r#"{"actor":"aldric","hold":true}"#),
+    ]);
+}
+
+#[then(expr = "the model read that Aldric's hold is queued")]
+fn the_model_read_that_the_hold_is_queued(world: &mut World) {
+    let results = read_last_results(world);
+    let (_, result) = results.last().expect("a tool result");
+    assert_eq!(
+        result,
+        r#"{"kind":"queued","actor":"aldric","verb":"hold"}"#
+    );
+}
+
+#[then(regex = "^that observation shows (?:only (mira|aldric)|nobody) held$")]
+fn that_observation_shows_held(world: &mut World, held_actor_id: String) {
+    let actors = world.last_observation["actors"].as_array().expect("actors");
+    let held_actors: Vec<_> = (actors.iter())
+        .filter(|actor| actor.get("is_held").is_some())
+        .map(|actor| (actor["id"].as_str(), &actor["is_held"]))
+        .collect();
+    let expected: Vec<_> = (!held_actor_id.is_empty())
+        .then_some((Some(held_actor_id.as_str()), &Value::Bool(true)))
+        .into_iter()
+        .collect();
+    assert_eq!(held_actors, expected);
 }
 
 #[then(expr = "Mira has stepped to {string}")]

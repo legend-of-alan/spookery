@@ -76,8 +76,9 @@ pub(in crate::loader) fn find_unknown_entities(
 }
 
 /// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and item
-/// effects on an entity of a kind that cannot carry items. Any entity may carry any flag, and
-/// `find_unknown_entities` reports an entity the pack does not define.
+/// effects on an entity of a kind that cannot carry items. A diagnostic about a factor's cond points
+/// at the factor's file location. Any entity may carry any flag, and `find_unknown_entities`
+/// reports an entity the pack does not define.
 pub(in crate::loader) fn find_missing_components(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
@@ -85,20 +86,25 @@ pub(in crate::loader) fn find_missing_components(
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
         let mut mentions = Vec::new();
-        for cond in &rule.if_ {
+        let own_conds = rule.if_.iter().map(|cond| (cond, None));
+        let factor_conds = (rule.factors.iter())
+            .flat_map(|factor| factor.if_.iter().map(|cond| (cond, factor.file_location)));
+        for (cond, file_location) in own_conds.chain(factor_conds) {
             cond.visit(|cond| {
                 if let Cond::Meter { of, id, .. } = cond {
-                    mentions.push((Meter::ID, of, id.as_str()));
+                    mentions.push((Meter::ID, of, id.as_str(), file_location));
                 }
             });
         }
         rule.visit_templates(|effect| match effect {
-            EffectTemplate::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
-            EffectTemplate::Item { of, id, .. } => mentions.push((Item::ID, of, id.as_str())),
+            EffectTemplate::Meter { of, id, .. } => {
+                mentions.push((Meter::ID, of, id.as_str(), None))
+            }
+            EffectTemplate::Item { of, id, .. } => mentions.push((Item::ID, of, id.as_str(), None)),
             _ => {}
         });
         let fixed_self_id = resolve_fixed_self_id(rule);
-        for (component_id, of, id) in mentions {
+        for (component_id, of, id, file_location) in mentions {
             if entity_defs.find_unknown_object_id(of).is_some() {
                 continue;
             }
@@ -118,7 +124,8 @@ pub(in crate::loader) fn find_missing_components(
                     ),
                     "declare it on that entity, or name an entity that has it",
                 )
-                .at_key_path(format!("rules[{}]", rule.index)),
+                .at_key_path(format!("rules[{}]", rule.index))
+                .at_file_location(file_location),
             );
         }
     }

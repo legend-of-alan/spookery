@@ -328,26 +328,23 @@ fn mira_holds_the_key(world: &mut World) {
     });
 }
 
-/// Twelve waits for `actor_ids` in turn, under ids `wait-1` to `wait-12`.
-fn build_twelve_waits(actor_ids: &[&str]) -> Vec<spookery_protocol::QueueArgs> {
-    (0..12)
-        .map(|index| {
-            let actor_id = actor_ids[index % actor_ids.len()];
-            build_intent(&format!("wait-{}", index + 1), actor_id, "wait", None)
-        })
+/// `count` waits for `actor_id`, under ids from `wait-1` on.
+fn build_waits(count: usize, actor_id: &str) -> Vec<spookery_protocol::QueueArgs> {
+    (0..count)
+        .map(|index| build_intent(&format!("wait-{}", index + 1), actor_id, "wait", None))
         .collect()
 }
 
 #[when(expr = "Aldric queues 12 waits and then Mira travels through the {string} exit")]
 fn twelve_waits_and_mira_travels(world: &mut World, exit: String) {
-    let mut intents = build_twelve_waits(&["aldric"]);
+    let mut intents = build_waits(12, "aldric");
     intents.push(build_intent("travel-mira", "mira", "travel", Some(&exit)));
     run_queued(world.pack(), &["rowan"], intents);
 }
 
 #[when(expr = "Harbormouse queues 12 waits and then Wren waits to Rowan while Rowan is present")]
 fn twelve_harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
-    let mut intents = build_twelve_waits(&["harbormouse"]);
+    let mut intents = build_waits(12, "harbormouse");
     intents.push(spookery_protocol::QueueArgs {
         message_to: Some(vec!["rowan".to_string()]),
         ..build_intent("wren-wait", "wren", "wait", None)
@@ -372,20 +369,44 @@ fn mira_has_visited_the_shop(world: &mut World) {
 }
 
 #[when(
-    expr = "the GM queues 12 waits for Harbormouse and Rowan and then Wren's wait, and the round plays"
+    regex = r"^the GM queues (\d+) waits for (Aldric|Wren), Rowan queues a wait, and the round plays with (Rowan present|nobody present)$"
 )]
-fn twelve_waits_and_then_wrens_wait(world: &mut World) {
-    let mut intents = build_twelve_waits(&["harbormouse", "rowan"]);
-    intents.push(build_intent("wren-wait", "wren", "wait", None));
-    let (_state, output) = run_queued(world.pack(), &[], intents);
+fn the_gm_and_rowan_queue_waits(
+    world: &mut World,
+    count: usize,
+    actor_name: String,
+    players: String,
+) {
+    let mut session = support::resume(world.pack());
+    for intent in build_waits(count, &actor_name.to_lowercase()) {
+        session
+            .queue_gm_intent(&spookery_engine::Presence::default(), intent, || {
+                panic!("the GM chose the id")
+            })
+            .unwrap_or_else(|code| panic!("queue: {code}"));
+    }
+    session
+        .queue_player_verb(&build_rowan_presence(), &"rowan".into(), "wait", None)
+        .unwrap_or_else(|refusal| panic!("rowan waits: {refusal:?}"));
+    let output = session
+        .commit_round(&build_presence(&players))
+        .unwrap_or_else(|err| panic!("commit: {err}"));
     world.refusals = support::list_refusals(&output.reports);
+    world.queued_count = session.queued_intents().len();
 }
 
-#[then(expr = "Wren's wait is refused BUDGET and nothing is left queued")]
-fn wrens_wait_is_refused_budget(world: &mut World) {
-    assert_eq!(world.refusals, "wren BUDGET");
-    let session = spookery_engine::peek(world.pack()).unwrap();
-    assert!(session.queued_intents().is_empty());
+#[then(expr = "the refusals are {string} and nothing is left queued")]
+fn the_refusals_are(world: &mut World, refusals: String) {
+    assert_eq!(world.refusals, refusals);
+    assert_eq!(world.queued_count, 0);
+}
+
+/// The presence that `players` spells: `Rowan present` or `nobody present`.
+pub(crate) fn build_presence(players: &str) -> spookery_engine::Presence {
+    match players {
+        "nobody present" => spookery_engine::Presence::default(),
+        _ => build_rowan_presence(),
+    }
 }
 
 /// Rowan, present, takes the street exit, then `next_intents` play in the same round.
@@ -465,6 +486,7 @@ pub(crate) fn build_intent(
         verb_id: Some(verb_id.to_string()),
         target: target.map(str::to_string),
         message_to: None,
+        hold: None,
         rationale_code: "test".to_string(),
     }
 }

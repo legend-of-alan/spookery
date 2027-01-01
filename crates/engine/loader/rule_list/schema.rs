@@ -17,6 +17,8 @@ pub(in crate::loader) struct RuleYaml {
     pub(super) when: Spanned<WhenYaml>,
     #[serde(rename = "if")]
     pub(super) if_: Option<IfYaml>,
+    #[serde(default)]
+    pub(super) factors: Vec<FactorYaml>,
     pub(super) cost: Option<CostYaml>,
     pub(super) start: Option<ActionStartYaml>,
     pub(super) end: Option<ActionEndYaml>,
@@ -118,6 +120,14 @@ impl<'de> Deserialize<'de> for IfYaml {
 
         deserializer.deserialize_any(IfVisitor)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FactorYaml {
+    pub weight: Spanned<ExprYaml>,
+    #[serde(rename = "if")]
+    pub if_: Option<IfYaml>,
 }
 
 /// One cond; its one key names the cond.

@@ -91,6 +91,7 @@ pub(super) fn build_round_report(
         refused: (output.reports.iter())
             .filter_map(build_refused_verb)
             .collect(),
+        is_engine_habits_only: output.is_engine_habits_only,
     }
 }
 
@@ -172,7 +173,7 @@ pub(super) fn build_status(
                 Some(QueuedVerb {
                     id: intent.id.clone(),
                     actor_id: intent.actor_id.as_ref()?.to_string(),
-                    verb_id: intent.verb_id.clone(),
+                    verb_id: intent.as_queued_verb_id().to_string(),
                 })
             })
             .collect(),
@@ -180,8 +181,16 @@ pub(super) fn build_status(
             .map(|(actor_id, area_id)| ActorSummary {
                 id: actor_id.to_string(),
                 area_id: area_id.to_string(),
+                is_held: is_held(world, actor_id),
             })
             .collect(),
         is_missed_truncated: false,
     }))
+}
+
+/// Whether the GM holds `actor_id`.
+fn is_held(world: &engine::ecs::World<engine::Save>, actor_id: &ActorId) -> bool {
+    let entity_id = engine::entity::Id::Actor(actor_id.clone());
+    let act = world.reader().get::<engine::component::Act>(&entity_id);
+    act.get().is_held
 }

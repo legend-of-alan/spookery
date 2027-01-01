@@ -693,6 +693,10 @@
           "items": {
             "$ref": "#/$defs/RefusedVerb"
           }
+        },
+        "is_engine_habits_only": {
+          "description": "Everything the round gave the GM to narrate came of habits the engine ran and the change\nrules they fired. Left out when some of it came of something else, or there was nothing.",
+          "type": "boolean"
         }
       }
     },
@@ -830,7 +834,7 @@
       ]
     },
     "ActorSummary": {
-      "description": "An actor and where it is, in `HostStatus`, sent from the host to a GM client.",
+      "description": "An actor, where it is and whether the GM holds it, in `HostStatus`, sent from the host to a GM\nclient.",
       "type": "object",
       "properties": {
         "id": {
@@ -839,6 +843,10 @@
         "area": {
           "description": "The id of the area the actor is in.",
           "type": "string"
+        },
+        "is_held": {
+          "description": "The GM holds the actor. Left out when false.",
+          "type": "boolean"
         }
       },
       "required": [

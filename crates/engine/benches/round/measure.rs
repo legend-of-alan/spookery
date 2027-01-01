@@ -33,6 +33,13 @@ fn time_sample(workload: &Workload) -> Vec<Duration> {
     let pack_dir = pack::build(workload);
     let mut session = testing::resume(&pack_dir);
     let state_before = list_state_files(&pack_dir);
+    let presence = match workload.shape {
+        Shape::Habits => Presence {
+            players: 1,
+            actors_present: vec!["rowan".into()],
+        },
+        _ => Presence::default(),
+    };
     let mut times = Vec::new();
     for round_number in 1..=workload.rounds {
         let round_label = || format!("{} round {round_number}", workload.render_flags());
@@ -42,7 +49,7 @@ fn time_sample(workload: &Workload) -> Vec<Duration> {
             queue_result.unwrap_or_else(|reason| panic!("{} queue: {reason}", round_label()));
         }
         let start = Instant::now();
-        let commit_result = session.commit_round(&Presence::default());
+        let commit_result = session.commit_round(&presence);
         times.push(start.elapsed());
         let output = commit_result.unwrap_or_else(|reason| panic!("{}: {reason}", round_label()));
         check_output(workload, round_number, &output)
@@ -71,11 +78,14 @@ fn build_intents(workload: &Workload, round_number: u32) -> Vec<QueueArgs> {
         verb_id: Some(verb_id.to_string()),
         target: target.map(str::to_string),
         message_to: None,
+        hold: None,
         rationale_code: "bench".to_string(),
     };
     (0..workload.intents)
         .map(|n| match workload.shape {
-            Shape::Quiet | Shape::Simple => build(n, WAITERS[n % WAITERS.len()], "wait", None),
+            Shape::Quiet | Shape::Habits | Shape::Simple => {
+                build(n, WAITERS[n % WAITERS.len()], "wait", None)
+            }
             Shape::Rolls => {
                 let (striker, struck) = STRIKES[n % STRIKES.len()];
                 build(n, striker, "strike", Some(struck))

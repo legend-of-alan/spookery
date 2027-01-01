@@ -8,7 +8,7 @@ use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::{Rule, TargetKind};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
-use crate::intent::{Intent, Target};
+use crate::intent::{Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::effect;
 use crate::rules::expansion;
@@ -41,11 +41,13 @@ pub(crate) enum Resolution<'d> {
 const MAX_INTENTS: usize = 12;
 
 /// The queue and the habits, stamped, in priority order, cut to `MAX_INTENTS`, each with its
-/// rule. Each intent past the cut is refused `BUDGET`.
+/// rule. Each intent past the cut is refused `BUDGET`. A hold or release sent alone is no
+/// candidate.
 pub(crate) fn run<'r>(round: &mut round::Round<'r>, queue: &[Intent]) -> Vec<Candidate<'r>> {
     let (defs, presence) = (round.defs, round.presence);
-    let mut intents = queue.to_vec();
-    intents.extend(habits::build_intents(defs, &round.world, presence));
+    let queued_verbs = queue.iter().filter(|intent| intent.has_verb());
+    let mut intents: Vec<Intent> = queued_verbs.cloned().collect();
+    intents.extend(habits::choose(defs, &round.world, presence, queue));
     for intent in &mut intents {
         stamp_target(defs, &round.world, presence, intent);
     }
@@ -118,18 +120,20 @@ fn stamp_target(
     }
 }
 
-/// Who acts first: players, then an intent that touches a present player, then the shuffle.
+/// Who acts first: players, then the GM's intents, then habits. Within each, an intent that touches
+/// a present player goes first, then the shuffle key decides.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Priority {
-    actor: ActorRank,
+    source: SourceRank,
     touch: TouchRank,
     shuffle: [u8; 32],
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum ActorRank {
+enum SourceRank {
     Player,
-    Npc,
+    Gm,
+    Habit,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -138,7 +142,8 @@ enum TouchRank {
     Other,
 }
 
-/// Player lines that share a priority keep the queue order. NPC ties shuffle.
+/// Among intents of one source and touch rank, a PC's go first and keep the queue order. NPCs'
+/// shuffle.
 fn build_priority(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -149,13 +154,14 @@ fn build_priority(
         let entity_id = entity::Id::Actor(id.clone());
         (world.reader().get::<component::ControlType>(&entity_id)).is_pc()
     };
-    let (actor, shuffle) = match &intent.actor_id {
-        Some(id) if is_pc(id) => (ActorRank::Player, [0u8; 32]),
-        Some(id) => (
-            ActorRank::Npc,
-            build_shuffle_key(&world.seed, world.round_index, id),
-        ),
-        None => (ActorRank::Npc, [0u8; 32]),
+    let source = match intent.source {
+        Source::Player => SourceRank::Player,
+        Source::Gm => SourceRank::Gm,
+        Source::Engine => SourceRank::Habit,
+    };
+    let shuffle = match &intent.actor_id {
+        Some(id) if !is_pc(id) => build_shuffle_key(&world.seed, world.round_index, id),
+        _ => [0u8; 32],
     };
     let touch = if touches_present_player(defs, world, presence, intent) {
         TouchRank::PresentPlayer
@@ -163,7 +169,7 @@ fn build_priority(
         TouchRank::Other
     };
     Priority {
-        actor,
+        source,
         touch,
         shuffle,
     }

@@ -17,12 +17,23 @@ use crate::Reason;
 
 /// Every condition holds. A failed `has_item` is [`Reason::MissingItem`].
 pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> {
+    match find_unmet(context, conds)? {
+        Some(cond) => Err(classify_refusal(cond)),
+        None => Ok(()),
+    }
+}
+
+/// The first of `conds` that does not hold. `Err` when one before it cannot be evaluated.
+pub(crate) fn find_unmet<'c>(
+    context: &Context,
+    conds: &'c [Cond],
+) -> Result<Option<&'c Cond>, Reason> {
     for cond in conds {
         if !holds(context, cond)? {
-            return Err(classify_refusal(cond));
+            return Ok(Some(cond));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Whether `conds` hold for `actor_id` doing `verb_id` to `target`. With no actor, conds that

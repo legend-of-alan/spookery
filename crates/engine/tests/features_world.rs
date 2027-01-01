@@ -4,6 +4,8 @@ mod changes;
 mod commit;
 #[path = "steps/exit_locks.rs"]
 mod exit_locks;
+#[path = "steps/habit_scores.rs"]
+mod habit_scores;
 #[path = "steps/habits.rs"]
 mod habits;
 #[path = "steps/map.rs"]
@@ -35,6 +37,8 @@ pub struct World {
     pub copies: Vec<PathBuf>,
     /// Each verb the scenario's rounds refused, as `actor CODE` joined by commas.
     pub refusals: String,
+    /// How many intents the last round left queued.
+    pub queued_count: usize,
     /// The save text as it stood before the scenario's When steps.
     pub save_before: String,
     /// What status printed, or the state_rev verify reached.
@@ -62,6 +66,14 @@ pub struct World {
     /// Each mark Rowan played at Mira and what its round left.
     pub mark_rounds: Vec<rolls::MarkRound>,
     pub summary_lines: Vec<String>,
+    /// The flags Mira held after each run from each seed, the runs of a seed together.
+    pub flags_by_seed: Vec<Vec<String>>,
+    /// Whether Mira acted in the first round.
+    pub has_mira_acted: bool,
+    /// The round Mira left her door note in.
+    pub door_note_round_index: Option<u64>,
+    /// Whether the last round said that habits did all it did.
+    pub is_engine_habits_only: bool,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,
 }

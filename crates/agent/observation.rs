@@ -8,24 +8,18 @@ use crate::protocol::{
     Speaker, Speech,
 };
 
-/// The starts of the changed keys that only count acts, which `recent_rounds` leaves out and which
-/// leave a round quiet.
-const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
-    "actor_last_act_round ",
-    "actor_idle_acts_this_window ",
-    "actor_live_acts_this_window ",
-];
-
-/// Whether `key` is a changed key that only counts acts.
-fn is_act_count(key: &str) -> bool {
-    (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix))
+/// Whether `key` is a changed key that only counts acts or holds an NPC, which `recent_rounds`
+/// leaves out and which leaves a round quiet.
+fn is_quiet_key(key: &str) -> bool {
+    let kind_and_component = key.split_once(' ').map_or(key, |(start, _)| start);
+    (kind_and_component.strip_prefix("actor_")).is_some_and(protocol::is_quiet_change)
 }
 
 /// Whether the round that `report` tells of gave the GM nothing to narrate: it changed only act
-/// counts, rolled nothing, showed no text and refused no verb. A round in which actors only wait,
-/// change rotation or step within one area is quiet.
+/// counts and holds, rolled nothing, showed no text and refused no verb. A round in which actors
+/// only wait, change rotation or step within one area is quiet.
 pub(crate) fn is_quiet(report: &RoundReport) -> bool {
-    report.changed_keys.iter().all(|key| is_act_count(key))
+    report.changed_keys.iter().all(|key| is_quiet_key(key))
         && report.rolls.is_empty()
         && report.dice.is_empty()
         && report.show_effects.is_empty()
@@ -60,8 +54,8 @@ impl Observation<'_> {
 }
 
 /// What started a turn: a player's speech, which the observation shows in
-/// `new_player_lines`, or a round that ran a player's verb and was not quiet, which the
-/// observation shows in `recent_rounds`.
+/// `new_player_lines`, or a round that ran a player's verb, was not quiet and did more than run
+/// habits, which the observation shows in `recent_rounds`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
@@ -156,7 +150,7 @@ impl From<protocol::QueuedVerb> for QueuedVerb {
 }
 
 /// A round as the model reads it in the observation's `recent_rounds`: its `world_time`, whether no
-/// turn has shown it yet, the players' verbs it ran, the changed keys that are not act counts, the
+/// turn has shown it yet, the players' verbs it ran, the changed keys that are not quiet, the
 /// rolls and their dice, and the refused verbs. The text its rules showed is in `tape_lines`.
 #[derive(Serialize)]
 pub(crate) struct Round {
@@ -164,6 +158,9 @@ pub(crate) struct Round {
     world_time_ticks: u64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_new: bool,
+    /// Whether it starts a turn: it ran or refused a player's verb and did more than run habits.
+    #[serde(skip)]
+    pub(crate) starts_turn: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     player_verbs: Vec<PlayerVerb>,
     changed_keys: Vec<String>,
@@ -181,16 +178,12 @@ impl Round {
         Self {
             world_time_ticks,
             is_new: true,
+            starts_turn: !report.player_verbs.is_empty() && !report.is_engine_habits_only,
             player_verbs: report.player_verbs,
-            changed_keys: changed_keys.filter(|key| !is_act_count(key)).collect(),
+            changed_keys: changed_keys.filter(|key| !is_quiet_key(key)).collect(),
             rolls: report.rolls,
             dice: report.dice,
             refused: report.refused,
         }
-    }
-
-    /// Whether it ran or refused a player's verb.
-    pub(crate) fn has_player_verb(&self) -> bool {
-        !self.player_verbs.is_empty()
     }
 }

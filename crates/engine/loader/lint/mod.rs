@@ -101,14 +101,17 @@ pub(crate) fn run(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagn
     diagnostics
 }
 
-/// Each rule's and each exit's conds, with the file and key path that hold them.
+/// Each rule's, each factor's and each exit's conds, with the file and key path that hold them.
 fn list_rule_and_exit_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, String, &[Cond])> {
-    let rules = (defs.rules.iter()).map(|rule| {
-        (
-            rule.file.as_str(),
-            format!("rules[{}].if", rule.index),
-            &rule.if_[..],
-        )
+    let rules = defs.rules.iter().flat_map(|rule| {
+        let key_path = format!("rules[{}]", rule.index);
+        let own_conds = (format!("{key_path}.if"), &rule.if_[..]);
+        let factor_conds = rule.factors.iter().enumerate().map(move |(index, factor)| {
+            let key_path = format!("{key_path}.factors[{index}].if");
+            (key_path, &factor.if_[..])
+        });
+        let conds = std::iter::once(own_conds).chain(factor_conds);
+        conds.map(|(key_path, conds)| (rule.file.as_str(), key_path, conds))
     });
     let exits = list_exits(&defs.areas)
         .map(|(file, key_path, exit)| (file, format!("{key_path}.if"), &exit.if_[..]));

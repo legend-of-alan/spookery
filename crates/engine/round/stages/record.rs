@@ -9,6 +9,7 @@ use crate::round::stages::recipient_filter;
 
 /// What the round showed, its reports taken off the ledger. A live round adds its commit output.
 pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
+    let is_engine_habits_only = round.is_engine_habits_only();
     let mut output = round::Output {
         reports: std::mem::take(&mut round.ledger.reports),
         player_verbs: std::mem::take(&mut round.ledger.player_verbs),
@@ -16,6 +17,7 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
         changed_keys: Vec::new(),
         texts: Vec::new(),
         seen: Vec::new(),
+        is_engine_habits_only,
         effects: round.ledger.effects.clone(),
         commit: None,
     };

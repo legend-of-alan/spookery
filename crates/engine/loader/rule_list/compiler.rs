@@ -2,21 +2,23 @@
 
 pub(in crate::loader) mod cond;
 mod effect;
+mod kind;
 
 use serde_saphyr::Spanned;
-use spookery_protocol::{is_built_in, Role};
+use spookery_protocol::HOLD_VERB_ID;
 
 use crate::diagnostic::Diagnostic;
 use crate::game::entity::component;
 use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
 use crate::game::pack_defs::expr::{Expr, FileLocation};
-use crate::game::pack_defs::rule::{ChangeWatch, Rule, Scope, TargetKind};
+use crate::game::pack_defs::rule::{Factor, Rule, Scope};
 use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::rules::expr;
 
-use super::schema::{ChangeYaml, CostYaml, CountsYaml, ExprYaml, NoteYaml, RuleYaml, WhenYaml};
+use super::schema::{CostYaml, CountsYaml, ExprYaml, FactorYaml, IfYaml, NoteYaml, RuleYaml};
 
 pub(in crate::loader) fn compile_rules(
     file: &str,
@@ -67,7 +69,7 @@ fn compile_rule(
             "set id to a short rule id; say is speech",
         ));
     }
-    let kind = match compile_kind(&entry.when.value, scope) {
+    let kind = match kind::compile(&entry.when.value, scope) {
         Ok(kind) => Some(kind),
         Err(message) => {
             diagnostics.push(file_text.refuse_at(
@@ -79,8 +81,24 @@ fn compile_rule(
             None
         }
     };
-    let if_ = match entry.if_.as_ref().map(cond::compile_list).transpose() {
-        Ok(list) => list.unwrap_or_default(),
+    if local_id == HOLD_VERB_ID && matches!(kind, Some(pack_defs::rule::Kind::Habit)) {
+        diagnostics.push(file_text.refuse_at_rule_id(
+            index,
+            &entry.id,
+            format!("habit '{local_id}' is the GM's hold"),
+            "give the habit another id; the GM queues a habit by its id",
+        ));
+    }
+    let if_ = match compile_if(entry.if_.as_ref()) {
+        Ok(conds) => conds,
+        Err(error) => {
+            diagnostics.push(file_text.refuse_error("", error));
+            Vec::new()
+        }
+    };
+    let factors = entry.factors.iter().map(compile_factor);
+    let factors = match factors.collect::<Result<Vec<_>, CompileError>>() {
+        Ok(factors) => factors,
         Err(error) => {
             diagnostics.push(file_text.refuse_error("", error));
             Vec::new()
@@ -150,6 +168,9 @@ fn compile_rule(
             kind,
             has_action_fields,
         ));
+        diagnostics.extend(lint::rule::find_factors_without_habit(
+            &file_text, index, &entry.id, kind, &factors,
+        ));
         let outcome_lists = [success.as_slice(), partial, miss];
         diagnostics.extend(lint::rule::find_outcome_without_attempt(
             &file_text,
@@ -187,6 +208,7 @@ fn compile_rule(
         scope: scope.clone(),
         kind,
         if_,
+        factors,
         lets,
         attempt,
         start_cost,
@@ -217,120 +239,17 @@ fn compile_rule(
     }
 }
 
-fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind, String> {
-    match yaml {
-        WhenYaml::Word(word) if word == "habit" => Ok(pack_defs::rule::Kind::Habit),
-        WhenYaml::Word(word) => Err(format!("when '{word}' is not habit")),
-        WhenYaml::Map(map) => match (&map.verb_id, &map.change) {
-            (Some(verb_id), None) => {
-                if verb_id.is_empty() {
-                    return Err("verb is empty".to_string());
-                }
-                if is_built_in(Role::Pc, verb_id) {
-                    return Err(format!(
-                        "verb '{verb_id}' is a built-in command; give the rule another verb"
-                    ));
-                }
-                let target = match map.target.as_deref() {
-                    None | Some("none") => TargetKind::None,
-                    Some("actor") => TargetKind::Actor,
-                    Some("area") => TargetKind::Area,
-                    Some("exit") => TargetKind::Exit,
-                    Some("tile") => TargetKind::Tile,
-                    Some("item") => TargetKind::Item,
-                    Some(other) => return Err(format!("target '{other}' is not a target kind")),
-                };
-                Ok(pack_defs::rule::Kind::Verb {
-                    verb_id: verb_id.clone(),
-                    target,
-                })
-            }
-            (None, Some(change)) => {
-                compile_change_watch(change, scope).map(pack_defs::rule::Kind::Change)
-            }
-            _ => Err("when needs one of verb or change".to_string()),
-        },
-    }
+/// The conds of a rule's or a factor's `if:`, none when it is left out.
+fn compile_if(yaml: Option<&IfYaml>) -> Result<Vec<Cond>, CompileError> {
+    yaml.map_or(Ok(Vec::new()), cond::compile_list)
 }
 
-/// The one watch in `yaml`, with `here` on an area rule read as that area's id.
-fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch, String> {
-    let watched_ids = [
-        &yaml.arrive_area_id,
-        &yaml.leave_area_id,
-        &yaml.meter_id,
-        &yaml.flag_id,
-        &yaml.item_id,
-    ];
-    if watched_ids.into_iter().flatten().count() > 1 {
-        return Err("a change watches only one of arrive, leave, meter, flag, or item".to_string());
-    }
-    let here_id = match scope {
-        Scope::Area(id) => Some(id.as_str()),
-        _ => None,
-    };
-    let subject = match yaml.subject.as_deref() {
-        None | Some("any") => pack_defs::grammar::Subject::Any,
-        Some("pc") => pack_defs::grammar::Subject::Pc,
-        Some("npc") => pack_defs::grammar::Subject::Npc,
-        Some(actor_id) => pack_defs::grammar::Subject::Id(actor_id.to_string()),
-    };
-    if let Some(area_id) = &yaml.arrive_area_id {
-        let area_id = here_id.filter(|_| area_id == "here").unwrap_or(area_id);
-        return Ok(ChangeWatch::Arrive {
-            area_id: area_id.to_string(),
-            subject,
-        });
-    }
-    if let Some(area_id) = &yaml.leave_area_id {
-        let area_id = here_id.filter(|_| area_id == "here").unwrap_or(area_id);
-        return Ok(ChangeWatch::Leave {
-            area_id: area_id.to_string(),
-            subject,
-        });
-    }
-    if let Some(id) = &yaml.meter_id {
-        let crosses = yaml
-            .crosses
-            .as_deref()
-            .ok_or_else(|| "a meter change needs crosses".to_string())?;
-        let (op, bound) = parse_crosses(crosses)?;
-        return Ok(ChangeWatch::Meter {
-            id: id.clone(),
-            op,
-            bound,
-        });
-    }
-    if let Some(id) = &yaml.flag_id {
-        let becomes = yaml
-            .becomes
-            .ok_or_else(|| "a flag change needs becomes".to_string())?;
-        return Ok(ChangeWatch::Flag {
-            id: id.clone(),
-            becomes,
-        });
-    }
-    if let Some(id) = &yaml.item_id {
-        let gained = match (yaml.gained, yaml.lost) {
-            (Some(true), _) => true,
-            (_, Some(true)) => false,
-            _ => return Err("an item change needs gained or lost".to_string()),
-        };
-        return Ok(ChangeWatch::Item {
-            id: id.clone(),
-            gained,
-        });
-    }
-    Err("a change needs arrive, leave, meter, flag, or item".to_string())
-}
-
-fn parse_crosses(text: &str) -> Result<(pack_defs::cond::Op, i64), String> {
-    let text = text.trim();
-    let split = text.find(|ch| !matches!(ch, '<' | '=' | '>'));
-    let (op, bound) = text.split_at(split.unwrap_or(text.len()));
-    pack_defs::cond::Op::parse(op)
-        .zip(bound.trim().parse::<i64>().ok())
-        .ok_or_else(|| format!("crosses '{text}' needs an operator and a number"))
+fn compile_factor(yaml: &FactorYaml) -> Result<Factor, CompileError> {
+    Ok(Factor {
+        weight: compile_expr_without_dice(&yaml.weight)?,
+        if_: compile_if(yaml.if_.as_ref())?,
+        file_location: build_file_location(&yaml.weight),
+    })
 }
 
 pub(in crate::loader) fn compile_cost(yaml: &CostYaml) -> Result<Cost, CompileError> {
@@ -359,12 +278,12 @@ fn compile_attempt(
     })
 }
 
-/// A number in a cond or a cost, refused on its line when it rolls dice.
+/// A number in a cond, a cost or a factor, refused on its line when it rolls dice.
 fn compile_expr_without_dice(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
     let expr = compile_expr(yaml)?;
     if expr.needs_dice() {
         return Err(CompileError {
-            message: "a condition or a cost cannot roll dice".into(),
+            message: "a condition, a cost or a factor cannot roll dice".into(),
             file_location: build_file_location(yaml),
         });
     }

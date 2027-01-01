@@ -19,6 +19,7 @@ pub(crate) fn commit_as(pack: &Path, actor_id: &str, verb: &str, target: Option<
         verb_id: Some(verb.to_string()),
         target: target.map(str::to_string),
         message_to: None,
+        hold: None,
         rationale_code: "test".to_string(),
     };
     session

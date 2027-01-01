@@ -24,16 +24,16 @@ Each turn starts with the game state as one JSON object:
 - `menu`: the verbs and habits you can queue. `id` is the verb, `kind` is `verb` or `habit`, and `target` says what it needs: `none`, `actor`, `area`, `exit`, `tile` or `item`. An `exit` is an exit's `id`, and the actor must stand on its `tile` to `travel` by it. A `tile` is `x,y` with no spaces, such as `2,3`.
 - `tape_lines`: recent speech and the text rules showed players, oldest first. `from` is `gm`, `player:<id>`, `npc:<id>`, or `rules` for text a rule showed. `to` is who speech was addressed to, and is left out for `rules`. `recipients` are the players who heard or got it. `text` is what was said or shown.
 - `new_player_lines`: what players said since your last turn, with the same fields. Answer these.
-- `queued_verbs`: verbs and habits the next round runs. They have not happened yet, so don't narrate their outcome. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing.
-- `recent_rounds`: the recent rounds in which something happened, oldest first, left out when there are none. A round where actors only waited, changed rotation or stepped within one area is not in it. `world_time` is the tick a round reached, and `is_new` is `true` on a round you have not read before, left out otherwise. `player_verbs` lists the players' verbs that started, ended or were refused in it, with `actor` and `verb`. A verb that takes time starts in one round and ends in a later one. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `player_verbs`, `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines` while it is recent.
-- `cause`: what started this turn, `speech` when a player spoke or `round` when a round ran a player's verb and something came of it. The turn shows all that happened by the time it started, so whatever the cause, answer `new_player_lines` and narrate the entries of `recent_rounds` that are `is_new`.
-- `actors`: every actor in the world, NPCs and players' characters, each with its `id` and the `area` it is in.
+- `queued_verbs`: verbs and habits the next round runs. They have not happened yet, so don't narrate their outcome. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing. The `verb` `hold` is a hold or release you queued alone.
+- `recent_rounds`: the recent rounds in which something happened, oldest first, left out when there are none. A round where actors only waited, changed rotation or stepped within one area is not in it. `world_time` is the tick a round reached, and `is_new` is `true` on a round you have not read before, left out otherwise. `player_verbs` lists the players' verbs that started, ended or were refused in it, with `actor` and `verb`. A verb that takes time starts in one round and ends in a later one. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `player_verbs`, `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts and holds. The text rules showed players is in `tape_lines` while it is recent.
+- `cause`: what started this turn, `speech` when a player spoke or `round` when a round ran a player's verb and something other than an NPC's own habit came of it. The turn shows all that happened by the time it started, so whatever the cause, answer `new_player_lines` and narrate the entries of `recent_rounds` that are `is_new`.
+- `actors`: every actor in the world, NPCs and players' characters, each with its `id` and the `area` it is in. `is_held` is `true` for an NPC you hold, left out for the others. Release it with `queue` when you are done directing it.
 - `is_missed_truncated`: `true` when older `say` and `round` messages you had not read when you reconnected were dropped, left out otherwise. Treat the tape as missing some history.
 - `world_time`: the current world time in ticks. A busy text such as `until tick 1300` counts to this time.
 
 - Look through the eyes of a player's character or an NPC before you describe their surroundings, and act on what you see.
 - Narrate, and speak for NPCs. You can't move or speak for a player's character, so don't narrate their thoughts, words, or actions either. Describe only what they actually did.
-- Propose verbs for NPCs from the verbs on offer.
+- Propose verbs for NPCs from the verbs on offer. NPCs run their own habits, also beside players, so hold one with `queue` while you direct a scene with it.
 - When a verb is refused, it did not happen. Narrate why it failed as part of the story.
 - Rounds run on their own and wait for no one. A verb you queue runs in the next round, and a later turn shows what came of it, if anything did, in `recent_rounds`.
 - Narrate what the rolls say happened. A failed roll costs something or complicates things. It never leaves the story stuck.
@@ -82,10 +82,10 @@ impl ClientState {
     /// GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`. A queued
     /// verb joins the queued verbs. A round empties them and moves the world time. Unless it is
     /// quiet, it also joins `recent_rounds`, adds the text its rules showed players to
-    /// `tape_lines`, and starts a turn when it ran a player's verb. A refusal that answers no
-    /// command is of a failed round, whose queued verbs are gone. A login sets the pack. A status
-    /// sets the world time and where every actor is, and says whether older missed messages were
-    /// dropped.
+    /// `tape_lines`, and starts a turn when it ran a player's verb and did more than run habits.
+    /// A refusal that answers no command is of a failed round, whose queued verbs are gone. A login
+    /// sets the pack. A status sets the world time and the actors, and says whether older missed
+    /// messages were dropped.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
@@ -137,7 +137,7 @@ impl ClientState {
 
     /// Records what the round at `world_time_ticks` did, from the `round` message with `seq`,
     /// unless it was quiet. Past `RECENT_ROUNDS` it drops the oldest round that is not a new one
-    /// with a player's verb, or the oldest of all when every round is.
+    /// that starts a turn, or the oldest of all when every round is.
     fn record_round_report(&mut self, seq: u64, world_time_ticks: u64, mut report: RoundReport) {
         if observation::is_quiet(&report) {
             return;
@@ -146,18 +146,14 @@ impl ClientState {
             let line = observation::TapeLine::from_show_effect(seq, effect);
             insert_tape_line(&mut self.tape_lines, line);
         }
-        if !report.player_verbs.is_empty() {
+        let round = observation::Round::new(world_time_ticks, report);
+        if round.starts_turn {
             self.next_cause.get_or_insert(observation::TurnCause::Round);
         }
-        self.recent_rounds
-            .push(observation::Round::new(world_time_ticks, report));
+        self.recent_rounds.push(round);
         if self.recent_rounds.len() > RECENT_ROUNDS {
-            let is_unread_player_round =
-                |round: &observation::Round| round.is_new && round.has_player_verb();
-            let droppable_index = self
-                .recent_rounds
-                .iter()
-                .position(|round| !is_unread_player_round(round));
+            let droppable_index =
+                (self.recent_rounds.iter()).position(|round| !(round.is_new && round.starts_turn));
             self.recent_rounds.remove(droppable_index.unwrap_or(0));
         }
     }

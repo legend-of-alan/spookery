@@ -257,10 +257,10 @@ async fn the_player_says_then_queues_and_a_heartbeat_runs_it(
     host::wait_rounds_to_view(world, offset).await;
 }
 
-#[when(expr = "the player exerts in {int} rounds")]
-async fn the_player_exerts_in_rounds(world: &mut World, count: usize) {
+#[when(regex = r"^the player (exert|wait)s in (\d+) rounds$")]
+async fn the_player_acts_in_rounds(world: &mut World, verb: String, count: usize) {
     for _ in 0..count {
-        run_accepted_line(world, "exert").await;
+        run_accepted_line(world, &verb).await;
     }
 }
 

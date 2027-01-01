@@ -12,7 +12,7 @@ use crate::game::pack_defs::grid::Position;
 use crate::game::pack_defs::rule::{ChangeWatch, Rule};
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
-use crate::intent::Intent;
+use crate::intent::{Intent, Source};
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expansion::{self, Cause};
@@ -27,6 +27,21 @@ use crate::round::stages::triggers::net_changes::SpatialChange;
 /// The most passes of change rules each time they run. A pass past it is recorded as a
 /// `trigger_depth` step and does not run.
 pub(crate) const MAX_DEPTH: u64 = 4;
+
+/// Fire the change rules an action from `source` set off, then add what it and they wrote to
+/// `habit_notable_entry_count` when the engine picked the action. `notable_entry_count_before` is
+/// the round's count from before the action.
+pub(crate) fn run_after_action(
+    round: &mut round::Round<'_>,
+    source: Source,
+    notable_entry_count_before: usize,
+) {
+    run(round);
+    if source == Source::Engine {
+        round.habit_notable_entry_count +=
+            round.count_notable_entries() - notable_entry_count_before;
+    }
+}
 
 /// Fire the change rules the changes since the reports were last read match, then again on what they write,
 /// in at most `MAX_DEPTH` passes. Every change record goes on the ledger.

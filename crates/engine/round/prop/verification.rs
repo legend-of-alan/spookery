@@ -5,6 +5,7 @@
 //!
 //!   Scenario Outline: Random play passes verification however many rounds a line holds
 //!     Given the docks pack
+//!     And Bram has three scored habits, two of which tie at the top while a player is present
 //!     And a successful exert attempt adds one lamp oil
 //!     And each journal line holds <commit_every> rounds and a checkpoint is taken every
 //!       <checkpoint_every> rounds
@@ -37,10 +38,26 @@ use super::support::{
     arb_rounds, build_runner_config, commit_rounds, set_line_rounds, verify_every_round, TempPack,
     CASES,
 };
-use crate::testing::{copy_pack, replay_pack, turn_off_habits};
+use crate::testing::{copy_pack, replace_habits, replay_pack, turn_off_habits};
 
 /// Each row's `commit_every` and `checkpoint_every`.
 const LINE_ROUNDS: [(u64, u64); 4] = [(1, 1), (3, 4), (5, 100), (2, 3)];
+
+/// Each habit leaves Bram another vigor, so a verification that scored them or broke the tie
+/// another way would change other rows.
+const BRAM_HABITS: &str = "  - id: rest
+    when: habit
+    factors: [{ weight: 1 }]
+    do: [meter: { of: self, id: vigor, set: 1 }]
+  - id: pace
+    when: habit
+    factors: [{ weight: 2, if: { players: { op: '>=', value: 1 } } }]
+    do: [meter: { of: self, id: vigor, set: 2 }]
+  - id: hum
+    when: habit
+    factors: [{ weight: 2, if: { players: { op: '>=', value: 1 } } }]
+    do: [meter: { of: self, id: vigor, set: 3 }]
+";
 
 #[test]
 fn random_play_passes_verification_however_many_rounds_a_line_holds() {
@@ -56,6 +73,7 @@ fn random_play_passes_verification_however_many_rounds_a_line_holds() {
                 let pack = TempPack(copy_pack("docks", "prop-replay"));
                 set_line_rounds(&pack.0, commit_every, checkpoint_every)
                     .map_err(TestCaseError::fail)?;
+                replace_habits(&pack.0, "bram", BRAM_HABITS);
                 if !has_habits {
                     turn_off_habits(&pack.0);
                 }

@@ -136,7 +136,19 @@ A round with a player present that ran nothing and changed nothing but the clock
 _Avoid_: no-op round
 
 **Quiet round**:
-A round that gave the GM nothing to narrate: it changed only act counts, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn.
+A round that gave the GM nothing to narrate: it changed only act counts and **holds**, rolled nothing, showed no text and refused no verb. The **host** sends it, unlike an **empty tick**, but it starts no GM turn. A **notable** entry is one that keeps a round from being quiet.
+
+**Factor**:
+One part of a habit's **score**: a weight, and the **conds** under which it counts.
+_Avoid_: modifier, bonus
+
+**Score**:
+The sum of the weights of a habit's **factors** whose **conds** hold. An NPC runs the habit with the highest one.
+_Avoid_: utility, priority
+
+**Hold**:
+What keeps an NPC from its habits, so that it acts only on verbs the GM queues, until the GM releases it. The GM's `queue` sets and ends it. An NPC that is busy is on an action or its cooldown, held or not.
+_Avoid_: pause, freeze, lock
 
 ### Sessions and the wire
 
@@ -186,11 +198,11 @@ One step of a round, such as pick or start.
 _Avoid_: phase, beat
 
 **Claim**:
-A hold on a **role**.
+The right to play a **role**, kept by one client.
 _Avoid_: seat, table
 
 **Connection**:
-A hold on a network resource.
+An open network link to the **host**.
 
 **Reconnect window**:
 How long the **host** holds a **claim** after its **connection** drops, so the player or the GM can come back with its token.

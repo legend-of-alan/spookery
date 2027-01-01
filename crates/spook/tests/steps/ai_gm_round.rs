@@ -101,14 +101,18 @@ fn that_observations_newest_round_is(world: &mut World, newness: String) {
     assert_eq!(round["is_new"] == true, newness == "new", "{round}");
 }
 
-/// `verbs` lists the newest round's player verbs as `actor verb`, joined by `, `.
-#[then(expr = "that observation's newest round ran the player verbs {string}")]
-fn that_observations_newest_round_ran(world: &mut World, verbs: String) {
-    let round = read_newest_round(&world.last_observation);
+/// `verbs` lists the round's player verbs as `actor verb`, joined by `, `.
+#[then(regex = r#"^that observation's (newest|oldest) round ran the player verbs "([^"]*)"$"#)]
+fn that_observations_round_ran(world: &mut World, age: String, verbs: String) {
+    let observation = &world.last_observation;
+    let round = match age.as_str() {
+        "newest" => read_newest_round(observation),
+        _ => &observation["recent_rounds"][0],
+    };
     let listed: Vec<String> = (round["player_verbs"].as_array().into_iter().flatten())
         .map(|ran| format!("{} {}", ran["actor"], ran["verb"]).replace('"', ""))
         .collect();
-    assert_eq!(listed.join(", "), verbs, "{round}");
+    assert_eq!(listed.join(", "), verbs, "{observation}");
 }
 
 #[then(expr = "that observation puts {word} in {word}")]

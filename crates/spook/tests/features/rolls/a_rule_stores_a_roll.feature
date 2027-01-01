@@ -60,5 +60,5 @@ Feature: A rule stores a roll in let
       | a: 1d4                | b: 1d6       | a second let      | 'let' is listed twice; keep one                                                              | b: 1d6    |
       | a.b: 1d4              | 1            | its vigor add     | let: id 'a.b' is not a word a number can read                                              | a.b: 1d4  |
       | self: 1d4             | 1            | its vigor add     | let: id 'self' is not a word a number can read                                             | self: 1d4 |
-      | dmg: 2d8              | dmg          | a condition value | a condition or a cost cannot roll dice                                                       | op:       |
-      | dmg: 2d8              | dmg          | a cost amount     | a condition or a cost cannot roll dice                                                       | meters:   |
+      | dmg: 2d8              | dmg          | a condition value | a condition, a cost or a factor cannot roll dice                                             | op:       |
+      | dmg: 2d8              | dmg          | a cost amount     | a condition, a cost or a factor cannot roll dice                                             | meters:   |

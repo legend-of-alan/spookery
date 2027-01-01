@@ -1,4 +1,5 @@
-//! Lints that compile runs on one rule: a change rule with action fields, an outcome without
+//! Lints that compile runs on one rule: a change rule with action fields, factors on a rule that is
+//! not a habit, an outcome without
 //! an attempt, an attempt without a success list, a misplaced target, a `let:` variable that fails, and
 //! a broken partial band.
 
@@ -7,7 +8,7 @@ use serde_saphyr::Spanned;
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
 use crate::game::pack_defs::expr::Expr;
-use crate::game::pack_defs::rule::{EffectTemplate, Rule};
+use crate::game::pack_defs::rule::{EffectTemplate, Factor, Rule};
 use crate::loader::refusal::FileText;
 
 /// A change rule with action fields (it sets a cost, start, end, cooldown_ticks or
@@ -28,6 +29,23 @@ pub(in crate::loader) fn find_change_with_action_fields(
     );
     let hint = "remove them; a change is a consequence, not an action";
     vec![file_text.refuse_at_rule_id(rule_index, rule_id, message, hint)]
+}
+
+/// Factors on a rule that is not a habit, refused on the line of `rule_id`, the id of rule
+/// `rule_index`.
+pub(in crate::loader) fn find_factors_without_habit(
+    file_text: &FileText,
+    rule_index: usize,
+    rule_id: &Spanned<String>,
+    kind: &pack_defs::rule::Kind,
+    factors: &[Factor],
+) -> Option<Diagnostic> {
+    if matches!(kind, pack_defs::rule::Kind::Habit) || factors.is_empty() {
+        return None;
+    }
+    let message = format!("rule '{}' has factors but is not a habit", rule_id.value);
+    let hint = "remove them; only an NPC's habits are scored";
+    Some(file_text.refuse_at_rule_id(rule_index, rule_id, message, hint))
 }
 
 /// Rule `rule_index` with no `attempt` but a success, partial or miss list, refused on the line

@@ -108,6 +108,10 @@ pub struct SayArgs {
     pub npc_id: Option<String>,
 }
 
+/// The verb a hold or release sent alone has in `queued` and `status`, which no pack verb or habit
+/// may use.
+pub const HOLD_VERB_ID: &str = "hold";
+
 /// The GM's `queue` command arguments, sent from a GM client to the host.
 /// Serialized, a call names only the fields that are set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,20 +122,23 @@ pub struct QueueArgs {
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round_index: Option<u64>,
-    /// The actor the verb is for. The schema requires it, and the host refuses a call without
-    /// it as `SCHEMA`.
+    /// The actor the verb or `hold` is for. The schema requires it, and the host refuses a call
+    /// without it as `SCHEMA`.
     #[cfg_attr(feature = "schema", schemars(required))]
     #[serde(rename = "actor", skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<String>,
-    /// The verb to queue. The schema requires it, and the host refuses a call without it as
-    /// `SCHEMA`.
-    #[cfg_attr(feature = "schema", schemars(required))]
-    #[serde(rename = "verb", skip_serializing_if = "Option::is_none")]
+    /// The verb to queue. The host refuses a call with neither it nor `hold` as `SCHEMA`.
+    #[serde(rename = "verb", default, skip_serializing_if = "Option::is_none")]
     pub verb_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     #[serde(rename = "to", default, skip_serializing_if = "Option::is_none")]
     pub message_to: Option<Vec<String>>,
+    /// `true` holds the NPC from the next round: the engine runs none of its habits, and it acts
+    /// only on verbs the GM queues, until `false` releases it. Left out, a hold stays as it is. A
+    /// call may hold or release without a verb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<bool>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rationale_code: String,
 }
@@ -163,7 +170,8 @@ pub struct StatusPresence {
     pub actors_present: Vec<String>,
 }
 
-/// An actor and where it is, in `HostStatus`, sent from the host to a GM client.
+/// An actor, where it is and whether the GM holds it, in `HostStatus`, sent from the host to a GM
+/// client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActorSummary {
@@ -171,6 +179,9 @@ pub struct ActorSummary {
     /// The id of the area the actor is in.
     #[serde(rename = "area")]
     pub area_id: String,
+    /// The GM holds the actor. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_held: bool,
 }
 
 /// A queued verb in `HostStatus`, sent from the host to a GM client.
@@ -219,6 +230,15 @@ pub struct PlayerVerb {
     pub verb_id: String,
 }
 
+/// Whether a changed key of the component `component_id` only counts an actor's acts, or holds
+/// or releases an NPC, which gives the GM nothing to narrate.
+pub fn is_quiet_change(component_id: &str) -> bool {
+    matches!(
+        component_id,
+        "last_act_round" | "idle_acts_this_window" | "live_acts_this_window" | "hold"
+    )
+}
+
 /// What one round did, in the GM's copy of its `round` message, sent from the host to a GM client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -235,6 +255,10 @@ pub struct RoundReport {
     pub show_effects: Vec<ShowEffect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<RefusedVerb>,
+    /// Everything the round gave the GM to narrate came of habits the engine ran and the change
+    /// rules they fired. Left out when some of it came of something else, or there was nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_engine_habits_only: bool,
 }
 
 /// One roll in `RoundReport`, sent from the host to a GM client. Its dice are in the report's
@@ -298,7 +322,7 @@ mod tests {
             r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","area":"docks_shop","x":1}],"x":1}"#,
         );
         assert_reencodes::<RoundReport>(
-            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,
+            r#"{"player_verbs":[{"actor":"rowan","verb":"wait","x":1}],"changed_keys":["d"],"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"is_engine_habits_only":true,"x":1}"#,
         );
         let m =
             serde_json::from_str(r#"{"actor":"a","verb":"m","target":"t","to":["b"]}"#).unwrap();

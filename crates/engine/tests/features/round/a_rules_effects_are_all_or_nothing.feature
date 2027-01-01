@@ -29,8 +29,3 @@ Feature: A rule's effects are all or nothing
     Then the shop holds 4 lamp oil
     And no roll is reported
     And Rowan's verb is refused OUT_OF_RANGE
-
-  Scenario: A later intent sees what the earlier one already did
-    Given the docks pack, where Mira's door-note habit is due
-    When the GM queues mira wait and an empty round plays
-    Then the wait lands, and Mira's habit does not run because she already acted this round

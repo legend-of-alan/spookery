@@ -148,7 +148,7 @@ fn never_ended(world: &mut World, verb: String, rest: i64) {
     assert!(!flags.contains(&done), "{:?}", read_world_flags(&now));
     let act = read_act(&now, "rowan");
     assert_eq!(act.pending, None);
-    assert_eq!(act.busy_until, None);
+    assert_eq!(act.busy_until_ticks, None);
     let rowan = entity::Id::Actor("rowan".into());
     let meters = now.reader().get::<component::Meter>(&rowan);
     let meter = meters.get("rest").unwrap();

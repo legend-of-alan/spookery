@@ -241,8 +241,10 @@ impl<Lock> Session<Lock> {
         Ok((rule, target))
     }
 
-    /// Pick the GM's intent's rule, admit it with `presence` in the session, then queue it. A refusal
-    /// is its code. An id already queued, or one a habit of the next round would take, is `SCHEMA`.
+    /// Pick the rule of the GM's intent, admit it with `presence` in the session, then queue it. A
+    /// hold or release sent alone picks no rule. A refusal is its code. An id already queued, or one
+    /// a habit of the next round would take, is `SCHEMA`. A hold or release on a PC
+    /// is `ACTOR_MISMATCH`.
     pub fn queue_gm_intent(
         &mut self,
         presence: &Presence,
@@ -254,17 +256,28 @@ impl<Lock> Session<Lock> {
             .filter(|id| !id.is_empty() && !id.contains(':'))
             .ok_or(Reason::Schema)?
             .into();
-        let verb_id = spec
-            .verb_id
-            .filter(|m| !m.is_empty())
-            .ok_or(Reason::Schema)?;
-        if !(self.world().reader()).contains(&entity::Id::Actor(actor_id.clone())) {
+        let token = spec.target.as_deref().filter(|t| !t.is_empty());
+        let can_omit_verb = spec.hold.is_some() && token.is_none() && spec.message_to.is_none();
+        let verb_id = match spec.verb_id {
+            Some(verb_id) if !verb_id.is_empty() => verb_id,
+            None if can_omit_verb => String::new(),
+            _ => return Err(Reason::Schema),
+        };
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        let reader = self.world().reader();
+        if !reader.contains(&entity_id) {
             return Err(Reason::UnknownId);
         }
-        let token = spec.target.as_deref().filter(|t| !t.is_empty());
+        if spec.hold.is_some() && reader.get::<component::ControlType>(&entity_id).is_pc() {
+            return Err(Reason::ActorMismatch);
+        }
         let (defs, world) = (self.defs(), self.world());
-        let rule = gate::pick(defs, world, &actor_id, Source::Gm, &verb_id, token)?;
-        let target = build_target(rule, token)?;
+        let (rule, target) = if verb_id.is_empty() {
+            (None, Target::Empty)
+        } else {
+            let rule = gate::pick(defs, world, &actor_id, Source::Gm, &verb_id, token)?;
+            (Some(rule), build_target(rule, token)?)
+        };
         let id = match spec.id {
             Some(id) if !id.is_empty() => id,
             Some(_) => return Err(Reason::Schema),
@@ -285,25 +298,29 @@ impl<Lock> Session<Lock> {
             message_to: spec
                 .message_to
                 .map(|ids| ids.into_iter().map(ActorId::from).collect()),
+            hold: spec.hold,
         };
         let intent = Intent {
-            id: id.clone(),
+            id,
             round_index,
             actor_id: Some(actor_id.clone()),
             source: Source::Gm,
-            verb_id: verb_id.clone(),
+            verb_id,
             target,
             args,
             rationale_code: spec.rationale_code,
         };
-        let context = Context::new(defs, world, presence, &intent);
-        gate::admit(&context, rule, None).map_err(|refusal| refusal.code)?;
-        self.queue_intent(intent);
-        Ok(QueuedVerb {
-            id,
+        if let Some(rule) = rule {
+            let context = Context::new(defs, world, presence, &intent);
+            gate::admit(&context, rule, None).map_err(|refusal| refusal.code)?;
+        }
+        let queued = QueuedVerb {
+            id: intent.id.clone(),
             actor_id: actor_id.into(),
-            verb_id,
-        })
+            verb_id: intent.as_queued_verb_id().to_string(),
+        };
+        self.queue_intent(intent);
+        Ok(queued)
     }
 
     pub fn read_player_scrollback(&self, actor_id: &ActorId) -> Result<Vec<tape::Line>, Reason> {

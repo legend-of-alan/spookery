@@ -1,6 +1,6 @@
 //! The broadcast bench: `cargo bench -p spookery-host --bench broadcast`. It times one round on the
 //! docks test pack and the messages it queues for 3 players and a GM, with every player's verb in
-//! each round and the journal on disk.
+//! each round, NPCs on scored habits beside the players and the journal on disk.
 
 use std::fs;
 use std::time::{Duration, Instant};
@@ -14,10 +14,22 @@ const ROUND_COUNT: usize = 1000;
 /// The verb each player queues, which rolls dice.
 const VERB_ID: &str = "exert";
 
+/// Two habits that tie, so each NPC scores both and breaks the tie every tick it is free.
+const SCORED_HABITS: &str = "  - id: sweep
+    when: habit
+    factors: [{ weight: self.vigor }]
+    do: []
+  - id: count
+    when: habit
+    factors: [{ weight: self.vigor }]
+    do: [flag: { of: self, id: counted, value: true }]
+";
+
 fn main() {
     let pack_dir = testing::copy_pack("docks", "broadcast-bench");
-    testing::turn_off_habits(&pack_dir);
-    testing::match_save_to_pack(&pack_dir);
+    for actor_id in ["aldric", "bram", "briar", "mira"] {
+        testing::replace_habits(&pack_dir, actor_id, SCORED_HABITS);
+    }
     let mut full_host = FullHost::new(testing::resume(&pack_dir));
     full_host.take_messages();
     let (mut round_times, mut notify_times, mut total_times) = (Vec::new(), Vec::new(), Vec::new());

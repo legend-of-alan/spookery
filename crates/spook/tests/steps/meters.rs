@@ -47,12 +47,12 @@ fn add_mira_meter(pack: &Path, row: MeterRow) {
     );
 }
 
-/// Put a habit ahead of Mira's others, so an idle round runs it first.
+/// Give Mira a habit that scores above her others, which have no factors.
 fn add_mira_habit(pack: &Path, id: &str, effect: &str) {
     replace_in_file(
         &pack.join("cast/mira.yaml"),
         "rules:\n",
-        &format!("rules:\n  - id: {id}\n    when: habit\n    do:\n{effect}"),
+        &format!("rules:\n  - id: {id}\n    when: habit\n    factors: [{{ weight: 1 }}]\n    do:\n{effect}"),
     );
 }
 
