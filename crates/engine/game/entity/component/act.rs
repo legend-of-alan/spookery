@@ -1,4 +1,5 @@
-//! Action state: how many times an actor has acted, and the action they are still on.
+//! Action state: how many times an actor has acted, the action they are still on, and whether the GM
+//! holds them.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +14,7 @@ use crate::intent::Target;
 use crate::Reason;
 use spookery_protocol::ChangeValue;
 
-/// How many times an actor has acted, and the action they are still on.
+/// How many times an actor has acted, the action they are still on, and whether the GM holds them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Act {
@@ -28,13 +29,9 @@ pub struct Act {
     pub busy_until_ticks: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<PendingAction>,
-    /// The world time the GM's hold ends at, which stays here after it has passed.
-    #[serde(
-        rename = "held_until",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub held_until_ticks: Option<u64>,
+    /// The GM holds the actor, so the engine runs none of its habits.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_held: bool,
 }
 
 /// What an actor who has not acted holds, and so what one with no save row for it reads.
@@ -44,10 +41,10 @@ static NOT_ACTED: Act = Act {
     live_acts_this_window: 0,
     busy_until_ticks: None,
     pending: None,
-    held_until_ticks: None,
+    is_held: false,
 };
 
-/// Its change keys name what moved instead: `busy`, `held_until`, `last_act_round` or an act
+/// Its change keys name what moved instead: `busy`, `hold`, `last_act_round` or an act
 /// window's count, such as `actor_busy rowan`.
 impl ecs::Component for Act {
     type Value = Act;
@@ -60,7 +57,7 @@ impl ecs::Component for Act {
 impl Act {
     /// `busy_until_ticks` and `pending`.
     pub(crate) const BUSY: &'static str = "busy";
-    const HELD_UNTIL: &'static str = "held_until";
+    const HOLD: &'static str = "hold";
     const LAST_ACT_ROUND: &'static str = "last_act_round";
     const IDLE_ACTS_THIS_WINDOW: &'static str = "idle_acts_this_window";
     const LIVE_ACTS_THIS_WINDOW: &'static str = "live_acts_this_window";
@@ -80,13 +77,6 @@ impl<'w> ecs::Ref<'w, '_, Act> {
             || act
                 .busy_until_ticks
                 .is_some_and(|until_ticks| until_ticks > world_time)
-    }
-
-    /// The world time the GM's hold on the actor ends at, when that is after `world_time`.
-    pub fn find_hold_end(&self, world_time: u64) -> Option<u64> {
-        self.get()
-            .held_until_ticks
-            .filter(|until_ticks| *until_ticks > world_time)
     }
 }
 
@@ -136,13 +126,10 @@ impl ecs::Mut<'_, Act> {
         Ok(taken)
     }
 
-    /// Keep the engine from running the actor's habits until `until_ticks`, in place of any earlier hold.
-    /// `None` releases it.
-    pub(crate) fn set_held_until(&mut self, until_ticks: Option<u64>) -> Result<(), Reason> {
-        let read = |act: &Act| act.held_until_ticks.map(build_count_value);
-        self.write(Act::HELD_UNTIL, read, |act| {
-            act.held_until_ticks = until_ticks
-        })
+    /// Hold the actor, or release it.
+    pub(crate) fn set_held(&mut self, is_held: bool) -> Result<(), Reason> {
+        let read = |act: &Act| Some(ChangeValue::Bool(act.is_held));
+        self.write(Act::HOLD, read, |act| act.is_held = is_held)
     }
 
     /// Count one act for the actor in round `round_index`, in the act window the session is in:

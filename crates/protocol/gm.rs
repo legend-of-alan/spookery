@@ -108,10 +108,8 @@ pub struct SayArgs {
     pub npc_id: Option<String>,
 }
 
-/// The most `hold_ticks` a `queue` may ask for.
-pub const MAX_HOLD_TICKS: u64 = 600;
-
-/// The verb a hold sent alone has in `queued` and `status`, which no pack verb or habit may use.
+/// The verb a hold or release sent alone has in `queued` and `status`, which no pack verb or habit
+/// may use.
 pub const HOLD_VERB_ID: &str = "hold";
 
 /// The GM's `queue` command arguments, sent from a GM client to the host.
@@ -124,23 +122,23 @@ pub struct QueueArgs {
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round_index: Option<u64>,
-    /// The actor the verb is for. The schema requires it, and the host refuses a call without
-    /// it as `SCHEMA`.
+    /// The actor the verb or `hold` is for. The schema requires it, and the host refuses a call
+    /// without it as `SCHEMA`.
     #[cfg_attr(feature = "schema", schemars(required))]
     #[serde(rename = "actor", skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<String>,
-    /// The verb to queue. The host refuses a call with neither it nor `hold_ticks` as `SCHEMA`.
+    /// The verb to queue. The host refuses a call with neither it nor `hold` as `SCHEMA`.
     #[serde(rename = "verb", default, skip_serializing_if = "Option::is_none")]
     pub verb_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     #[serde(rename = "to", default, skip_serializing_if = "Option::is_none")]
     pub message_to: Option<Vec<String>>,
-    /// Hold the NPC for this many ticks from the next round: the engine runs none of its habits,
-    /// and it acts only on verbs the GM queues. 0 releases it. A call may hold without a verb.
-    #[cfg_attr(feature = "schema", schemars(range(max = MAX_HOLD_TICKS)))]
+    /// `true` holds the NPC from the next round: the engine runs none of its habits, and it acts
+    /// only on verbs the GM queues, until `false` releases it. Left out, a hold stays as it is. A
+    /// call may hold or release without a verb.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold_ticks: Option<u64>,
+    pub hold: Option<bool>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rationale_code: String,
 }
@@ -172,8 +170,8 @@ pub struct StatusPresence {
     pub actors_present: Vec<String>,
 }
 
-/// An actor, where it is and when the GM's hold on it ends, in `HostStatus`, sent from the host to
-/// a GM client.
+/// An actor, where it is and whether the GM holds it, in `HostStatus`, sent from the host to a GM
+/// client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActorSummary {
@@ -181,13 +179,9 @@ pub struct ActorSummary {
     /// The id of the area the actor is in.
     #[serde(rename = "area")]
     pub area_id: String,
-    /// The world time the GM's hold on the actor ends at. Left out when the actor is not held.
-    #[serde(
-        rename = "held_until",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub held_until_ticks: Option<u64>,
+    /// The GM holds the actor. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_held: bool,
 }
 
 /// A queued verb in `HostStatus`, sent from the host to a GM client.
@@ -236,12 +230,12 @@ pub struct PlayerVerb {
     pub verb_id: String,
 }
 
-/// Whether a changed key of the component `component_id` only counts an actor's acts or holds an
-/// NPC, which gives the GM nothing to narrate.
+/// Whether a changed key of the component `component_id` only counts an actor's acts, or holds
+/// or releases an NPC, which gives the GM nothing to narrate.
 pub fn is_quiet_change(component_id: &str) -> bool {
     matches!(
         component_id,
-        "last_act_round" | "idle_acts_this_window" | "live_acts_this_window" | "held_until"
+        "last_act_round" | "idle_acts_this_window" | "live_acts_this_window" | "hold"
     )
 }
 

@@ -130,7 +130,7 @@ fn run_stages<'r>(
 ) -> Result<(Round<'r>, advance::Time), Reason> {
     let time = advance::run(defs, world, presence, last_round_at)?;
     let dice = dice::Dice::new(world.seed.clone(), time.round_index);
-    apply_holds(world, queue, time.world_time_before)?;
+    apply_holds(world, queue)?;
     let has_ended_modifier =
         (world.reports().iter()).any(|report| matches!(report, Report::Modifier(..)));
     let mut round = Round {
@@ -145,7 +145,7 @@ fn run_stages<'r>(
     for intent in queue {
         round.ledger.add_player_verb(intent);
     }
-    let candidates = pick::run(&mut round, queue, &time);
+    let candidates = pick::run(&mut round, queue);
     start::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
     triggers::run(&mut round);
@@ -153,21 +153,14 @@ fn run_stages<'r>(
     Ok((round, time))
 }
 
-/// Hold or release each actor the GM's intents in `queue` name with `hold_ticks`, in queue order,
-/// counting from `world_time_before`.
-fn apply_holds(
-    world: &mut ecs::Writer<'_, Save>,
-    queue: &[Intent],
-    world_time_before: u64,
-) -> Result<(), Reason> {
+/// Hold or release each actor the GM's intents in `queue` name with `hold`, in queue order.
+fn apply_holds(world: &mut ecs::Writer<'_, Save>, queue: &[Intent]) -> Result<(), Reason> {
     for intent in queue {
-        let (Some(actor_id), Some(hold_ticks)) = (&intent.actor_id, intent.args.hold_ticks) else {
+        let (Some(actor_id), Some(is_held)) = (&intent.actor_id, intent.args.hold) else {
             continue;
         };
-        let held_until_ticks =
-            (hold_ticks > 0).then(|| world_time_before.saturating_add(hold_ticks));
         let entity_id = entity::Id::Actor(actor_id.clone());
-        (world.get_mut::<component::Act>(&entity_id)).set_held_until(held_until_ticks)?;
+        (world.get_mut::<component::Act>(&entity_id)).set_held(is_held)?;
     }
     Ok(())
 }

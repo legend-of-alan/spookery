@@ -106,25 +106,18 @@ fn the_gm_sees_no_roll(world: &mut World) {
     assert!(report.get("rolls").is_none(), "{report}");
 }
 
-/// Rowan's player queues five verbs, and the GM seven for Wren, which nobody claimed.
+/// Rowan's and Wren's players queue six verbs each.
 #[given(expr = "a docks session with a GM where 12 verbs are queued, and harbormouse is claimed")]
 async fn twelve_verbs_are_queued(world: &mut World) {
     let pack = support::copy_pack("docks", "intent-limit");
     claim_gm_and_harbormouse(world, pack.clone()).await;
-    host::claim_rowan(world, &pack).await;
-    for line in [
-        "wait",
-        "exert",
-        "take lamp_oil",
-        "strike aldric",
-        "move 1,0",
-    ] {
-        host::send_actor_line(world, "rowan", line, "\"kind\":\"queued\"").await;
-    }
-    for _ in 0..7 {
-        let args = r#"{"actor":"wren","verb":"wait"}"#;
-        let reply = host::send_gm_command(world, "queue", args).await;
-        assert_eq!(host::read_reply(&reply)["kind"], "queued", "{reply}");
+    for actor_id in ["rowan", "wren"] {
+        host::claim_actor(world, &pack, actor_id).await;
+        for line in [
+            "wait", "exert", "move 1,0", "move 1,1", "move 2,1", "move 3,1",
+        ] {
+            host::send_actor_line(world, actor_id, line, "\"kind\":\"queued\"").await;
+        }
     }
 }
 

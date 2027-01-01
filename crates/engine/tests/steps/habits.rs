@@ -62,7 +62,7 @@ fn queue_gm_intent(
                 verb_id: Some(verb_id.to_string()),
                 target: None,
                 message_to: None,
-                hold_ticks: None,
+                hold: None,
                 rationale_code: String::new(),
             },
             || Ok(intent_id.to_string()),

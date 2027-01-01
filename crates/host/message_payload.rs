@@ -181,16 +181,16 @@ pub(super) fn build_status(
             .map(|(actor_id, area_id)| ActorSummary {
                 id: actor_id.to_string(),
                 area_id: area_id.to_string(),
-                held_until_ticks: find_hold_end(world, actor_id),
+                is_held: is_held(world, actor_id),
             })
             .collect(),
         is_missed_truncated: false,
     }))
 }
 
-/// The world time the GM's hold on `actor_id` ends at, when it is not over.
-fn find_hold_end(world: &engine::ecs::World<engine::Save>, actor_id: &ActorId) -> Option<u64> {
+/// Whether the GM holds `actor_id`.
+fn is_held(world: &engine::ecs::World<engine::Save>, actor_id: &ActorId) -> bool {
     let entity_id = engine::entity::Id::Actor(actor_id.clone());
     let act = world.reader().get::<engine::component::Act>(&entity_id);
-    act.find_hold_end(world.world_time)
+    act.get().is_held
 }

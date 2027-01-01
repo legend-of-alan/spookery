@@ -27,12 +27,11 @@ const LIVE_ACTS_PER_WINDOW: u32 = 6;
 pub(crate) const LIVE_ACT_WINDOW_TICKS: u64 = 60;
 
 /// The habit each NPC the engine may move now runs, unless the GM queued it a verb in `queue`. Its
-/// target is not yet stamped. The round starts at `world_time_before`.
+/// target is not yet stamped.
 pub(crate) fn choose(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
-    world_time_before: u64,
     queue: &[Intent],
 ) -> Vec<Intent> {
     let has_gm_verb = |actor_id: &ActorId| {
@@ -45,8 +44,7 @@ pub(crate) fn choose(
     let actors = world.reader().query::<&component::ControlType>();
     let intents = actors.iter().filter_map(|(entity_id, _)| match entity_id {
         entity::Id::Actor(actor_id)
-            if is_eligible(defs, world, presence, world_time_before, actor_id)
-                && !has_gm_verb(actor_id) =>
+            if is_eligible(defs, world, presence, actor_id) && !has_gm_verb(actor_id) =>
         {
             choose_for(defs, world, presence, actor_id)
         }
@@ -124,14 +122,12 @@ pub(crate) fn list_whose_if_holds(
         .collect()
 }
 
-/// Whether the engine may run a habit of the NPC on its own in the round that starts at
-/// `world_time_before`: its idle profile allows it, it is free, the GM does not hold it, it is in an
-/// area, and its act window has room.
+/// Whether the engine may run a habit of the NPC on its own this round: its idle profile allows it,
+/// it is free, the GM does not hold it, it is in an area, and its act window has room.
 fn is_eligible(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
-    world_time_before: u64,
     npc_id: &ActorId,
 ) -> bool {
     let entity_id = entity::Id::Actor(npc_id.clone());
@@ -150,9 +146,8 @@ fn is_eligible(
         act_state.live_acts_this_window < LIVE_ACTS_PER_WINDOW
     };
     let is_free = !act.is_busy(world.world_time) && act_state.last_act_round != world.round_index;
-    let is_held = act.find_hold_end(world_time_before).is_some();
     let is_in_area = (reader.get::<component::Area>(&entity_id).get()).is_some();
-    is_free && !is_held && is_in_area && has_room
+    is_free && !act_state.is_held && is_in_area && has_room
 }
 
 /// A claimed PC is in `area_id`.

@@ -6,7 +6,7 @@ use cucumber::{given, then, when};
 use spookery_engine::testing::{self as support, read_act, read_flags, replay_world, resume};
 use spookery_engine::{component, entity, round, Presence, Session};
 
-use super::rounds::build_intent;
+use super::rounds::{build_intent, build_presence};
 use crate::{build_rowan_presence, World};
 
 /// The rounds to wait for Mira's door note.
@@ -52,12 +52,12 @@ fn a_round_runs_with_rowan_beside_mira(world: &mut World) {
     commit_round(&mut resume(world.pack()), &build_rowan_presence());
 }
 
-/// Of the NPCs, Aldric is in the shop with Rowan and Mira, and Briar is not. An empty `verb` queues
+/// Of the NPCs, Aldric is in the shop with Rowan and Mira, and Briar is not. An empty `queue` queues
 /// nothing.
 #[when(expr = "the GM queues {string} for {word} with Rowan beside Mira and a round runs")]
-fn the_gm_queues_for_npc(world: &mut World, verb: String, npc_id: String) {
+fn the_gm_queues_for_npc(world: &mut World, queue: String, npc_id: String) {
     let mut session = resume(world.pack());
-    queue_for(&mut session, &build_rowan_presence(), &npc_id, &verb);
+    queue_for(&mut session, &build_rowan_presence(), &npc_id, &queue);
     let output = commit_round(&mut session, &build_rowan_presence());
     world.is_engine_habits_only = output.is_engine_habits_only;
 }
@@ -172,17 +172,24 @@ fn each_habit_ran_from_some_seed(world: &mut World) {
     assert_eq!(flags, ["polish", "sweep"]);
 }
 
-/// `queue` lists what the GM queues, joined by `, `: a verb, `hold` and its ticks, or both.
+/// `queue` lists what the GM queues, joined by `, `: a verb, `hold` or `release`, or a verb and one
+/// of them, as in `wait and hold`.
 fn queue_for(session: &mut Session, presence: &Presence, actor_id: &str, queue: &str) {
     for (index, entry) in (queue.split(", ").filter(|entry| !entry.is_empty())).enumerate() {
-        let (verb, hold_ticks) = match entry.split_once("hold ") {
-            Some((verb, ticks)) => (verb.trim(), Some(ticks.parse().unwrap())),
-            None => (entry, None),
+        let (verb_id, hold_word) = match entry {
+            "hold" | "release" => ("", entry),
+            _ => entry.split_once(" and ").unwrap_or((entry, "")),
+        };
+        let hold = match hold_word {
+            "" => None,
+            "hold" => Some(true),
+            "release" => Some(false),
+            _ => panic!("{entry}"),
         };
         let intent = spookery_protocol::QueueArgs {
-            verb_id: (!verb.is_empty()).then(|| verb.to_string()),
-            hold_ticks,
-            ..build_intent(&format!("gm-{index}"), actor_id, verb, None)
+            verb_id: (!verb_id.is_empty()).then(|| verb_id.to_string()),
+            hold,
+            ..build_intent(&format!("gm-{index}"), actor_id, verb_id, None)
         };
         session
             .queue_gm_intent(presence, intent, || panic!("the GM chose the id"))
@@ -201,18 +208,16 @@ fn the_gm_queues_for_mira_with_rowan_present(world: &mut World, queue: String) {
 /// Reloads the session after the first round. The rounds are a heartbeat's, so an empty tick writes
 /// nothing.
 #[when(
-    regex = r#"^the GM queues "([^"]*)" for Mira, then "([^"]*)" after a reload, and rounds run with (Rowan present|nobody present) until she leaves her door note$"#
+    regex = r#"^the GM queues "([^"]*)" for Mira, then "([^"]*)" after (\d+) rounds, with a reload after the first, and rounds run with (Rowan present|nobody present) until she leaves her door note$"#
 )]
 fn rounds_run_until_the_door_note(
     world: &mut World,
     first: String,
     second: String,
+    second_round_index: u64,
     players: String,
 ) {
-    let presence = match players.as_str() {
-        "nobody present" => Presence::default(),
-        _ => build_rowan_presence(),
-    };
+    let presence = build_presence(&players);
     let pack = world.pack().to_path_buf();
     let mut session = resume(&pack);
     queue_for(&mut session, &presence, "mira", &first);
@@ -230,6 +235,8 @@ fn rounds_run_until_the_door_note(
         if round_index == 1 {
             drop(session);
             session = resume(&pack);
+        }
+        if round_index == second_round_index {
             queue_for(&mut session, &presence, "mira", &second);
         }
     }
@@ -238,6 +245,11 @@ fn rounds_run_until_the_door_note(
 fn has_door_note(session: &Session) -> bool {
     let notes = (session.world().reader()).get::<component::Note>(&entity::Id::World);
     notes.contains("note_mira_door")
+}
+
+#[then(regex = "^Mira (left|did not leave) her door note$")]
+fn mira_left_her_door_note(world: &mut World, left: String) {
+    assert_eq!(has_door_note(&resume(world.pack())), left == "left");
 }
 
 #[then(regex = "^she (acted|did not act) in round 1$")]
@@ -288,9 +300,10 @@ fn mira_is_free_and_aldric_is_busy(world: &mut World) {
     assert!(support::is_busy(&ecs_world, "aldric"));
 }
 
-#[when(expr = "the idle rounds due after two hours run")]
-fn the_idle_rounds_run(world: &mut World) {
+#[when(expr = "the GM queues {string} for Mira and the idle rounds due after two hours run")]
+fn the_idle_rounds_run(world: &mut World, queue: String) {
     let mut session = resume(world.pack());
+    queue_for(&mut session, &Presence::default(), "mira", &queue);
     let last_round_at = &session.world().last_round_at;
     let last_round_unix_secs = chrono::DateTime::parse_from_rfc3339(last_round_at)
         .unwrap_or_else(|err| panic!("{last_round_at}: {err}"))

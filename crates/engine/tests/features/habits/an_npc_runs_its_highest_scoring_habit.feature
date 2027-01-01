@@ -22,30 +22,28 @@ Feature: An NPC runs its highest scoring habit
     Then both runs from a seed ran the same habit
     And each habit ran from some seed
 
-  Scenario Outline: The GM's verb runs instead of Mira's habit, and a hold keeps her from it until the hold ends or is released, across a reload and in verification
+  Scenario Outline: The GM's verb runs instead of Mira's habit, and a hold keeps her from it until the GM releases her, across a reload and in verification
     Given the docks pack, where Mira's door-note habit is due
-    When the GM queues "<first>" for Mira, then "<second>" after a reload, and rounds run with <players> until she leaves her door note
+    When the GM queues "<first>" for Mira, then "<second>" after <rounds> rounds, with a reload after the first, and rounds run with <players> until she leaves her door note
     Then she <acted> in round 1
     And she leaves the note in round <round>
     And no verb was refused
     And spook verify passes and re-derives every roll
 
     Examples:
-      | first            | second | players        | acted       | round |
-      | wait             |        | Rowan present  | acted       | 2     |
-      | wait hold 1      |        | Rowan present  | acted       | 2     |
-      | hold 1           |        | Rowan present  | did not act | 2     |
-      | hold 4           |        | Rowan present  | did not act | 5     |
-      | hold 0           |        | Rowan present  | acted       | 1     |
-      | hold 100, hold 1 |        | Rowan present  | did not act | 2     |
-      | hold 600         | hold 0 | Rowan present  | did not act | 2     |
-      | hold 100         | hold 3 | Rowan present  | did not act | 5     |
-      | hold 60          |        | nobody present | did not act | 2     |
-      | hold 61          |        | nobody present | did not act | 3     |
+      | first         | second           | rounds | players        | acted       | round |
+      | wait          |                  | 1      | Rowan present  | acted       | 2     |
+      | wait and hold | release          | 3      | Rowan present  | acted       | 4     |
+      | hold          | release          | 3      | Rowan present  | did not act | 4     |
+      | hold          | release          | 3      | nobody present | did not act | 4     |
+      | hold          | wait and release | 3      | Rowan present  | did not act | 5     |
+      | hold, wait    | release          | 3      | Rowan present  | acted       | 4     |
+      | hold, release |                  | 1      | Rowan present  | acted       | 1     |
+      | release, hold | release          | 2      | Rowan present  | did not act | 3     |
 
   Scenario: A habit the GM queued behind another verb for the same NPC is refused, because the NPC has acted, and the hold sent with it still applies
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors ""
-    When the GM queues "wait, sweep hold 2" for Mira with Rowan present and a round runs
+    When the GM queues "wait, sweep and hold" for Mira with Rowan present and a round runs
     Then the only refusal is "mira INELIGIBLE"
     When 1 more rounds run with Rowan present
     Then Mira ran ""
@@ -54,7 +52,7 @@ Feature: An NPC runs its highest scoring habit
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: -1 }"
     And those habits take 3 ticks, and Aldric has them too
     When a round runs with Rowan beside Mira
-    And the GM queues "hold 10" for Mira with Rowan present and a round runs
+    And the GM queues "hold" for Mira with Rowan present and a round runs
     And 2 more rounds run with Rowan present
     Then Mira ran "sweep"
     And Mira is free and Aldric is busy
@@ -73,7 +71,9 @@ Feature: An NPC runs its highest scoring habit
       | the verb "hail" shows a text to all in its area    | aldric | hail | sweep        | does not say |
       | Rowan's modifier ends in one tick                  | briar  |      | sweep        | does not say |
 
-  Scenario: Idle rounds run the habit that scores highest
+  Scenario: Idle rounds run the habit that scores highest, and none while the GM holds the NPC
     Given Mira's habits are "sweep" with the factors "" and "polish" with the factors "{ weight: 1 }"
-    When the idle rounds due after two hours run
+    When the GM queues "hold" for Mira and the idle rounds due after two hours run
+    Then Mira ran ""
+    When the GM queues "release" for Mira and the idle rounds due after two hours run
     Then Mira ran "polish"

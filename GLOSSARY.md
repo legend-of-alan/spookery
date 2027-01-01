@@ -147,7 +147,7 @@ The sum of the weights of a habit's **factors** whose **conds** hold. An NPC run
 _Avoid_: utility, priority
 
 **Hold**:
-What keeps an NPC from its habits for a number of ticks, set by the GM's `queue`, so that it acts only on verbs the GM queues. An NPC that is busy is on an action or its cooldown, held or not.
+What keeps an NPC from its habits, so that it acts only on verbs the GM queues, until the GM releases it. The GM's `queue` sets and ends it. An NPC that is busy is on an action or its cooldown, held or not.
 _Avoid_: pause, freeze, lock
 
 ### Sessions and the wire

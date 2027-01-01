@@ -67,7 +67,7 @@ Feature: The AI GM plays a turn as a loop
       | queue    | actor, kind, target, verb                                                                              |
     And the system message names each key of that observation
     And each tool's description names each key of its result
-    And the model's queue parameters are "actor, hold_ticks, target, verb"
+    And the model's queue parameters are "actor, hold, target, verb"
     When the next heartbeat runs a round
     And the round starts a narration turn
     Then that observation's newest round holds exactly "changed_keys, dice, is_new, player_verbs, rolls, world_time"
@@ -129,7 +129,7 @@ Feature: The AI GM plays a turn as a loop
     And 1000 ms pass for the AI GM
     And the player then says "thanks"
     Then that observation holds exactly "actors, cause, menu, new_player_lines, queued_verbs, tape_lines, world_time"
-    And that observation shows only aldric held, for 98 more ticks
+    And that observation shows only aldric held
     And the model's turns were caused by "speech, speech"
 
   Scenario: The GM takes no turn for a round that only NPCs acted in, and reads it in its next turn
@@ -209,18 +209,22 @@ Feature: The AI GM plays a turn as a loop
     When the player then says "thanks"
     Then the model's turns were caused by "speech, speech"
 
-  Scenario: The GM runs several NPCs in one round, holds one of them, narrates the round and reads how long the hold lasts
+  Scenario: The GM runs several NPCs in one round, holds one of them, narrates the round, and reads the hold until it releases the NPC
     Given a docks session with a claimed PC and the NPCs Mira and Aldric in the shop
-    And a scripted model that queues a verb for Mira with a hold of 100 ticks and a verb for Aldric
+    And a scripted model that queues a verb for Mira with a hold and a verb for Aldric
     When the player says "evening" to the AI GM
     And the player queues travel
     And the model's next turn narrates
     And the next heartbeat runs a round
     Then that round played the verbs of "Rowan, Mira, Aldric"
     And the player sees the GM narrate the result, not the dice
-    When the player then says "thanks"
-    Then that observation shows only mira held, for 99 more ticks
+    When the model's next turn releases Mira
+    And the player says "thanks" to the AI GM
+    Then that observation shows only mira held
     And the system message names each key of that observation
+    When the next heartbeat runs a round
+    And the player then says "goodbye"
+    Then that observation shows nobody held
 
   Scenario: The model call limit stops a stuck model's turn
     Given a docks session with a claimed PC and the AI GM connected

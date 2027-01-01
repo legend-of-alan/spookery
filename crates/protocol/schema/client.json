@@ -215,11 +215,11 @@
           "minimum": 0
         },
         "actor": {
-          "description": "The actor the verb is for. The schema requires it, and the host refuses a call without\nit as `SCHEMA`.",
+          "description": "The actor the verb or `hold` is for. The schema requires it, and the host refuses a call\nwithout it as `SCHEMA`.",
           "type": "string"
         },
         "verb": {
-          "description": "The verb to queue. The host refuses a call with neither it nor `hold_ticks` as `SCHEMA`.",
+          "description": "The verb to queue. The host refuses a call with neither it nor `hold` as `SCHEMA`.",
           "type": [
             "string",
             "null"
@@ -240,15 +240,12 @@
             "type": "string"
           }
         },
-        "hold_ticks": {
-          "description": "Hold the NPC for this many ticks from the next round: the engine runs none of its habits,\nand it acts only on verbs the GM queues. 0 releases it. A call may hold without a verb.",
+        "hold": {
+          "description": "`true` holds the NPC from the next round: the engine runs none of its habits, and it acts\nonly on verbs the GM queues, until `false` releases it. Left out, a hold stays as it is. A\ncall may hold or release without a verb.",
           "type": [
-            "integer",
+            "boolean",
             "null"
-          ],
-          "format": "uint64",
-          "minimum": 0,
-          "maximum": 600
+          ]
         },
         "rationale_code": {
           "type": "string"

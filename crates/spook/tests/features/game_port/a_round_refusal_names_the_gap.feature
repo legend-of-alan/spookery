@@ -44,18 +44,16 @@ Feature: A round refusal names the gap
 
     Examples:
       | args                                                      | code           |
-      | {"actor":"rowan","hold_ticks":1}                          | ACTOR_MISMATCH |
-      | {"actor":"wren","hold_ticks":1}                           | ACTOR_MISMATCH |
-      | {"actor":"nobody","hold_ticks":1}                         | UNKNOWN_ID     |
-      | {"hold_ticks":1}                                          | SCHEMA         |
-      | {"actor":"","hold_ticks":1}                               | SCHEMA         |
-      | {"actor":"actor:mira","hold_ticks":1}                     | SCHEMA         |
+      | {"actor":"rowan","hold":true}                             | ACTOR_MISMATCH |
+      | {"actor":"wren","hold":true}                              | ACTOR_MISMATCH |
+      | {"actor":"nobody","hold":true}                            | UNKNOWN_ID     |
+      | {"hold":true}                                             | SCHEMA         |
+      | {"actor":"","hold":true}                                  | SCHEMA         |
+      | {"actor":"actor:mira","hold":true}                        | SCHEMA         |
       | {"actor":"mira"}                                          | SCHEMA         |
-      | {"actor":"mira","hold_ticks":601}                         | SCHEMA         |
-      | {"actor":"mira","hold_ticks":-1}                          | SCHEMA         |
-      | {"actor":"mira","hold_ticks":1.5}                         | SCHEMA         |
-      | {"actor":"mira","hold_ticks":1,"target":"docks_street"}   | SCHEMA         |
-      | {"actor":"mira","hold_ticks":1,"ticks":1}                 | SCHEMA         |
+      | {"actor":"mira","hold":"true"}                            | SCHEMA         |
+      | {"actor":"mira","hold":true,"target":"docks_street"}      | SCHEMA         |
+      | {"actor":"mira","hold":true,"note":1}                     | SCHEMA         |
 
   Scenario: An NPC habit refused for cost sends no player message
     Given Bram can pay for a habit until Harbormouse spends Bram's vigor

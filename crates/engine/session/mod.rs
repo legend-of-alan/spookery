@@ -242,8 +242,9 @@ impl<Lock> Session<Lock> {
     }
 
     /// Pick the rule of the GM's intent, admit it with `presence` in the session, then queue it. A
-    /// hold sent alone picks no rule. A refusal is its code. An id already queued, or one a habit of
-    /// the next round would take, is `SCHEMA`. A hold on a PC is `ACTOR_MISMATCH`.
+    /// hold or release sent alone picks no rule. A refusal is its code. An id already queued, or one
+    /// a habit of the next round would take, is `SCHEMA`. A hold or release on a PC
+    /// is `ACTOR_MISMATCH`.
     pub fn queue_gm_intent(
         &mut self,
         presence: &Presence,
@@ -256,22 +257,18 @@ impl<Lock> Session<Lock> {
             .ok_or(Reason::Schema)?
             .into();
         let token = spec.target.as_deref().filter(|t| !t.is_empty());
-        let is_hold_only =
-            spec.hold_ticks.is_some() && token.is_none() && spec.message_to.is_none();
+        let can_omit_verb = spec.hold.is_some() && token.is_none() && spec.message_to.is_none();
         let verb_id = match spec.verb_id {
             Some(verb_id) if !verb_id.is_empty() => verb_id,
-            None if is_hold_only => String::new(),
+            None if can_omit_verb => String::new(),
             _ => return Err(Reason::Schema),
         };
-        if spec.hold_ticks > Some(spookery_protocol::MAX_HOLD_TICKS) {
-            return Err(Reason::Schema);
-        }
         let entity_id = entity::Id::Actor(actor_id.clone());
         let reader = self.world().reader();
         if !reader.contains(&entity_id) {
             return Err(Reason::UnknownId);
         }
-        if spec.hold_ticks.is_some() && reader.get::<component::ControlType>(&entity_id).is_pc() {
+        if spec.hold.is_some() && reader.get::<component::ControlType>(&entity_id).is_pc() {
             return Err(Reason::ActorMismatch);
         }
         let (defs, world) = (self.defs(), self.world());
@@ -301,7 +298,7 @@ impl<Lock> Session<Lock> {
             message_to: spec
                 .message_to
                 .map(|ids| ids.into_iter().map(ActorId::from).collect()),
-            hold_ticks: spec.hold_ticks,
+            hold: spec.hold,
         };
         let intent = Intent {
             id,

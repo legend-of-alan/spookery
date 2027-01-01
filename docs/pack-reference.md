@@ -472,7 +472,7 @@ rules:
 
 ## Rules
 
-A round starts at most 12 intents, players first, and refuses each one past that `BUDGET`.
+A round starts at most 12 intents, players' first, then the GM's, then habits, and refuses each one past that `BUDGET`.
 
 ### Reading a rule line
 
@@ -624,7 +624,7 @@ Dice derive from the world's seed and the round. A save with no `seed:` gets a f
 
 A rule has `id`, `when`, and `do`. It may have `if`, `factors` on a habit, `cost`, `start`, `end`, `cooldown_ticks`, `cancellable`, `let`, `attempt`, `success`, `partial`, and `miss`.
 
-`when` is `habit`, a map with `verb` and `target`, or a map with `change`. `target` is `none`, `actor`, `area`, `exit`, `tile`, or `item`. A player types a tile as `x,y`, such as `2,3`. An omitted `target` means `none`. `say` is speech, so that id is not a rule. A built-in player command, such as `say` or `look`, cannot be a verb. Neither can `hold`, which is what the GM reads for a [hold](protocol.md) sent alone, and a habit cannot have that id. `when` has one of `verb` or `change`, not both.
+`when` is `habit`, a map with `verb` and `target`, or a map with `change`. `target` is `none`, `actor`, `area`, `exit`, `tile`, or `item`. A player types a tile as `x,y`, such as `2,3`. An omitted `target` means `none`. `say` is speech, so that id is not a rule. A built-in player command, such as `say` or `look`, cannot be a verb. Neither can `hold`, which is what the GM reads for a [hold](protocol.md) or release sent alone, and a habit cannot have that id. `when` has one of `verb` or `change`, not both.
 
 A change rule fires when its watch becomes true. It does not fire again while the watch stays true. What the engine does with that firing is in [Engine guarantees](engine-guarantees.md). `story/samples.yaml` has a meter watch. A change rule has one watch, and check refuses a second. The other watches are:
 

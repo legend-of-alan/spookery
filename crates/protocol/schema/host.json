@@ -834,7 +834,7 @@
       ]
     },
     "ActorSummary": {
-      "description": "An actor, where it is and when the GM's hold on it ends, in `HostStatus`, sent from the host to\na GM client.",
+      "description": "An actor, where it is and whether the GM holds it, in `HostStatus`, sent from the host to a GM\nclient.",
       "type": "object",
       "properties": {
         "id": {
@@ -844,14 +844,9 @@
           "description": "The id of the area the actor is in.",
           "type": "string"
         },
-        "held_until": {
-          "description": "The world time the GM's hold on the actor ends at. Left out when the actor is not held.",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "minimum": 0
+        "is_held": {
+          "description": "The GM holds the actor. Left out when false.",
+          "type": "boolean"
         }
       },
       "required": [

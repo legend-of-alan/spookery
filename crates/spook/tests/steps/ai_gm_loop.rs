@@ -205,15 +205,10 @@ fn a_model_that_queues_a_bad_verb(world: &mut World) {
     world.model.push(&[QUEUE_MIRA_WAIT]);
 }
 
-#[given(
-    expr = "a scripted model that queues a verb for Mira with a hold of 100 ticks and a verb for Aldric"
-)]
+#[given(expr = "a scripted model that queues a verb for Mira with a hold and a verb for Aldric")]
 fn a_model_that_queues_two_npcs(world: &mut World) {
     world.model.push(&[
-        (
-            "queue",
-            r#"{"actor":"mira","verb":"wait","hold_ticks":100}"#,
-        ),
+        ("queue", r#"{"actor":"mira","verb":"wait","hold":true}"#),
         ("queue", r#"{"actor":"aldric","verb":"wait"}"#),
     ]);
 }
@@ -222,6 +217,11 @@ fn a_model_that_queues_two_npcs(world: &mut World) {
 fn the_next_turn_narrates(world: &mut World) {
     let say = format!(r#"{{"to":"session","text":"{NARRATION}"}}"#);
     world.model.push(&[("say", &say)]);
+}
+
+#[when(expr = "the model's next turn releases Mira")]
+fn the_next_turn_releases_mira(world: &mut World) {
+    (world.model).push(&[("queue", r#"{"actor":"mira","hold":false}"#)]);
 }
 
 #[given(
@@ -236,7 +236,7 @@ fn a_model_that_has_mira_step(world: &mut World, tile: String) {
     let args = serde_json::json!({ "actor": "mira", "verb": "move", "target": tile });
     world.model.push(&[
         ("queue", &args.to_string()),
-        ("queue", r#"{"actor":"aldric","hold_ticks":100}"#),
+        ("queue", r#"{"actor":"aldric","hold":true}"#),
     ]);
 }
 
@@ -250,16 +250,18 @@ fn the_model_read_that_the_hold_is_queued(world: &mut World) {
     );
 }
 
-/// `actor_id` alone is held, for `ticks` more ticks.
-#[then(expr = "that observation shows only {word} held, for {int} more ticks")]
-fn that_observation_shows_held(world: &mut World, actor_id: String, ticks: u64) {
-    let observation = &world.last_observation;
-    let world_time_ticks = observation["world_time"].as_u64().expect("world_time");
-    let actors = observation["actors"].as_array().expect("actors");
+#[then(regex = "^that observation shows (?:only (mira|aldric)|nobody) held$")]
+fn that_observation_shows_held(world: &mut World, held_actor_id: String) {
+    let actors = world.last_observation["actors"].as_array().expect("actors");
     let held_actors: Vec<_> = (actors.iter())
-        .filter_map(|actor| Some((actor["id"].as_str()?, actor["held_until"].as_u64()?)))
+        .filter(|actor| actor.get("is_held").is_some())
+        .map(|actor| (actor["id"].as_str(), &actor["is_held"]))
         .collect();
-    assert_eq!(held_actors, [(actor_id.as_str(), world_time_ticks + ticks)]);
+    let expected: Vec<_> = (!held_actor_id.is_empty())
+        .then_some((Some(held_actor_id.as_str()), &Value::Bool(true)))
+        .into_iter()
+        .collect();
+    assert_eq!(held_actors, expected);
 }
 
 #[then(expr = "Mira has stepped to {string}")]

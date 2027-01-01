@@ -37,6 +37,8 @@ pub struct World {
     pub copies: Vec<PathBuf>,
     /// Each verb the scenario's rounds refused, as `actor CODE` joined by commas.
     pub refusals: String,
+    /// How many intents the last round left queued.
+    pub queued_count: usize,
     /// The save text as it stood before the scenario's When steps.
     pub save_before: String,
     /// What status printed, or the state_rev verify reached.
